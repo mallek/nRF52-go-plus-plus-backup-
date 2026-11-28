@@ -123,7 +123,7 @@ void makeSafe(PpGachiState& st, uint32_t freshSeed)
   uint8_t need = ppGachiNeed(st);
   st.nutrition = minU8(st.nutrition, need);
   st.experience = minU8(st.experience, need);
-  st.happiness = minU8(st.happiness, minU8(st.nutrition, st.experience));
+  st.happiness = minU8(st.happiness, need);
 
   // Dex bits only for roster indices.
   uint16_t mask = static_cast<uint16_t>((1u << PP_GACHI_SPECIES_COUNT) - 1u);

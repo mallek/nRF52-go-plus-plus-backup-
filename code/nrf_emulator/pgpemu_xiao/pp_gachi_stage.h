@@ -51,6 +51,7 @@ struct PpStage {
   PpStageMoment moment;
   uint32_t momentAt;
   PpStageScene momentScene;
+  PpStageScene homeScene;   // where the pet lives when idle; one of the four play scenes
   bool hasLast;
   PpStagePose last;
   // Idle wander: the pet stands, bobs and walks to new spots. One segment at a time.
@@ -70,6 +71,8 @@ void ppStageStartEvolve(PpStage& st, uint32_t now);
 // The screen has just been lit: an idle pet sets off on a walk, so a short glance sees it move.
 void ppStageNudge(PpStage& st, uint32_t now);
 PpStageProp ppStagePropFor(PpStageScene scene);
+// Sets where the pet lives when idle. Only the four play scenes are accepted.
+void ppStageSetHomeScene(PpStage& st, PpStageScene scene);
 void ppStageCancel(PpStage& st);                                // drops the reaction and the moment
 uint32_t ppStageReactionMs(PpPetReaction reaction);             // lengths from Global Constraints; NONE is 0
 bool ppStageBusy(const PpStage& st, uint32_t now);              // a reaction or moment is still playing

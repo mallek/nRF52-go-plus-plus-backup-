@@ -128,7 +128,12 @@ PpScreenAction ppEventScreenActionFor(PpFeedbackEvent event, const PpScreenConte
       break;
     }
     case PP_FEEDBACK_POKESTOP_SPUN: {
-      reaction = ctx.berryRefused ? PP_REACT_BERRY_FULL : PP_REACT_BERRY;
+      if (ctx.berryRefused) {
+        // The pantry is full: no berry arrives, so nothing plays. The pantry
+        // line already shows 10/10.
+        return nothing;
+      }
+      reaction = PP_REACT_BERRY;
       break;
     }
     case PP_FEEDBACK_POKEMON_NEARBY: {

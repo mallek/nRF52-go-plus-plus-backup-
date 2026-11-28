@@ -103,8 +103,7 @@ static bool invariantsHold(const PpGachiState& st)
     return false;
   }
   uint8_t need = ppGachiNeed(st);
-  uint8_t lowest = st.nutrition < st.experience ? st.nutrition : st.experience;
-  if (st.nutrition > need || st.experience > need || st.happiness > need || st.happiness > lowest) {
+  if (st.nutrition > need || st.experience > need || st.happiness > need) {
     return false;
   }
   for (uint8_t i = 0; i < st.opponentCount; ++i) {
@@ -293,7 +292,7 @@ static void testOutOfRangeMadeSafe()
   CHECK(out.berries == PP_GACHI_BERRY_CAP);
   CHECK(out.opponentCount <= PP_GACHI_OPPONENT_CAP);
   CHECK(out.nutrition == ppGachiNeed(out));
-  CHECK(out.happiness <= out.experience);
+  CHECK(out.happiness <= ppGachiNeed(out));
   CHECK(out.sanctuaryCount <= PP_GACHI_SANCTUARY_CAP);
   CHECK(out.rng == kFresh);
   CHECK(invariantsHold(out));

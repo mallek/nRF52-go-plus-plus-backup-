@@ -178,7 +178,7 @@ The PokeGachi page (also the PokeGachi row of the settings menu):
 | Row | What it does |
 | --- | --- |
 | Feed | spends a berry for Nutrition |
-| Play | raises Happiness, which can never pass Nutrition or Experience |
+| Play | a short chase that raises Happiness; the scene it played in becomes its home until the next play |
 | Battle | fights the oldest waiting opponent; a win gives Experience |
 | Evolve / Retire | when all three tracks are full |
 | Pokedex | the species raised so far |
@@ -197,8 +197,7 @@ now and then, and walks to a new spot. Lighting the screen sets it walking.
 
 - Reactions (a dark screen stays dark for these): a catch makes it hop with
   hearts; a flee makes it flop with stars and get up; a spin drops a berry
-  beside it (with 10 berries the berry bounces away and the screen says
-  `full`); a Pokemon nearby gives a small jump and a `!`.
+  beside it (with 10 berries already banked nothing plays); a Pokemon nearby gives a small jump and a `!`.
 - Disconnecting lights the screen for about 5 s and shows the pet asleep on a
   night meadow with Zzz. Reconnecting, when GO finishes its handshake, lights a
   dark screen too and the pet wakes with a hop on the day meadow.

@@ -51,9 +51,9 @@ enum PpGachiResult : uint8_t {
   PP_GACHI_NO_PET,
   PP_GACHI_NO_BERRIES,
   PP_GACHI_NUTRITION_FULL,
-  PP_GACHI_PLAY_NEED_FOOD,     // happiness is held back by nutrition
-  PP_GACHI_PLAY_NEED_BATTLE,   // held back by experience
-  PP_GACHI_PLAY_NEED_BOTH,     // nutrition and experience are level and both below the need
+  PP_GACHI_PLAY_NEED_FOOD,     // no longer returned: play does not wait for the other tracks
+  PP_GACHI_PLAY_NEED_BATTLE,   // no longer returned
+  PP_GACHI_PLAY_NEED_BOTH,     // no longer returned
   PP_GACHI_PLAY_FULL,          // happiness is full for this stage
   PP_GACHI_NO_OPPONENT,
   PP_GACHI_NOT_READY,

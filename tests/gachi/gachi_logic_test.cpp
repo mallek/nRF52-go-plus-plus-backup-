@@ -343,33 +343,21 @@ static void testFeed()
 
 static void testPlayLimit()
 {
+  // Play counts whatever the other two tracks say, up to the stage's need.
   PpGachiState a = petState(2, 0, 0, 0);
-  CHECK(ppGachiPlay(a) == PP_GACHI_PLAY_NEED_BOTH);
-  CHECK(a.happiness == 0);
-  PpGachiState b = petState(2, 2, 0, 0);
-  CHECK(ppGachiPlay(b) == PP_GACHI_PLAY_NEED_BATTLE);
-  CHECK(b.happiness == 0);
-  PpGachiState c = petState(2, 0, 0, 2);
-  CHECK(ppGachiPlay(c) == PP_GACHI_PLAY_NEED_FOOD);
-  CHECK(c.happiness == 0);
-  PpGachiState d = petState(2, 2, 0, 3);
-  CHECK(ppGachiPlay(d) == PP_GACHI_OK);
-  CHECK(ppGachiPlay(d) == PP_GACHI_OK);
-  CHECK(d.happiness == 2);
-  CHECK(ppGachiPlay(d) == PP_GACHI_PLAY_NEED_FOOD);
-  CHECK(d.happiness == 2);
+  CHECK(ppGachiPlay(a) == PP_GACHI_OK);
+  CHECK(a.happiness == 1);
+  CHECK(a.nutrition == 0 && a.experience == 0);
+  uint8_t need = ppGachiNeed(a);
+  for (uint8_t i = 1; i < need; ++i) {
+    CHECK(ppGachiPlay(a) == PP_GACHI_OK);
+  }
+  CHECK(a.happiness == need);
+  CHECK(ppGachiPlay(a) == PP_GACHI_PLAY_FULL);
+  CHECK(a.happiness == need);
   PpGachiState none;
   ppGachiInit(none, 1);
   CHECK(ppGachiPlay(none) == PP_GACHI_NO_PET);
-  for (uint8_t n = 0; n <= 10; ++n) {
-    for (uint8_t x = 0; x <= 10; ++x) {
-      PpGachiState s = petState(2, n, 0, x);
-      for (int i = 0; i < 20; ++i) {
-        ppGachiPlay(s);
-        CHECK(s.happiness <= (n < x ? n : x));
-      }
-    }
-  }
 }
 
 static void testPlayFull()
@@ -528,8 +516,6 @@ static void checkInvariants(const PpGachiState& st)
   CHECK(st.nutrition <= need);
   CHECK(st.happiness <= need);
   CHECK(st.experience <= need);
-  uint8_t m = st.nutrition < st.experience ? st.nutrition : st.experience;
-  CHECK(st.happiness <= m);
   CHECK(st.sanctuaryCount <= PP_GACHI_SANCTUARY_CAP);
   if (st.hasPet) {
     CHECK(ppGachiSpeciesIndex(st.petDex) >= 0);

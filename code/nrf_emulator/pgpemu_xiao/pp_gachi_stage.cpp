@@ -266,6 +266,7 @@ void ppStageInit(PpStage& st, uint32_t now)
   st.reaction = PP_REACT_NONE;
   st.moment = PP_MOMENT_NONE;
   st.momentScene = PP_SCENE_MEADOW;
+  st.homeScene = PP_SCENE_MEADOW;
   st.hasLast = false;
   st.rng = (now * 2654435761u) ^ 0x9E3779B9u;
   if (st.rng == 0) {
@@ -317,6 +318,15 @@ void ppStageNudge(PpStage& st, uint32_t now)
     return;
   }
   startWalk(st, wanderX(st, now), now);
+  st.hasLast = false;
+}
+
+void ppStageSetHomeScene(PpStage& st, PpStageScene scene)
+{
+  if (scene >= PP_SCENE_PLAY_COUNT || scene == st.homeScene) {
+    return;
+  }
+  st.homeScene = scene;
   st.hasLast = false;
 }
 
@@ -405,7 +415,9 @@ bool ppStageMomentDone(const PpStage& st, uint32_t now)
 
 bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpStagePose& out)
 {
-  const PpStageScene baseScene = (st.base == PP_STAGE_ASLEEP) ? PP_SCENE_MEADOW_NIGHT : PP_SCENE_MEADOW;
+  // Idle in the home scene. Asleep it is night: the camp if the camp is home, else the night meadow.
+  const PpStageScene nightScene = (st.homeScene == PP_SCENE_CAMP_NIGHT) ? PP_SCENE_CAMP_NIGHT : PP_SCENE_MEADOW_NIGHT;
+  const PpStageScene baseScene = (st.base == PP_STAGE_ASLEEP) ? nightScene : st.homeScene;
   PpStagePose p = blankPose(baseScene);
   if (wandering(st)) {
     advanceWander(st, timings, now);
@@ -483,7 +495,7 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
         p.symbolProgress = progress;
         break;
       case PP_REACT_WAKE:
-        p.scene = PP_SCENE_MEADOW;
+        p.scene = st.homeScene;
         resolveLoop(timings, PP_SANIM_HOP, e, p);
         break;
       case PP_REACT_NONE:

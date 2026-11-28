@@ -169,18 +169,10 @@ PpGachiResult ppGachiPlay(PpGachiState& st)
   if (st.happiness >= ppGachiNeed(st)) {
     return PP_GACHI_PLAY_FULL;
   }
-  uint8_t limit = st.nutrition < st.experience ? st.nutrition : st.experience;
-  if (st.happiness < limit) {
-    ++st.happiness;
-    return PP_GACHI_OK;
-  }
-  if (st.nutrition < st.experience) {
-    return PP_GACHI_PLAY_NEED_FOOD;
-  }
-  if (st.experience < st.nutrition) {
-    return PP_GACHI_PLAY_NEED_BATTLE;
-  }
-  return PP_GACHI_PLAY_NEED_BOTH;
+  // Each track fills on its own: evolving already needs the berries and the
+  // battle wins, so play does not wait for them.
+  ++st.happiness;
+  return PP_GACHI_OK;
 }
 
 PpGachiResult ppGachiBattleResult(PpGachiState& st, bool won)

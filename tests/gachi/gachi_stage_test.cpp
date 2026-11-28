@@ -363,6 +363,38 @@ static void testChaseProps()
   CHECK(!at(a, 20000).prop);
 }
 
+static void testHomeScene()
+{
+  // The scene the pet last played in becomes its home scene.
+  PpStage st;
+  idleStage(st, 0);
+  CHECK(at(st, 0).scene == PP_SCENE_MEADOW);
+  ppStageSetHomeScene(st, PP_SCENE_BEACH);
+  PpStagePose p = {};
+  CHECK(ppStagePose(st, T, 10, p));
+  CHECK(p.scene == PP_SCENE_BEACH);
+  ppStageReact(st, PP_REACT_HAPPY, 100);
+  CHECK(at(st, 200).scene == PP_SCENE_BEACH);
+  // Asleep it is night: the night meadow, or the camp when the camp is home.
+  ppStageSetBase(st, PP_STAGE_ASLEEP, 5000);
+  CHECK(at(st, 5000).scene == PP_SCENE_MEADOW_NIGHT);
+  ppStageReact(st, PP_REACT_WAKE, 6000);
+  CHECK(at(st, 6100).scene == PP_SCENE_BEACH);
+  ppStageSetHomeScene(st, PP_SCENE_CAMP_NIGHT);
+  CHECK(at(st, 9000).scene == PP_SCENE_CAMP_NIGHT);
+  ppStageSetBase(st, PP_STAGE_ASLEEP, 10000);
+  CHECK(at(st, 10000).scene == PP_SCENE_CAMP_NIGHT);
+  // Only the four play scenes can be home.
+  ppStageSetHomeScene(st, PP_SCENE_FOREST);
+  ppStageSetHomeScene(st, PP_SCENE_MEADOW_NIGHT);
+  ppStageSetHomeScene(st, PP_SCENE_COUNT);
+  ppStageSetBase(st, PP_STAGE_IDLE, 11000);
+  CHECK(at(st, 11000).scene == PP_SCENE_FOREST);
+  // With no pet the ball sits on the meadow.
+  ppStageSetBase(st, PP_STAGE_EMPTY, 12000);
+  CHECK(at(st, 12000).scene == PP_SCENE_MEADOW);
+}
+
 static void testWanderStaysOnStage()
 {
   PpStage st;
@@ -680,6 +712,7 @@ int main()
   testBaseChangeDropsReaction();
   testPlayWalk();
   testChaseProps();
+  testHomeScene();
   testWanderStaysOnStage();
   testWanderDeterministic();
   testNudgeStartsWalking();

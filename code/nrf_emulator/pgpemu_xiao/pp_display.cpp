@@ -631,6 +631,11 @@ static void redrawAfterWake()
 
 static void startAnim(PpAnimKind kind, uint32_t now)
 {
+  if (ppGachiEnabled()) {
+    // The device animations fill the screen from kAnimY down. Clear the band
+    // above them, or a strip of the pet's stage shows over the animation.
+    tft.fillRect(0, 0, tft.width(), kAnimY, kBg);
+  }
   ppAnimStart(anim, kind, now);
   animFrameAt = now - kAnimFrameMs;
   touchBacklight(now, ppAnimDurationMs(kind) + kAfterAnimHoldMs);
@@ -786,7 +791,10 @@ static bool startMoment(bool evolve, uint8_t oldDex, const PpGachiCard& card)
     ppStageStartEvolve(stage, now);
   } else {
     // A display pick from the clock, not a game roll: the game's random state is untouched.
-    ppStageStartPlay(stage, ppStagePlayScene(micros()), now);
+    PpStageScene playScene = ppStagePlayScene(micros());
+    ppStageStartPlay(stage, playScene, now);
+    // The pet stays where it played: this scene is its home until the next play.
+    ppStageSetHomeScene(stage, playScene);
   }
   if (stage.moment == PP_MOMENT_NONE) {
     // The stage turned it down (Animations off, or no pet on it): never wait on it.

@@ -234,7 +234,8 @@ static void testGachiReactionsLit()
   a = ppEventScreenActionFor(PP_FEEDBACK_POKESTOP_SPUN, ctx(true, true, true, true, false));
   CHECK(a.kind == PP_SCREEN_PET_REACTION && a.reaction == PP_REACT_BERRY);
   a = ppEventScreenActionFor(PP_FEEDBACK_POKESTOP_SPUN, ctx(true, true, true, true, true));
-  CHECK(a.kind == PP_SCREEN_PET_REACTION && a.reaction == PP_REACT_BERRY_FULL);
+  // A spin whose berry did not fit plays nothing: the pantry line already says 10/10.
+  CHECK(a.kind == PP_SCREEN_NOTHING && a.reaction == PP_REACT_NONE);
   a = ppEventScreenActionFor(PP_FEEDBACK_POKEMON_NEARBY, ctx(true, true, true, true, false));
   CHECK(a.kind == PP_SCREEN_PET_REACTION && a.reaction == PP_REACT_ALERT);
   a = ppEventScreenActionFor(PP_FEEDBACK_READY, ctx(true, true, true, true, false));
