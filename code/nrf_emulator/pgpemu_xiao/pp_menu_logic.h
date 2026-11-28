@@ -14,7 +14,7 @@
 // The logic reaches every value through that provider, so adding a setting is
 // one table entry plus its provider case; nothing here changes.
 
-static constexpr uint8_t PP_MENU_MAX_DEPTH = 3;
+static constexpr uint8_t PP_MENU_MAX_DEPTH = 4;
 static constexpr uint8_t PP_MENU_MAX_VISIBLE = 8;
 static constexpr uint32_t PP_MENU_TIMEOUT_MS = 20000;
 static constexpr uint8_t PP_MENU_NONE = 0xff;
@@ -53,6 +53,10 @@ struct PpMenuProvider {
   // May be nullptr. When it returns non-null for an item's id, that text
   // replaces the item's static label.
   const char* (*labelText)(uint8_t id);
+  // May be nullptr. True hides item `item` (its index in the page's item
+  // array) of page `page`: it takes no row and cannot be selected. Rows can
+  // appear and vanish while the menu is open.
+  bool (*hidden)(uint8_t page, uint8_t item);
 };
 
 struct PpMenu {

@@ -76,15 +76,21 @@ static const char* fxListText(uint8_t, uint8_t n)
 }
 static uint8_t fxListActive(uint8_t) { return gListActive; }
 
+static bool gHide[3] = { false, false, false };
+static bool fxHidden(uint8_t page, uint8_t item)
+{
+  return page == 0 && item < 3 && gHide[item];
+}
+
 static const PpMenuProvider kProvider = { fxChoiceCount, fxChoiceCurrent, fxChoiceText, fxChoiceSet,
                                           fxValueText,   fxListCount,     fxListText,   fxListActive,
-                                          fxLabelText };
+                                          fxLabelText,   fxHidden };
 static const PpMenuProvider kNullProvider = { nullptr, nullptr, nullptr, nullptr, nullptr,
-                                              nullptr, nullptr, nullptr, nullptr };
+                                              nullptr, nullptr, nullptr, nullptr, nullptr };
 // Same as kProvider but without a label override.
 static const PpMenuProvider kNoLabelProvider = { fxChoiceCount, fxChoiceCurrent, fxChoiceText, fxChoiceSet,
                                                  fxValueText,   fxListCount,     fxListText,   fxListActive,
-                                                 nullptr };
+                                                 nullptr, nullptr };
 
 static const PpMenuItem kTopItems[] = {
   { "Identity", PP_MENU_SUBMENU, kIdIdentity, 1 },
@@ -102,17 +108,20 @@ static const PpMenu kNullMenu = { kPages, 2, &kNullProvider, "A:select", "B:next
 static const PpMenuItem kDeepA[] = { { "a", PP_MENU_SUBMENU, 0, 1 } };
 static const PpMenuItem kDeepB[] = { { "b", PP_MENU_SUBMENU, 0, 2 } };
 static const PpMenuItem kDeepC[] = { { "c", PP_MENU_SUBMENU, 0, 3 } };
-static const PpMenuItem kDeepD[] = { { "d", PP_MENU_ACTION, 1, 0 } };
+static const PpMenuItem kDeepD[] = { { "d", PP_MENU_SUBMENU, 0, 4 } };
+static const PpMenuItem kDeepE[] = { { "e", PP_MENU_ACTION, 1, 0 } };
 static const PpMenuPage kDeepPages[] = {
   { "A", kDeepA, 1, 0 },
   { "B", kDeepB, 1, 0 },
   { "C", kDeepC, 1, 0 },
   { "D", kDeepD, 1, 0 },
+  { "E", kDeepE, 1, 0 },
 };
-static const PpMenu kDeepMenu = { kDeepPages, 4, &kProvider, "", "" };
+static const PpMenu kDeepMenu = { kDeepPages, 5, &kProvider, "", "" };
 
 static void resetFixture()
 {
+  gHide[0] = gHide[1] = gHide[2] = false;
   gChoice = 0;
   gChoiceCount = 2;
   gSetCalls = 0;
@@ -388,13 +397,15 @@ static void testDepthLimit()
   ppMenuOpen(st, kDeepMenu, 1000);
   CHECK(ppMenuInput(st, kDeepMenu, PP_MENU_IN_SELECT, 1000).outcome == PP_MENU_OUT_REDRAW);
   CHECK(ppMenuInput(st, kDeepMenu, PP_MENU_IN_SELECT, 1000).outcome == PP_MENU_OUT_REDRAW);
-  CHECK(st.depth == 2);
+  CHECK(ppMenuInput(st, kDeepMenu, PP_MENU_IN_SELECT, 1000).outcome == PP_MENU_OUT_REDRAW);
+  CHECK(st.depth == 3);
   CHECK(ppMenuInput(st, kDeepMenu, PP_MENU_IN_SELECT, 1000).outcome == PP_MENU_OUT_NONE);
-  CHECK(st.depth == 2);
+  CHECK(st.depth == 3);
 }
 
 static void testSubmenuPageOutOfRange()
 {
+  resetFixture();
   static const PpMenuItem items[] = { { "bad", PP_MENU_SUBMENU, 0, 7 } };
   static const PpMenuPage pages[] = { { "T", items, 1, 0 } };
   PpMenu menu = { pages, 1, &kProvider, "", "" };
@@ -722,6 +733,90 @@ static void testKeepAlive()
   CHECK(closed.depth == 0);
 }
 
+static void testHiddenRowIsSkipped()
+{
+  resetFixture();
+  gHide[1] = true;  // Animations
+  PpMenuState st = {};
+  ppMenuOpen(st, kMenu, 1000);
+  CHECK(ppMenuRowCount(st, kMenu) == 3);
+  PpMenuView v;
+  ppMenuBuildView(st, kMenu, 5, v);
+  CHECK(v.rowCount == 3 && v.totalRows == 3);
+  CHECK(std::strcmp(v.rows[1].label, "Identity") == 0);
+  CHECK(std::strcmp(v.rows[2].label, "Reset") == 0);
+  ppMenuInput(st, kMenu, PP_MENU_IN_NEXT, 1000);
+  CHECK(st.cursor[0] == 2);
+  PpMenuResult r = ppMenuInput(st, kMenu, PP_MENU_IN_SELECT, 1000);
+  CHECK(r.outcome == PP_MENU_OUT_ACTION && r.id == kActReset);
+  CHECK(gSetCalls == 0);
+  ppMenuInput(st, kMenu, PP_MENU_IN_NEXT, 1000);
+  CHECK(st.cursor[0] == 0);
+}
+
+static void testHiddenFirstRow()
+{
+  resetFixture();
+  gHide[0] = true;  // Identity
+  PpMenuState st = {};
+  ppMenuOpen(st, kMenu, 1000);
+  CHECK(st.cursor[0] == 1);
+  CHECK(ppMenuInput(st, kMenu, PP_MENU_IN_SELECT, 1000).outcome == PP_MENU_OUT_REDRAW);
+  CHECK(gChoice == 1 && st.depth == 0);
+  // Opening straight at the hidden row's page still works.
+  PpMenuState at = {};
+  ppMenuOpenAt(at, kMenu, 1, 1000);
+  CHECK(at.open && at.depth == 1 && at.page[1] == 1);
+  CHECK(at.cursor[0] <= 2);
+}
+
+static void testRowsChangeWhileOpen()
+{
+  resetFixture();
+  PpMenuState st = {};
+  ppMenuOpen(st, kMenu, 1000);
+  ppMenuInput(st, kMenu, PP_MENU_IN_NEXT, 1000);
+  ppMenuInput(st, kMenu, PP_MENU_IN_NEXT, 1000);
+  CHECK(st.cursor[0] == 3);  // Reset
+  // Two rows vanish under the cursor: nothing unrelated is triggered.
+  gHide[1] = true;
+  gHide[2] = true;
+  PpMenuView v;
+  ppMenuBuildView(st, kMenu, 5, v);
+  int selected = 0;
+  for (uint8_t i = 0; i < v.rowCount; ++i) {
+    if (v.rows[i].selected) {
+      ++selected;
+    }
+  }
+  CHECK(v.totalRows == 2 && selected == 1);
+  PpMenuResult r = ppMenuInput(st, kMenu, PP_MENU_IN_SELECT, 1000);
+  CHECK(!(r.outcome == PP_MENU_OUT_ACTION && r.id == kActReset));
+  CHECK(st.cursor[st.depth] < ppMenuRowCount(st, kMenu));
+  // A row appears: it is reachable.
+  resetFixture();
+  gHide[2] = true;
+  PpMenuState s2 = {};
+  ppMenuOpen(s2, kMenu, 1000);
+  CHECK(ppMenuRowCount(s2, kMenu) == 3);
+  gHide[2] = false;
+  CHECK(ppMenuRowCount(s2, kMenu) == 4);
+  ppMenuInput(s2, kMenu, PP_MENU_IN_NEXT, 1000);
+  ppMenuInput(s2, kMenu, PP_MENU_IN_NEXT, 1000);
+  CHECK(ppMenuInput(s2, kMenu, PP_MENU_IN_SELECT, 1000).outcome == PP_MENU_OUT_ACTION);
+}
+
+static void testAllRowsHidden()
+{
+  resetFixture();
+  gHide[0] = gHide[1] = gHide[2] = true;
+  PpMenuState st = {};
+  ppMenuOpen(st, kMenu, 1000);
+  CHECK(ppMenuRowCount(st, kMenu) == 1 && st.cursor[0] == 0);
+  CHECK(ppMenuSelectRow(st, kMenu, 1, 1000).outcome == PP_MENU_OUT_NONE);
+  CHECK(ppMenuInput(st, kMenu, PP_MENU_IN_SELECT, 1000).outcome == PP_MENU_OUT_CLOSED);
+}
+
 int main()
 {
   testOpenStartsAfterBack();
@@ -743,6 +838,10 @@ int main()
   testClosedMenuIgnoresInput();
   testNullProviderPointers();
   testDepthLimit();
+  testHiddenRowIsSkipped();
+  testHiddenFirstRow();
+  testRowsChangeWhileOpen();
+  testAllRowsHidden();
   testSubmenuPageOutOfRange();
   testViewTopPage();
   testViewListMarksActive();

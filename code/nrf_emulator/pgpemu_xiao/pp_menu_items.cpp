@@ -18,14 +18,23 @@ enum : uint8_t {
   kIdPokedex,
   kIdSanctuary,
   kIdEnabled,
-  kIdReset
+  kIdReset,
+  kIdSpecies,
+  kIdGachiSettings
 };
 
 static constexpr uint8_t kPageIdentity = 1;
 static constexpr uint8_t kPagePokegachi = 2;
 static constexpr uint8_t kPagePokedex = 3;
-static constexpr uint8_t kPageSanctuary = 4;
-static constexpr uint8_t kPageReset = 5;
+static constexpr uint8_t kPageSpecies = 4;
+static constexpr uint8_t kPageSanctuary = 5;
+static constexpr uint8_t kPageGachiSettings = 6;
+static constexpr uint8_t kPageReset = 7;
+
+// Positions in the item arrays below of the rows that come and go.
+static constexpr uint8_t kTopItemGachiOff = 3;   // "PokeGachi OFF": turns the game on
+static constexpr uint8_t kTopItemGachiOn = 4;    // "PokeGachi >": opens its page
+static constexpr uint8_t kGachiItemAdvance = 0;  // Evolve or Retire, only when the pet is ready
 
 // A view holds the text pointers of every visible row at once, so each formatted
 // text needs its own slot until the next view is built. One view needs at most
@@ -160,7 +169,9 @@ static const char* valueText(uint8_t id)
     case kIdIdentity:
       return ppIdentityName(ppIdentityActive());
     case kIdPokegachi:
-      return ppGachiEnabled() ? "ON" : "OFF";
+      return ">";
+    case PP_MENU_ACTION_GACHI_ENABLE:
+      return "OFF";
     case PP_MENU_ACTION_GACHI_FEED:
       gate = offOrNoPet();
       return gate != nullptr ? gate : countText(g.berries, "berries");
@@ -178,7 +189,8 @@ static const char* valueText(uint8_t id)
         return gate;
       }
       return ppGachiReady(g) ? "READY" : "not yet";
-    case kIdPokedex: {
+    case kIdPokedex:
+    case kIdSpecies: {
       char* t = ringSlot();
       snprintf(t, kTextLen, "%u/%u", static_cast<unsigned>(ppGachiDexRaisedCount(g)),
                static_cast<unsigned>(PP_GACHI_SPECIES_COUNT));
@@ -264,24 +276,55 @@ static uint8_t listActive(uint8_t listId)
   return listId == PP_MENU_ACTION_IDENTITY ? ppIdentityActive() : PP_MENU_NONE;
 }
 
+// Rows that come and go. The settings menu shows one PokeGachi row: a switch
+// while the game is off, a way in while it is on. The PokeGachi page shows
+// Evolve (or Retire) only when the pet is ready for it.
+static bool hidden(uint8_t page, uint8_t item)
+{
+  if (page == 0) {
+    if (item == kTopItemGachiOff) {
+      return ppGachiEnabled();
+    }
+    if (item == kTopItemGachiOn) {
+      return !ppGachiEnabled();
+    }
+    return false;
+  }
+  if (page == kPagePokegachi && item == kGachiItemAdvance) {
+    return !(ppGachiEnabled() && ppGachiReady(ppGachiState()));
+  }
+  return false;
+}
+
 static const PpMenuProvider kProvider = { choiceCount, choiceCurrent, choiceText, choiceSet,
                                           valueText,   listCount,     listText,   listActive,
-                                          labelText };
+                                          labelText,   hidden };
 
 static const PpMenuItem kTopItems[] = {
   { "Identity", PP_MENU_SUBMENU, kIdIdentity, kPageIdentity },
   { "Animations", PP_MENU_CHOICE, kIdAnimations, 0 },
   { "Screen sleep", PP_MENU_CHOICE, kIdScreenSleep, 0 },
-  { "PokeGachi", PP_MENU_SUBMENU, kIdPokegachi, kPagePokegachi },
+  { "PokeGachi", PP_MENU_ACTION, PP_MENU_ACTION_GACHI_ENABLE, 0 },      // kTopItemGachiOff
+  { "PokeGachi", PP_MENU_SUBMENU, kIdPokegachi, kPagePokegachi },       // kTopItemGachiOn
 };
 
 static const PpMenuItem kGachiItems[] = {
-  { "Feed", PP_MENU_ACTION, PP_MENU_ACTION_GACHI_FEED, 0 },
+  { "Evolve", PP_MENU_ACTION, PP_MENU_ACTION_GACHI_ADVANCE, 0 },        // kGachiItemAdvance
   { "Play", PP_MENU_ACTION, PP_MENU_ACTION_GACHI_PLAY, 0 },
   { "Battle", PP_MENU_ACTION, PP_MENU_ACTION_GACHI_BATTLE, 0 },
-  { "Evolve", PP_MENU_ACTION, PP_MENU_ACTION_GACHI_ADVANCE, 0 },
+  { "Feed", PP_MENU_ACTION, PP_MENU_ACTION_GACHI_FEED, 0 },
   { "Pokedex", PP_MENU_SUBMENU, kIdPokedex, kPagePokedex },
+  { "Settings", PP_MENU_SUBMENU, kIdGachiSettings, kPageGachiSettings },
+};
+
+// The collection: every species raised, and the pets that have retired.
+static const PpMenuItem kPokedexItems[] = {
+  { "Species", PP_MENU_SUBMENU, kIdSpecies, kPageSpecies },
   { "Sanctuary", PP_MENU_SUBMENU, kIdSanctuary, kPageSanctuary },
+};
+
+// How the game behaves. Turning it off lives here, on purpose a few presses away.
+static const PpMenuItem kGachiSettingsItems[] = {
   { "Enabled", PP_MENU_CHOICE, kIdEnabled, 0 },
   { "Reset game", PP_MENU_SUBMENU, kIdReset, kPageReset },
 };
@@ -296,8 +339,10 @@ static const PpMenuPage kPages[] = {
   { "SETTINGS", kTopItems, sizeof(kTopItems) / sizeof(kTopItems[0]), 0 },
   { "IDENTITY", nullptr, 0, PP_MENU_ACTION_IDENTITY },
   { "POKEGACHI", kGachiItems, sizeof(kGachiItems) / sizeof(kGachiItems[0]), 0 },
-  { "POKEDEX", nullptr, 0, PP_MENU_LIST_POKEDEX },
+  { "POKEDEX", kPokedexItems, sizeof(kPokedexItems) / sizeof(kPokedexItems[0]), 0 },
+  { "SPECIES", nullptr, 0, PP_MENU_LIST_POKEDEX },
   { "SANCTUARY", nullptr, 0, PP_MENU_LIST_SANCTUARY },
+  { "SETTINGS", kGachiSettingsItems, sizeof(kGachiSettingsItems) / sizeof(kGachiSettingsItems[0]), 0 },
   { "RESET GAME?", kResetItems, sizeof(kResetItems) / sizeof(kResetItems[0]), 0 },
 };
 

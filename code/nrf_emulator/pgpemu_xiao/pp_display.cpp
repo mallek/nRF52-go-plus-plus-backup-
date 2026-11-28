@@ -1058,6 +1058,14 @@ static void applyMenuResult(PpMenuResult result, uint32_t now)
           runGachiAction(result.id, now);
           break;
         }
+        case PP_MENU_ACTION_GACHI_ENABLE: {
+          // The PokeGachi row while the game is off: turn it on and go straight
+          // in. With the game on, the same row is the way into its page.
+          ppGachiSetEnabled(true);
+          Serial.println("Display: PokeGachi on");
+          applyMenuResult(ppMenuInput(menuState, ppSettingsMenu(), PP_MENU_IN_SELECT, now), now);
+          break;
+        }
         case PP_MENU_ACTION_GACHI_RESET_NO: {
           applyMenuResult(ppMenuInput(menuState, ppSettingsMenu(), PP_MENU_IN_BACK, now), now);
           break;

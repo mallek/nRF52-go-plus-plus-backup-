@@ -45,13 +45,59 @@ uint8_t listActive(const PpMenu& menu, const PpMenuPage& page)
   return menu.provider->listActive(page.listId);
 }
 
+uint8_t pageIndex(const PpMenu& menu, const PpMenuPage& page)
+{
+  return static_cast<uint8_t>(&page - menu.pages);
+}
+
+bool itemHidden(const PpMenu& menu, const PpMenuPage& page, uint8_t item)
+{
+  if (menu.provider == nullptr || menu.provider->hidden == nullptr) {
+    return false;
+  }
+  return menu.provider->hidden(pageIndex(menu, page), item);
+}
+
+uint8_t itemTotal(const PpMenuPage& page)
+{
+  return page.itemCount > 254 ? 254 : page.itemCount;
+}
+
+// Items of a fixed page that currently take a row.
+uint8_t visibleItems(const PpMenu& menu, const PpMenuPage& page)
+{
+  uint8_t shown = 0;
+  uint8_t total = itemTotal(page);
+  for (uint8_t i = 0; i < total; ++i) {
+    if (!itemHidden(menu, page, i)) {
+      ++shown;
+    }
+  }
+  return shown;
+}
+
+// The n-th visible item of a fixed page, or nullptr.
+const PpMenuItem* visibleItem(const PpMenu& menu, const PpMenuPage& page, uint8_t n)
+{
+  uint8_t total = itemTotal(page);
+  for (uint8_t i = 0; i < total; ++i) {
+    if (itemHidden(menu, page, i)) {
+      continue;
+    }
+    if (n == 0) {
+      return &page.items[i];
+    }
+    --n;
+  }
+  return nullptr;
+}
+
 uint8_t rowsOnPage(const PpMenu& menu, const PpMenuPage& page)
 {
   if (isListPage(page)) {
     return static_cast<uint8_t>(1 + listRows(menu, page));
   }
-  uint8_t count = page.itemCount > 254 ? 254 : page.itemCount;
-  return static_cast<uint8_t>(1 + count);
+  return static_cast<uint8_t>(1 + visibleItems(menu, page));
 }
 
 // Where the cursor starts on a page: the first row after Back, or the active
@@ -139,7 +185,11 @@ PpMenuResult select(PpMenuState& st, const PpMenu& menu, const PpMenuPage& page)
     PpMenuResult r = { PP_MENU_OUT_ACTION, page.listId, n };
     return r;
   }
-  return selectItem(st, menu, page.items[n]);
+  const PpMenuItem* item = visibleItem(menu, page, n);
+  if (item == nullptr) {
+    return kNone;
+  }
+  return selectItem(st, menu, *item);
 }
 
 }  // namespace
@@ -170,9 +220,10 @@ void ppMenuOpenAt(PpMenuState& st, const PpMenu& menu, uint8_t page, uint32_t no
   }
   const PpMenuPage* top = pageAt(menu, 0);
   if (top != nullptr && !isListPage(*top)) {
-    uint8_t count = top->itemCount > 254 ? 254 : top->itemCount;
-    for (uint8_t i = 0; i < count; ++i) {
-      if (top->items[i].kind == PP_MENU_SUBMENU && top->items[i].page == page) {
+    uint8_t shown = visibleItems(menu, *top);
+    for (uint8_t i = 0; i < shown; ++i) {
+      const PpMenuItem* item = visibleItem(menu, *top, i);
+      if (item != nullptr && item->kind == PP_MENU_SUBMENU && item->page == page) {
         st.cursor[0] = static_cast<uint8_t>(1 + i);
         break;
       }
@@ -197,6 +248,16 @@ PpMenuResult ppMenuInput(PpMenuState& st, const PpMenu& menu, PpMenuInput in, ui
     return kNone;
   }
   st.lastInputAt = now;
+  {
+    uint8_t rowsNow = rowsOnPage(menu, *page);
+    if (st.cursor[st.depth] >= rowsNow) {
+      st.cursor[st.depth] = static_cast<uint8_t>(rowsNow - 1);
+      if (in == PP_MENU_IN_SELECT) {
+        // The row that was under the cursor is gone: show the page as it is now.
+        return kRedraw;
+      }
+    }
+  }
   switch (in) {
     case PP_MENU_IN_NEXT: {
       uint8_t rows = rowsOnPage(menu, *page);
@@ -316,9 +377,12 @@ void fillRow(const PpMenu& menu, const PpMenuPage& page, uint8_t row, PpMenuRowV
     out.active = (n == listActive(menu, page));
     return;
   }
-  const PpMenuItem& item = page.items[n];
-  out.label = itemLabel(menu, item);
-  out.value = itemValue(menu, item);
+  const PpMenuItem* item = visibleItem(menu, page, n);
+  if (item == nullptr) {
+    return;
+  }
+  out.label = itemLabel(menu, *item);
+  out.value = itemValue(menu, *item);
 }
 
 }  // namespace

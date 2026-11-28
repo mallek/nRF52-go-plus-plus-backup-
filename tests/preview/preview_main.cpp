@@ -718,54 +718,117 @@ void nextTo(PpMenuState& st, uint8_t row) {
   }
 }
 
-// Row values of the PokeGachi page, read through a view of every row.
+// Finds the row with this label on the current page and puts the cursor on it.
+bool toRow(PpMenuState& st, const char* label) {
+  const PpMenu& m = ppSettingsMenu();
+  uint8_t rows = ppMenuRowCount(st, m);
+  for (uint8_t i = 0; i < rows; ++i) {
+    PpMenuView v;
+    ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
+    for (uint8_t k = 0; k < v.rowCount; ++k) {
+      if (v.rows[k].selected && same(v.rows[k].label, label)) {
+        return true;
+      }
+    }
+    ppMenuInput(st, m, PP_MENU_IN_NEXT, 1000);
+  }
+  return false;
+}
+
+bool enter(PpMenuState& st, const char* label) {
+  if (!toRow(st, label)) {
+    return false;
+  }
+  return ppMenuInput(st, ppSettingsMenu(), PP_MENU_IN_SELECT, 1000).outcome == PP_MENU_OUT_REDRAW;
+}
+
+// The rows of the PokeGachi page and the top page, read through a view.
 void checkGachiValues() {
   const PpMenu& m = ppSettingsMenu();
-  PpMenuState st = openGachi();
   PpMenuView v;
+
+  // Top page: one PokeGachi row, a switch while off and a way in while on.
   gStubGachiEnabled = false;
-  ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
-  CHECK(same(v.rows[1].label, "Feed") && same(v.rows[1].value, "off"));
-  CHECK(same(v.rows[2].value, ""));
-  CHECK(same(v.rows[3].value, "off"));
-  CHECK(same(v.rows[4].value, "off"));
-  gStubGachiEnabled = true;
+  PpMenuState top;
+  ppMenuOpen(top, m, 1000);
+  ppMenuBuildView(top, m, PP_MENU_MAX_VISIBLE, v);
+  CHECK(v.totalRows == 5);
+  CHECK(same(v.rows[4].label, "PokeGachi") && same(v.rows[4].value, "OFF"));
+  CHECK(toRow(top, "PokeGachi"));
+  PpMenuResult r = ppMenuInput(top, m, PP_MENU_IN_SELECT, 1000);
+  CHECK(r.outcome == PP_MENU_OUT_ACTION && r.id == PP_MENU_ACTION_GACHI_ENABLE);
+  gStubGachiEnabled = true;   // what the display does for that action
+  ppMenuBuildView(top, m, PP_MENU_MAX_VISIBLE, v);
+  CHECK(v.totalRows == 5);
+  CHECK(same(v.rows[4].label, "PokeGachi") && same(v.rows[4].value, ">"));
+  r = ppMenuInput(top, m, PP_MENU_IN_SELECT, 1000);
+  CHECK(r.outcome == PP_MENU_OUT_REDRAW && top.depth == 1);
+  ppMenuBuildView(top, m, PP_MENU_MAX_VISIBLE, v);
+  CHECK(same(v.title, "POKEGACHI"));
+
+  // PokeGachi page with no pet: Play, Battle, Feed, Pokedex, Settings.
   ppGachiInit(gStubGachi, 7);
+  PpMenuState st = openGachi();
   ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
-  CHECK(same(v.rows[1].value, "no pet") && same(v.rows[2].value, "no pet"));
-  CHECK(same(v.rows[3].value, "no pet") && same(v.rows[4].value, "no pet"));
+  CHECK(v.totalRows == 6);
+  CHECK(same(v.rows[1].label, "Play") && same(v.rows[1].value, "no pet"));
+  CHECK(same(v.rows[2].label, "Battle") && same(v.rows[2].value, "no pet"));
+  CHECK(same(v.rows[3].label, "Feed") && same(v.rows[3].value, "no pet"));
+  CHECK(same(v.rows[4].label, "Pokedex") && same(v.rows[5].label, "Settings"));
+  CHECK(v.rows[1].selected);
+
   gStubGachi.hasPet = true;
-  gStubGachi.petDex = 1;  // a first form
+  gStubGachi.petDex = 1;  // a first form, not ready
   gStubGachi.berries = 3;
   gStubGachi.opponentCount = 2;
   ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
-  CHECK(same(v.rows[1].value, "3 berries") && same(v.rows[2].value, ""));
-  CHECK(same(v.rows[3].value, "2 waiting"));
-  CHECK(same(v.rows[4].label, "Evolve") && same(v.rows[4].value, "not yet"));
+  CHECK(v.totalRows == 6);
+  CHECK(same(v.rows[2].value, "2 waiting") && same(v.rows[3].value, "3 berries"));
+
+  // Ready: Evolve appears as the first row, and a newly opened page starts on it.
+  gStubGachi.nutrition = gStubGachi.happiness = gStubGachi.experience = 5;
+  st = openGachi();
+  ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
+  CHECK(v.totalRows == 7);
+  CHECK(same(v.rows[1].label, "Evolve") && same(v.rows[1].value, "READY") && v.rows[1].selected);
+  CHECK(same(v.rows[2].label, "Play"));
   gStubGachi.petDex = 3;  // a final form
   gStubGachi.nutrition = gStubGachi.happiness = gStubGachi.experience = 10;
   ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
-  CHECK(same(v.rows[4].label, "Retire") && same(v.rows[4].value, "READY"));
+  CHECK(same(v.rows[1].label, "Retire") && same(v.rows[1].value, "READY"));
 }
 
 void checkReset() {
   const PpMenu& m = ppSettingsMenu();
+  gStubGachiEnabled = true;
   PpMenuState st = openGachi();
-  nextTo(st, 8);  // Reset game
-  PpMenuResult r = ppMenuInput(st, m, PP_MENU_IN_SELECT, 1000);
-  CHECK(r.outcome == PP_MENU_OUT_REDRAW);
+  CHECK(enter(st, "Settings"));
   PpMenuView v;
+  ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
+  CHECK(same(v.title, "SETTINGS") && v.totalRows == 3);
+  CHECK(same(v.rows[1].label, "Enabled") && same(v.rows[1].value, "ON"));
+  CHECK(enter(st, "Reset game"));
   ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
   CHECK(same(v.title, "RESET GAME?"));
   CHECK(v.rowCount == 3 && same(v.rows[1].label, "No, keep it") && v.rows[1].selected);
-  r = ppMenuInput(st, m, PP_MENU_IN_SELECT, 1000);
+  PpMenuResult r = ppMenuInput(st, m, PP_MENU_IN_SELECT, 1000);
   CHECK(r.outcome == PP_MENU_OUT_ACTION && r.id == PP_MENU_ACTION_GACHI_RESET_NO);
 }
 
 void renderMenus(int16_t w, int16_t h, const char* suffix) {
   auto name = [&](const char* base) { return std::string(base) + suffix; };
   const PpMenu& m = ppSettingsMenu();
+  PpMenuView v;
+
+  // The settings menu with the game off, then on.
+  gStubGachiEnabled = false;
+  PpMenuState top;
+  ppMenuOpen(top, m, 1000);
+  toRow(top, "PokeGachi");
+  drawMenuScene(w, h, top, name("menu_top_off").c_str());
   gStubGachiEnabled = true;
+  drawMenuScene(w, h, top, name("menu_top_on").c_str());
+
   ppGachiInit(gStubGachi, 5);
   gStubGachi.hasPet = true;
   gStubGachi.petDex = 4;
@@ -780,16 +843,24 @@ void renderMenus(int16_t w, int16_t h, const char* suffix) {
 
   PpMenuState st = openGachi();
   drawMenuScene(w, h, st, name("menu_gachi").c_str());
-  nextTo(st, 8);
-  drawMenuScene(w, h, st, name("menu_gachi_last").c_str());
-
-  // Pokedex: every visible row has its own text.
+  gStubGachi.nutrition = gStubGachi.happiness = gStubGachi.experience = 5;
   st = openGachi();
-  nextTo(st, 5);
-  ppMenuInput(st, m, PP_MENU_IN_SELECT, 1000);
-  PpMenuView v;
+  drawMenuScene(w, h, st, name("menu_gachi_ready").c_str());
+  gStubGachi.nutrition = gStubGachi.happiness = gStubGachi.experience = 2;
+
+  // Pokedex: Species and Sanctuary.
+  st = openGachi();
+  CHECK(enter(st, "Pokedex"));
   ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
-  CHECK(same(v.title, "POKEDEX"));
+  CHECK(same(v.title, "POKEDEX") && v.totalRows == 3);
+  CHECK(same(v.rows[1].label, "Species") && same(v.rows[1].value, "3/11"));
+  CHECK(same(v.rows[2].label, "Sanctuary") && same(v.rows[2].value, "3"));
+  drawMenuScene(w, h, st, name("menu_pokedex").c_str());
+
+  // Species: every visible row has its own text.
+  CHECK(enter(st, "Species"));
+  ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
+  CHECK(same(v.title, "SPECIES"));
   CHECK(v.totalRows == 1 + PP_GACHI_SPECIES_COUNT);
   CHECK(same(v.rows[1].label, ppGachiSpeciesAt(0).name));
   CHECK(same(v.rows[2].label, (std::string(ppGachiSpeciesAt(1).name) + " *").c_str()));
@@ -803,16 +874,16 @@ void renderMenus(int16_t w, int16_t h, const char* suffix) {
       }
     }
   }
-  drawMenuScene(w, h, st, name("menu_pokedex").c_str());
+  drawMenuScene(w, h, st, name("menu_species").c_str());
   nextTo(st, 11);
   gStubGachi.dexRaised = (1u << 8) | (1u << 9) | (1u << 10);  // the scrolled end shows text too
   gStubGachi.dexShiny = (1u << 10);
-  drawMenuScene(w, h, st, name("menu_pokedex_end").c_str());
+  drawMenuScene(w, h, st, name("menu_species_end").c_str());
 
   // Sanctuary, newest first.
   st = openGachi();
-  nextTo(st, 6);
-  ppMenuInput(st, m, PP_MENU_IN_SELECT, 1000);
+  CHECK(enter(st, "Pokedex"));
+  CHECK(enter(st, "Sanctuary"));
   ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
   CHECK(v.rowCount == 4);
   CHECK(std::string(v.rows[1].label).find(" 40W") != std::string::npos);
@@ -820,17 +891,14 @@ void renderMenus(int16_t w, int16_t h, const char* suffix) {
   CHECK(std::string(v.rows[3].label).find(" 3W") != std::string::npos);
   drawMenuScene(w, h, st, name("menu_sanctuary").c_str());
 
-  // Reset confirm.
+  // PokeGachi settings and the reset confirm.
   st = openGachi();
-  nextTo(st, 8);
-  ppMenuInput(st, m, PP_MENU_IN_SELECT, 1000);
+  CHECK(enter(st, "Settings"));
+  drawMenuScene(w, h, st, name("menu_gachi_settings").c_str());
+  CHECK(enter(st, "Reset game"));
   drawMenuScene(w, h, st, name("menu_reset").c_str());
 
-  // Off, and on with no pet.
-  gStubGachiEnabled = false;
-  st = openGachi();
-  drawMenuScene(w, h, st, name("menu_gachi_off").c_str());
-  gStubGachiEnabled = true;
+  // On with no pet.
   ppGachiInit(gStubGachi, 5);
   st = openGachi();
   drawMenuScene(w, h, st, name("menu_gachi_nopet").c_str());

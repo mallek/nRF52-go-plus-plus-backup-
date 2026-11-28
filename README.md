@@ -141,7 +141,7 @@ last row to it. The menu closes after 20 s without a press.
 | Identity | names in the build | opens the identity list; picking another one switches to it |
 | Animations | ON, OFF | OFF skips the catch, spin, ready and boot animations. Catches, spins and the GO handshake then neither light nor extend the screen; warnings such as bag full still do. Meant as a battery saver. |
 | Screen sleep | 10s, 30s, 1m, 2m | how long the screen stays lit after a button press (default 30s) |
-| PokeGachi | page | opens the PokeGachi page (below); its row shows OFF or ON |
+| PokeGachi | OFF, or `>` | while it reads OFF, A turns the game on and opens its page; once on, the row is the way into that page. Turning it off is under PokeGachi, Settings |
 
 Settings are saved on the device and survive a reboot, an identity switch and
 a factory reset. Switching identity clears the pairing and reboots, so pair
@@ -177,14 +177,12 @@ The PokeGachi page (also the PokeGachi row of the settings menu):
 
 | Row | What it does |
 | --- | --- |
-| Feed | spends a berry for Nutrition |
+| Evolve / Retire | only shown when all three tracks are full; it is then the first row |
 | Play | a short chase that raises Happiness; the scene it played in becomes its home until the next play |
 | Battle | fights the oldest waiting opponent; a win gives Experience |
-| Evolve / Retire | when all three tracks are full |
-| Pokedex | the species raised so far |
-| Sanctuary | retired pets, newest first |
-| Enabled | turns the game on or off; the pet and pantry are kept |
-| Reset game | asks first, then starts the game over |
+| Feed | spends a berry for Nutrition |
+| Pokedex | opens Species (every species raised so far) and Sanctuary (retired pets, newest first) |
+| Settings | Enabled (turns the game on or off; the pet and pantry are kept) and Reset game (asks first, then starts the game over) |
 
 After an action a result card shows for about 2 s, or until a press. A battle
 left alone ends with no result when the screen sleeps.
