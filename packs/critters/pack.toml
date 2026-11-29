@@ -1,0 +1,47 @@
+format = 1
+id = "critters"
+name = "CRITTERS"
+scale = 2
+
+[art]
+source = "sheets"
+
+# Stone line
+
+[[creature]]
+id = 1
+name = "PEBBLIT"
+care = 5
+evolves_to = 2
+starter = true
+
+[creature.sheets]
+idle = { file = "art/pebblit_idle.png", frame_w = 19, frame_h = 18, ms = [300, 300, 300, 300] }
+walk = { file = "art/pebblit_walk.png", frame_w = 18, frame_h = 15, ms = [150, 150, 150, 150] }
+hop = { file = "art/pebblit_hop.png", frame_w = 18, frame_h = 18, ms = [100, 100, 100, 100] }
+sleep = { file = "art/pebblit_sleep.png", frame_w = 19, frame_h = 15, ms = [700, 700, 700, 700] }
+eat = { file = "art/pebblit_eat.png", frame_w = 19, frame_h = 17, ms = [200, 200, 200, 200] }
+
+[[creature]]
+id = 2
+name = "CRAGGLE"
+care = 10
+evolves_to = 3
+
+[creature.sheets]
+idle = { file = "art/craggle_idle.png", frame_w = 28, frame_h = 23, ms = [300, 300, 300, 300] }
+walk = { file = "art/craggle_walk.png", frame_w = 28, frame_h = 21, ms = [150, 150, 150, 150] }
+hop = { file = "art/craggle_hop.png", frame_w = 27, frame_h = 23, ms = [100, 100, 100, 100] }
+sleep = { file = "art/craggle_sleep.png", frame_w = 27, frame_h = 20, ms = [700, 700, 700, 700] }
+eat = { file = "art/craggle_eat.png", frame_w = 28, frame_h = 21, ms = [200, 200, 200, 200] }
+
+[[creature]]
+id = 3
+name = "ROCKRHINO"
+care = 5
+
+[creature.sheets]
+idle = { file = "art/rockrhino_idle.png", frame_w = 39, frame_h = 27, ms = [300, 300, 300, 300] }
+walk = { file = "art/rockrhino_walk.png", frame_w = 41, frame_h = 26, ms = [150, 150, 150, 150] }
+sleep = { file = "art/rockrhino_sleep.png", frame_w = 38, frame_h = 23, ms = [700, 700, 700, 700] }
+eat = { file = "art/rockrhino_eat.png", frame_w = 38, frame_h = 26, ms = [200, 200, 200, 200] }
