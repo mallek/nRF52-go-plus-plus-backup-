@@ -71,7 +71,7 @@ struct PpMenuState {
   bool open;
   uint8_t depth;  // 0 = top page
   uint8_t page[PP_MENU_MAX_DEPTH];
-  uint8_t cursor[PP_MENU_MAX_DEPTH];  // row index; row 0 is Back
+  uint8_t cursor[PP_MENU_MAX_DEPTH];  // row index, 0 to 255; row 0 is Back
   uint32_t lastInputAt;
 };
 
@@ -106,7 +106,7 @@ PpMenuResult ppMenuSelectRow(PpMenuState& st, const PpMenu& menu, uint8_t row, u
 // Closes the menu after PP_MENU_TIMEOUT_MS without input.
 PpMenuResult ppMenuTick(PpMenuState& st, uint32_t now);
 // Rows on the current page, including the Back row. 0 when closed.
-uint8_t ppMenuRowCount(const PpMenuState& st, const PpMenu& menu);
+uint16_t ppMenuRowCount(const PpMenuState& st, const PpMenu& menu);
 
 // Two-button boards: maps this loop's button state to an input. One button
 // alone acts on its press edge. While both are down nothing acts, so the
@@ -128,7 +128,7 @@ struct PpMenuView {
   const char* title;
   uint8_t firstRow;   // absolute index of rows[0], for mapping taps
   uint8_t rowCount;   // rows filled
-  uint8_t totalRows;  // rows on the page
+  uint16_t totalRows;  // rows on the page (up to 256)
   PpMenuRowView rows[PP_MENU_MAX_VISIBLE];
   const char* hintLeft;
   const char* hintRight;

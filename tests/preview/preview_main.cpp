@@ -689,6 +689,25 @@ void renderCards(int16_t w, int16_t h, const char* suffix) {
     ppGachiDrawCard(c, w, h, card, kColors);
     save(c, name("card_long").c_str());
   }
+  // The card a pack switch shows: the new game's pet, or the empty ball.
+  {
+    Canvas c(w, h);
+    PpGachiCard card = {};
+    card.dex = 2;
+    card.line1 = "Now playing";
+    card.line2 = ppGachiActivePack().name;
+    ppGachiDrawCard(c, w, h, card, kColors);
+    save(c, name("card_now_playing").c_str());
+  }
+  {
+    Canvas c(w, h);
+    PpGachiCard card = {};
+    card.emptyBall = true;
+    card.line1 = "Now playing";
+    card.line2 = ppGachiActivePack().name;
+    ppGachiDrawCard(c, w, h, card, kColors);
+    save(c, name("card_now_playing_empty").c_str());
+  }
 }
 
 void renderBattles(int16_t w, int16_t h, const char* suffix) {
@@ -832,6 +851,157 @@ void checkReset() {
   CHECK(r.outcome == PP_MENU_OUT_ACTION && r.id == PP_MENU_ACTION_GACHI_RESET_NO);
 }
 
+// Packs the pack stills need besides the stand-in, opened by main.
+PpPack gLongNamePack;   // the stand-in with 10 character creature names
+PpPack gLimitPack;      // 255 creatures
+PpPack* gStandinPack = nullptr;
+
+// Loads `path` into slot 2, renames every creature to a 10 character name and fixes the checksum,
+// so the preview can draw the longest names without a committed fixture for it.
+bool openLongNamePack(const char* path, PpPack& out) {
+  PpPackSource src = testPackSource(2, path);
+  uint8_t* b = testPackBytes(2);
+  uint32_t len = src.length;
+  if (b == nullptr || len < 48) {
+    return false;
+  }
+  uint16_t sections = static_cast<uint16_t>(b[36] | (b[37] << 8));
+  uint32_t crtr = 0;
+  for (uint16_t i = 0; i < sections; ++i) {
+    uint32_t e = 40u + 12u * i;
+    if (std::memcmp(b + e, "CRTR", 4) == 0) {
+      crtr = static_cast<uint32_t>(b[e + 4] | (b[e + 5] << 8) | (b[e + 6] << 16) | (static_cast<uint32_t>(b[e + 7]) << 24));
+    }
+  }
+  if (crtr == 0) {
+    return false;
+  }
+  uint16_t count = static_cast<uint16_t>(b[crtr] | (b[crtr + 1] << 8));
+  uint16_t stride = static_cast<uint16_t>(b[crtr + 2] | (b[crtr + 3] << 8));
+  for (uint16_t c = 0; c < count; ++c) {
+    uint8_t* rec = b + crtr + 8u + static_cast<uint32_t>(c) * stride;
+    std::memset(rec + 10, 0, 12);
+    std::snprintf(reinterpret_cast<char*>(rec + 10), 12, "ABCDEFGHI%c", static_cast<char>('1' + (c % 9)));
+  }
+  b[12] = b[13] = b[14] = b[15] = 0;
+  uint32_t crc = ppPackCrc32(b, len, 0);
+  b[12] = static_cast<uint8_t>(crc);
+  b[13] = static_cast<uint8_t>(crc >> 8);
+  b[14] = static_cast<uint8_t>(crc >> 16);
+  b[15] = static_cast<uint8_t>(crc >> 24);
+  return ppPackOpen(src, out) == PP_PACK_OK;
+}
+
+// Menus that depend on which packs the build has, and the longest texts.
+void renderPackMenus(int16_t w, int16_t h, const char* suffix) {
+  auto name = [&](const char* base) { return std::string(base) + suffix; };
+  const PpMenu& m = ppSettingsMenu();
+  PpMenuView v;
+  ppGachiSetActivePack(gStandinPack);
+  gStubGachiEnabled = true;
+  gStubGachiAvailable = true;
+  ppGachiInit(gStubGachi, 5);
+  gStubGachi.hasPet = true;
+  gStubGachi.petDex = 1;
+
+  // One pack: no Pack row.
+  gStubPackCount = 1;
+  stubSetPack(0, "SHAPES", 2, 6);
+  PpMenuState st = openGachi();
+  CHECK(enter(st, "Settings"));
+  ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
+  CHECK(v.totalRows == 3 && same(v.rows[1].label, "Enabled") && same(v.rows[2].label, "Reset game"));
+  drawMenuScene(w, h, st, name("menu_gachi_settings_one_pack").c_str());
+
+  // Two packs: the Pack row shows the active pack's name.
+  gStubPackCount = 2;
+  stubSetPack(1, "TRIO", 0, 3);
+  st = openGachi();
+  CHECK(enter(st, "Settings"));
+  ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
+  CHECK(v.totalRows == 4);
+  CHECK(same(v.rows[2].label, "Pack") && same(v.rows[2].value, "SHAPES"));
+  CHECK(same(v.rows[3].label, "Reset game"));
+  drawMenuScene(w, h, st, name("menu_gachi_settings_two_packs").c_str());
+
+  // The pack list: the active pack is the active row; the others report their index.
+  CHECK(enter(st, "Pack"));
+  ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
+  CHECK(same(v.title, "PACK") && v.totalRows == 3);
+  CHECK(same(v.rows[1].label, "SHAPES 2/6") && v.rows[1].active && v.rows[1].selected);
+  CHECK(same(v.rows[2].label, "TRIO 0/3") && !v.rows[2].active);
+  drawMenuScene(w, h, st, name("menu_pack_list").c_str());
+  PpMenuState other = st;
+  ppMenuInput(other, m, PP_MENU_IN_NEXT, 1000);
+  PpMenuResult r = ppMenuInput(other, m, PP_MENU_IN_SELECT, 1000);
+  CHECK(r.outcome == PP_MENU_OUT_ACTION && r.id == PP_MENU_LIST_PACKS && r.arg == 1);
+  // The active pack's row is the same as Back.
+  r = ppMenuInput(st, m, PP_MENU_IN_SELECT, 1000);
+  CHECK(r.outcome == PP_MENU_OUT_REDRAW && st.depth == 2);
+
+  // The reset confirm names the pack.
+  st = openGachi();
+  CHECK(enter(st, "Settings"));
+  CHECK(enter(st, "Reset game"));
+  ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
+  CHECK(same(v.rows[2].label, "Yes, wipe") && same(v.rows[2].value, "SHAPES"));
+  drawMenuScene(w, h, st, name("menu_reset_names_pack").c_str());
+
+  // A build with no pack: the PokeGachi row says so.
+  gStubGachiAvailable = false;
+  gStubGachiEnabled = false;
+  PpMenuState top;
+  ppMenuOpen(top, m, 1000);
+  CHECK(toRow(top, "PokeGachi"));
+  ppMenuBuildView(top, m, PP_MENU_MAX_VISIBLE, v);
+  CHECK(same(v.rows[4].label, "PokeGachi") && same(v.rows[4].value, "no pack"));
+  drawMenuScene(w, h, top, name("menu_top_no_pack").c_str());
+  gStubGachiAvailable = true;
+  gStubGachiEnabled = true;
+
+  // The longest pack row: a 10 character name at 255/255.
+  gStubPackCount = 2;
+  stubSetPack(0, "ABCDEFGHIJ", 255, 255);
+  stubSetPack(1, "WWWWWWWWWW", 255, 255);
+  st = openGachi();
+  CHECK(enter(st, "Settings"));
+  CHECK(enter(st, "Pack"));
+  ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
+  CHECK(same(v.rows[1].label, "ABCDEFGHIJ 255/255") && same(v.rows[2].label, "WWWWWWWWWW 255/255"));
+  drawMenuScene(w, h, st, name("menu_pack_list_long").c_str());
+  gStubPackCount = 1;
+  stubSetPack(0, "SHAPES", 2, 6);
+
+  // The longest creature row: a 10 character name with the shiny mark.
+  ppGachiSetActivePack(&gLongNamePack);
+  ppGachiInit(gStubGachi, 5);
+  for (uint8_t id = 1; id <= gLongNamePack.creatureCount; ++id) {
+    ppGachiDexMark(gStubGachi, id, true);
+  }
+  st = openGachi();
+  CHECK(enter(st, "Pokedex"));
+  CHECK(enter(st, "Species"));
+  ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
+  CHECK(same(v.rows[1].label, "ABCDEFGHI1 *"));
+  drawMenuScene(w, h, st, name("menu_species_long").c_str());
+
+  // The limit pack: Back plus 255 rows, the cursor on the last row, which was never raised.
+  ppGachiSetActivePack(&gLimitPack);
+  ppGachiInit(gStubGachi, 5);
+  st = openGachi();
+  CHECK(enter(st, "Pokedex"));
+  CHECK(enter(st, "Species"));
+  for (int i = 0; i < 254; ++i) {
+    ppMenuInput(st, m, PP_MENU_IN_NEXT, 1000);
+  }
+  ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
+  CHECK(v.totalRows == 256 && st.cursor[st.depth] == 255);
+  CHECK(v.firstRow + v.rowCount == 256);
+  CHECK(v.rows[v.rowCount - 1].selected && same(v.rows[v.rowCount - 1].label, "???"));
+  drawMenuScene(w, h, st, name("menu_species_limit_end").c_str());
+  ppGachiSetActivePack(gStandinPack);
+}
+
 void renderMenus(int16_t w, int16_t h, const char* suffix) {
   auto name = [&](const char* base) { return std::string(base) + suffix; };
   const PpMenu& m = ppSettingsMenu();
@@ -921,6 +1091,8 @@ void renderMenus(int16_t w, int16_t h, const char* suffix) {
   ppGachiInit(gStubGachi, 5);
   st = openGachi();
   drawMenuScene(w, h, st, name("menu_gachi_nopet").c_str());
+
+  renderPackMenus(w, h, suffix);
 }
 
 // The care 99 pack: the track bars of a creature that needs 99 points per track must stay on the
@@ -955,6 +1127,17 @@ int main(int argc, char** argv) {
     return 2;
   }
   ppGachiSetActivePack(&standin);
+  gStandinPack = &standin;
+  stubSetPack(0, "SHAPES", 2, 6);
+  {
+    // The pack stills need a 255 creature pack (next to the stand-in) and a long name copy of the stand-in.
+    std::string dir = packPath;
+    size_t cut = dir.find_last_of("/\\");
+    dir = cut == std::string::npos ? std::string() : dir.substr(0, cut + 1);
+    CHECK(openLongNamePack(packPath, gLongNamePack));
+    PpPackError limitErr = ppPackOpen(testPackSource(3, (dir + "limit.pgpk").c_str()), gLimitPack);
+    CHECK(limitErr == PP_PACK_OK);
+  }
   renderHomes(240, 240, "");
   renderCards(240, 240, "");
   renderBattles(240, 240, "");

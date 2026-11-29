@@ -1038,6 +1038,34 @@ static bool arrivalCardDue()
          !waitForRelease;
 }
 
+static void applyMenuResult(PpMenuResult result, uint32_t now);
+
+// A pack row of the PACK list. The active pack is the same as Back. Otherwise the
+// game being left is saved first (inside ppGachiSwitchPack); when that fails the
+// switch does not happen and the list stays up.
+static void choosePack(uint8_t index, uint32_t now)
+{
+  if (index == ppGachiActivePackIndex()) {
+    applyMenuResult(ppMenuInput(menuState, ppSettingsMenu(), PP_MENU_IN_BACK, now), now);
+    return;
+  }
+  if (!ppGachiSwitchPack(index)) {
+    Serial.println("Display: pack switch failed");
+    return;
+  }
+  // The new game is on. Drop whatever belonged to the old one: the stage's
+  // reaction and moment, its frame times, and the old evolve picture.
+  ppStageCancel(stage);
+  endMoment();
+  timingsLoaded = false;
+  timingsPackId[0] = '\0';
+  Serial.println("Display: pack switched");
+  snprintf(cardLine, sizeof(cardLine), "%s", ppGachiActivePack().name);
+  PpGachiCard card = petCard("Now playing", cardLine);
+  closeMenu();
+  showCard(card, MODE_STATUS, now);
+}
+
 static void applyMenuResult(PpMenuResult result, uint32_t now)
 {
   switch (result.outcome) {
@@ -1062,7 +1090,15 @@ static void applyMenuResult(PpMenuResult result, uint32_t now)
           runGachiAction(result.id, now);
           break;
         }
+        case PP_MENU_LIST_PACKS: {
+          choosePack(result.arg, now);
+          break;
+        }
         case PP_MENU_ACTION_GACHI_ENABLE: {
+          if (!ppGachiAvailable()) {
+            // No pack in this build: nothing to turn on, and the setting stays as it is.
+            break;
+          }
           // The PokeGachi row while the game is off: turn it on and go straight
           // in. With the game on, the same row is the way into its page.
           ppGachiSetEnabled(true);

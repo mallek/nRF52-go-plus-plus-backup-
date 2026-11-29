@@ -510,6 +510,37 @@ static void testViewScrolls()
   CHECK(v.rows[0].selected);
 }
 
+// A list of 255 rows plus Back is 256 rows: the count must not wrap to 0.
+static void testListOf255RowsDoesNotWrap()
+{
+  resetFixture();
+  gListCount = 255;
+  gListActive = PP_MENU_NONE;
+  PpMenuState st = {};
+  ppMenuOpen(st, kMenu, 1000);
+  in(st, PP_MENU_IN_SELECT);  // Identity list
+  CHECK(ppMenuRowCount(st, kMenu) == 256);
+  CHECK(st.cursor[st.depth] == 1);
+  for (int i = 0; i < 254; ++i) {
+    in(st, PP_MENU_IN_NEXT);
+  }
+  CHECK(st.cursor[st.depth] == 255);
+  PpMenuView v;
+  ppMenuBuildView(st, kMenu, 4, v);
+  CHECK(v.totalRows == 256);
+  CHECK(v.firstRow == 252 && v.rowCount == 4);
+  CHECK(v.rows[3].selected);
+  PpMenuResult r = in(st, PP_MENU_IN_SELECT);
+  CHECK(r.outcome == PP_MENU_OUT_ACTION && r.id == kListIdentity && r.arg == 254);
+  in(st, PP_MENU_IN_NEXT);
+  CHECK(st.cursor[st.depth] == 0);
+  ppMenuBuildView(st, kMenu, 4, v);
+  CHECK(v.totalRows == 256 && v.firstRow == 0 && v.rows[0].isBack);
+  // a tap on the last row works too
+  r = ppMenuSelectRow(st, kMenu, 255, 1000);
+  CHECK(r.outcome == PP_MENU_OUT_ACTION && r.arg == 254);
+}
+
 static void testViewEveryRowReachable()
 {
   resetFixture();
@@ -847,6 +878,7 @@ int main()
   testViewListMarksActive();
   testViewScrolls();
   testViewEveryRowReachable();
+  testListOf255RowsDoesNotWrap();
   testViewMaxRowsClamped();
   testViewNullStrings();
   testViewClosed();

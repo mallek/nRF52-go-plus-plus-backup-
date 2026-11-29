@@ -26,6 +26,7 @@ static constexpr uint8_t PP_MENU_ACTION_GACHI_ENABLE = 16;
 // Selecting a row of these lists is reported as an action with this id; arg = row.
 static constexpr uint8_t PP_MENU_LIST_POKEDEX = 20;
 static constexpr uint8_t PP_MENU_LIST_SANCTUARY = 21;
+static constexpr uint8_t PP_MENU_LIST_PACKS = 22;  // arg = pack index
 
 const PpMenu& ppSettingsMenu();
 uint8_t ppMenuPagePokegachi();  // page index, for ppMenuOpenAt

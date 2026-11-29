@@ -20,7 +20,8 @@ enum : uint8_t {
   kIdEnabled,
   kIdReset,
   kIdSpecies,
-  kIdGachiSettings
+  kIdGachiSettings,
+  kIdPack = 30  // clear of the ACTION ids (10 and up) that share the value text switch
 };
 
 static constexpr uint8_t kPageIdentity = 1;
@@ -30,11 +31,13 @@ static constexpr uint8_t kPageSpecies = 4;
 static constexpr uint8_t kPageSanctuary = 5;
 static constexpr uint8_t kPageGachiSettings = 6;
 static constexpr uint8_t kPageReset = 7;
+static constexpr uint8_t kPagePacks = 8;
 
 // Positions in the item arrays below of the rows that come and go.
 static constexpr uint8_t kTopItemGachiOff = 3;   // "PokeGachi OFF": turns the game on
 static constexpr uint8_t kTopItemGachiOn = 4;    // "PokeGachi >": opens its page
 static constexpr uint8_t kGachiItemAdvance = 0;  // Evolve or Retire, only when the pet is ready
+static constexpr uint8_t kSettingsItemPack = 1;  // Pack, only when the build has two or more packs
 
 // A view holds the text pointers of every visible row at once, so each formatted
 // text needs its own slot until the next view is built. One view needs at most
@@ -171,7 +174,11 @@ static const char* valueText(uint8_t id)
     case kIdPokegachi:
       return ">";
     case PP_MENU_ACTION_GACHI_ENABLE:
-      return "OFF";
+      // No pack in the build: nothing to turn on (the display ignores the press).
+      return ppGachiAvailable() ? "OFF" : "no pack";
+    case kIdPack:
+    case PP_MENU_ACTION_GACHI_RESET_YES:
+      return ppGachiActivePack().name;
     case PP_MENU_ACTION_GACHI_FEED:
       gate = offOrNoPet();
       return gate != nullptr ? gate : countText(g.berries, "berries");
@@ -227,6 +234,8 @@ static uint8_t listCount(uint8_t listId)
       return ppGachiActivePack().creatureCount;
     case PP_MENU_LIST_SANCTUARY:
       return ppGachiState().sanctuaryCount;
+    case PP_MENU_LIST_PACKS:
+      return ppGachiPackCount();
     default:
       return 0;
   }
@@ -259,6 +268,20 @@ static const char* sanctuaryText(uint8_t n)
   return t;
 }
 
+// "<name> <raised>/<total>", for example "SHAPES 2/6".
+static const char* packText(uint8_t n)
+{
+  uint8_t raised = 0;
+  uint8_t total = 0;
+  if (!ppGachiPackDex(n, raised, total)) {
+    return ppGachiPackAt(n).name;
+  }
+  char* t = ringSlot();
+  snprintf(t, kTextLen, "%s %u/%u", ppGachiPackAt(n).name, static_cast<unsigned>(raised),
+           static_cast<unsigned>(total));
+  return t;
+}
+
 static const char* listText(uint8_t listId, uint8_t n)
 {
   switch (listId) {
@@ -268,6 +291,8 @@ static const char* listText(uint8_t listId, uint8_t n)
       return n < ppGachiActivePack().creatureCount ? pokedexText(n) : "";
     case PP_MENU_LIST_SANCTUARY:
       return sanctuaryText(n);
+    case PP_MENU_LIST_PACKS:
+      return n < ppGachiPackCount() ? packText(n) : "";
     default:
       return "";
   }
@@ -275,6 +300,9 @@ static const char* listText(uint8_t listId, uint8_t n)
 
 static uint8_t listActive(uint8_t listId)
 {
+  if (listId == PP_MENU_LIST_PACKS) {
+    return ppGachiActivePackIndex();
+  }
   return listId == PP_MENU_ACTION_IDENTITY ? ppIdentityActive() : PP_MENU_NONE;
 }
 
@@ -294,6 +322,9 @@ static bool hidden(uint8_t page, uint8_t item)
   }
   if (page == kPagePokegachi && item == kGachiItemAdvance) {
     return !(ppGachiEnabled() && ppGachiReady(ppGachiState(), ppGachiActivePack()));
+  }
+  if (page == kPageGachiSettings && item == kSettingsItemPack) {
+    return ppGachiPackCount() < 2;
   }
   return false;
 }
@@ -328,6 +359,7 @@ static const PpMenuItem kPokedexItems[] = {
 // How the game behaves. Turning it off lives here, on purpose a few presses away.
 static const PpMenuItem kGachiSettingsItems[] = {
   { "Enabled", PP_MENU_CHOICE, kIdEnabled, 0 },
+  { "Pack", PP_MENU_SUBMENU, kIdPack, kPagePacks },                     // kSettingsItemPack
   { "Reset game", PP_MENU_SUBMENU, kIdReset, kPageReset },
 };
 
@@ -346,6 +378,7 @@ static const PpMenuPage kPages[] = {
   { "SANCTUARY", nullptr, 0, PP_MENU_LIST_SANCTUARY },
   { "SETTINGS", kGachiSettingsItems, sizeof(kGachiSettingsItems) / sizeof(kGachiSettingsItems[0]), 0 },
   { "RESET GAME?", kResetItems, sizeof(kResetItems) / sizeof(kResetItems[0]), 0 },
+  { "PACK", nullptr, 0, PP_MENU_LIST_PACKS },
 };
 
 static const PpMenu kMenu = { kPages, sizeof(kPages) / sizeof(kPages[0]), &kProvider, "A:select", "B:next" };

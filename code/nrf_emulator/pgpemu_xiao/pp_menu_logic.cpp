@@ -27,14 +27,14 @@ bool isListPage(const PpMenuPage& page)
   return page.items == nullptr;
 }
 
-// Rows of a list page, not counting Back. Kept below 255 so Back + rows fits a byte.
+// Rows of a list page, not counting Back. The provider's count is a byte, so a list
+// holds at most 255 rows and the page 256 with Back; the cursor stays a byte (0 to 255).
 uint8_t listRows(const PpMenu& menu, const PpMenuPage& page)
 {
   if (menu.provider == nullptr || menu.provider->listCount == nullptr) {
     return 0;
   }
-  uint8_t count = menu.provider->listCount(page.listId);
-  return count > 254 ? 254 : count;
+  return menu.provider->listCount(page.listId);
 }
 
 uint8_t listActive(const PpMenu& menu, const PpMenuPage& page)
@@ -92,19 +92,19 @@ const PpMenuItem* visibleItem(const PpMenu& menu, const PpMenuPage& page, uint8_
   return nullptr;
 }
 
-uint8_t rowsOnPage(const PpMenu& menu, const PpMenuPage& page)
+uint16_t rowsOnPage(const PpMenu& menu, const PpMenuPage& page)
 {
   if (isListPage(page)) {
-    return static_cast<uint8_t>(1 + listRows(menu, page));
+    return static_cast<uint16_t>(1 + listRows(menu, page));
   }
-  return static_cast<uint8_t>(1 + visibleItems(menu, page));
+  return static_cast<uint16_t>(1 + visibleItems(menu, page));
 }
 
 // Where the cursor starts on a page: the first row after Back, or the active
 // row of a list. A page with only Back starts on Back.
 uint8_t startCursor(const PpMenu& menu, const PpMenuPage& page)
 {
-  uint8_t rows = rowsOnPage(menu, page);
+  uint16_t rows = rowsOnPage(menu, page);
   if (rows <= 1) {
     return 0;
   }
@@ -249,7 +249,7 @@ PpMenuResult ppMenuInput(PpMenuState& st, const PpMenu& menu, PpMenuInput in, ui
   }
   st.lastInputAt = now;
   {
-    uint8_t rowsNow = rowsOnPage(menu, *page);
+    uint16_t rowsNow = rowsOnPage(menu, *page);
     if (st.cursor[st.depth] >= rowsNow) {
       st.cursor[st.depth] = static_cast<uint8_t>(rowsNow - 1);
       if (in == PP_MENU_IN_SELECT) {
@@ -260,7 +260,7 @@ PpMenuResult ppMenuInput(PpMenuState& st, const PpMenu& menu, PpMenuInput in, ui
   }
   switch (in) {
     case PP_MENU_IN_NEXT: {
-      uint8_t rows = rowsOnPage(menu, *page);
+      uint16_t rows = rowsOnPage(menu, *page);
       if (rows <= 1) {
         st.cursor[st.depth] = 0;
         return kNone;
@@ -303,7 +303,7 @@ PpMenuResult ppMenuTick(PpMenuState& st, uint32_t now)
   return kNone;
 }
 
-uint8_t ppMenuRowCount(const PpMenuState& st, const PpMenu& menu)
+uint16_t ppMenuRowCount(const PpMenuState& st, const PpMenu& menu)
 {
   const PpMenuPage* page = currentPage(st, menu);
   if (page == nullptr) {
@@ -405,7 +405,7 @@ void ppMenuBuildView(const PpMenuState& st, const PpMenu& menu, uint8_t maxRows,
   if (maxRows > PP_MENU_MAX_VISIBLE) {
     maxRows = PP_MENU_MAX_VISIBLE;
   }
-  uint8_t total = rowsOnPage(menu, *page);
+  uint16_t total = rowsOnPage(menu, *page);
   uint8_t cursor = st.cursor[st.depth];
   if (cursor >= total) {
     cursor = 0;
@@ -413,8 +413,8 @@ void ppMenuBuildView(const PpMenuState& st, const PpMenu& menu, uint8_t maxRows,
   out.title = orEmpty(page->title);
   out.totalRows = total;
   out.firstRow = cursor < maxRows ? 0 : static_cast<uint8_t>(cursor - maxRows + 1);
-  uint8_t left = static_cast<uint8_t>(total - out.firstRow);
-  out.rowCount = left < maxRows ? left : maxRows;
+  uint16_t left = static_cast<uint16_t>(total - out.firstRow);
+  out.rowCount = left < maxRows ? static_cast<uint8_t>(left) : maxRows;
   for (uint8_t i = 0; i < out.rowCount; ++i) {
     uint8_t row = static_cast<uint8_t>(out.firstRow + i);
     fillRow(menu, *page, row, out.rows[i]);
