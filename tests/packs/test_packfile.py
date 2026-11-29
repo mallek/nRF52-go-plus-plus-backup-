@@ -1,4 +1,5 @@
 import os
+import struct
 import sys
 import zlib
 
@@ -15,12 +16,34 @@ STANDIN = os.path.join(ROOT, "packs", "standin")
 ODD = os.path.join(HERE, "src", "odd")
 
 
-def refuses(data):
+def reseal(data):
+    out = bytearray(data)
+    out[12:16] = bytes(4)
+    out[12:16] = zlib.crc32(bytes(out)).to_bytes(4, "little")
+    return bytes(out)
+
+
+def mutate(data, off, raw):
+    out = bytearray(data)
+    out[off:off + len(raw)] = raw
+    return reseal(out)
+
+
+def u16(v):
+    return v.to_bytes(2, "little")
+
+
+def u32(v):
+    return v.to_bytes(4, "little")
+
+
+def refuses_with(data, text):
     try:
         read_pack(data)
-    except PackError:
-        return True
-    return False
+    except PackError as e:
+        assert text in str(e), "wanted %r, got %r" % (text, str(e))
+        return
+    assert False, "expected PackError containing %r" % text
 
 
 def test_round_trip_standin():
@@ -59,7 +82,7 @@ def test_round_trip_standin():
 def test_header_fields_and_crc():
     _, data = build_pack(STANDIN, None)
     assert data[:4] == b"PGPK" and int.from_bytes(data[8:12], "little") == len(data)
-    zeroed = data[:12] + b"\0\0\0\0" + data[16:]
+    zeroed = data[:12] + bytes(4) + data[16:]
     assert int.from_bytes(data[12:16], "little") == zlib.crc32(zeroed)
 
 
@@ -89,7 +112,7 @@ def test_missing_animation_has_zero_frames():
 
 def test_unknown_section_is_skipped():
     pack = load_pack(ODD)
-    data = write_pack(pack, load_art(pack, None), extra_sections=[(b"XTRA", b"\x01\x02\x03\x04\x05")])
+    data = write_pack(pack, load_art(pack, None), extra_sections=[(b"XTRA", bytes([1, 2, 3, 4, 5]))])
     r = read_pack(data)
     assert "XTRA" in r["sections"] and len(r["creatures"]) == 8
     assert len(data) % 4 == 0
@@ -101,16 +124,67 @@ def test_build_is_deterministic():
 
 def test_reader_refuses():
     data = build_pack(STANDIN, None)[1]
-    assert refuses(data[:39])
-    assert refuses(b"XGPK" + data[4:])
-    major2 = bytearray(data)
-    major2[4] = 2
-    assert refuses(bytes(major2))
-    assert refuses(data[:-1])
+    r = read_pack(data)
+    info = r["section_info"]
+    c_off = info["CRTR"][0]
+    s_off = info["SPRT"][0]
+    rec0 = c_off + 8
+    spr0 = s_off + 4
+    refuses_with(data[:39], "shorter")
+    refuses_with(mutate(data, 0, b"XGPK"), "magic")
+    refuses_with(mutate(data, 4, u16(2)), "major")
+    refuses_with(mutate(data, 8, u32(len(data) + 4)), "length")
+    refuses_with(data[:-1], "length")
     flipped = bytearray(data)
     flipped[-8] ^= 0xFF
-    assert refuses(bytes(flipped))
-    assert not refuses(data)
+    refuses_with(bytes(flipped), "CRC")
+    refuses_with(mutate(data, 40, b"XRTR"), "missing CRTR")
+    refuses_with(mutate(data, 40 + 12, b"XPRT"), "missing CRTR or SPRT")
+    refuses_with(mutate(data, 40 + 8, u32(len(data))), "outside the file")
+    refuses_with(mutate(data, c_off, u16(0)), "no creatures")
+    refuses_with(mutate(data, c_off, u16(256)), "more than 255")
+    refuses_with(mutate(data, rec0, u16(0)), "creature id")
+    refuses_with(mutate(data, rec0, u16(256)), "creature id")
+    refuses_with(mutate(data, rec0 + 2, u16(256)), "evolves_to")
+    refuses_with(mutate(data, rec0 + 4, u16(0)), "line base")
+    refuses_with(mutate(data, rec0 + 22, u16(len(r["sprites"]))), "missing sprite")
+    refuses_with(mutate(data, c_off + 8 + 6 * 28, u16(0)), "line id")
+    refuses_with(mutate(data, spr0, u32(len(data) - 8)), "palette")
+    refuses_with(mutate(data, spr0 + 4 + 12, u32(len(data) - 4)), "animation data")
+    refuses_with(mutate(data, spr0 + 4 + 8, u32(len(data) - 2)), "animation data")
+    refuses_with(mutate(data, s_off + 2, u16(16)), "record size")
+    assert read_pack(data)["id"] == "standin"
+
+
+def test_golden_bytes():
+    # Reads the file with struct at the offsets the layout gives, without read_pack.
+    data = build_pack(STANDIN, None)[1]
+    assert data[16:24] == b"standin" + bytes(1) and data[24:36] == b"SHAPES" + bytes(6)
+    assert struct.unpack_from("<HH", data, 36) == (3, 0)
+    tag, c_off, _c_len = struct.unpack_from("<4sII", data, 40)
+    assert tag == b"CRTR"
+    assert struct.unpack_from("<HHHH", data, c_off) == (6, 28, 3, 6)
+    rec = c_off + 8
+    assert struct.unpack_from("<HHH", data, rec) == (1, 2, 1)
+    assert struct.unpack_from("<BBBB", data, rec + 6) == (5, 3, 1, 3)
+    assert data[rec + 10:rec + 22] == b"DOT" + bytes(9)
+    assert struct.unpack_from("<HHH", data, rec + 22) == (0, 1, 0)
+    assert struct.unpack_from("<HHBB", data, c_off + 8 + 6 * 28) == (1, 3, 1, 0)
+    tag, s_off, _s_len = struct.unpack_from("<4sII", data, 52)
+    assert tag == b"SPRT"
+    assert struct.unpack_from("<HH", data, s_off) == (11, 84)
+    sp = s_off + 4
+    pal = struct.unpack_from("<I", data, sp)[0]
+    assert pal % 4 == 0 and struct.unpack_from("<H", data, pal)[0] == 0
+    w, h, frames, _ox, _base = struct.unpack_from("<BBBbB", data, sp + 4)
+    assert 1 <= w <= 32 and 1 <= h <= 40 and frames == 2
+    assert data[sp + 9:sp + 12] == bytes(3)
+    ms_off, pix_off = struct.unpack_from("<II", data, sp + 12)
+    assert ms_off % 4 == 0 and struct.unpack_from("<HH", data, ms_off) == (500, 500)
+    assert pix_off % 4 == 0 and pix_off > ms_off
+    # the sixth creature's sprite is index 10; its Hop record is all zero
+    nub = s_off + 4 + 10 * 84
+    assert data[nub + 4 + 16:nub + 4 + 32] == bytes(16)
 
 
 def test_caps():

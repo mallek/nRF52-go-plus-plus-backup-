@@ -275,6 +275,10 @@ def read_pack(data):
          ns, ss, _r) = struct.unpack_from("<HHHBBBB12sHHH", data, base)
         if not 1 <= cid <= 255:
             raise _refuse("creature id %d is out of range" % cid)
+        if not 1 <= line_base <= 255:
+            raise _refuse("creature %d line base %d is out of range" % (cid, line_base))
+        if evo > 255:
+            raise _refuse("creature %d evolves_to %d is out of range" % (cid, evo))
         if ns >= s_count or (ss != NO_SPRITE and ss >= s_count):
             raise _refuse("creature %d points at a missing sprite" % cid)
         creatures.append({
