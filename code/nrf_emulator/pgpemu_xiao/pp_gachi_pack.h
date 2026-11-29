@@ -1,8 +1,10 @@
 #pragma once
 // The pack reader: the only code that knows the .pgpk byte layout (format 1.0).
-// Pure: no Arduino, no allocation. Integers are assembled from bytes, so it is endian and
-// alignment safe. Sprite views point into the source's bytes (the source must give 4-byte
-// aligned bytes from view, which the memory source does for a 4-aligned block).
+// Pure: no Arduino, no allocation. Records and header fields are assembled from bytes, so
+// they are endian and alignment safe. The sprite views are different: they reinterpret file
+// bytes as uint16_t*, which assumes a little-endian host and a source whose view gives
+// 4-byte aligned bytes (the memory source does for a 4-aligned block; open refuses packs
+// whose blocks are not on a 4-byte boundary).
 
 #include <stdint.h>
 

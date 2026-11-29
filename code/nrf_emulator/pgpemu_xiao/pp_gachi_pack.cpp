@@ -115,9 +115,9 @@ static bool crcOfSource(const PpPackSource& src, uint32_t& crc) {
   return true;
 }
 
-// One sprite record's blocks must all lie inside the file.
+// One sprite record's blocks must all lie inside the file and start on a 4-byte boundary.
 static bool spriteInside(const uint8_t* rec, uint32_t total) {
-  if (!inside(rd32(rec), 32, total)) {
+  if (!inside(rd32(rec), 32, total) || (rd32(rec) & 3u) != 0) {
     return false;
   }
   for (uint32_t k = 0; k < PP_SANIM_COUNT; ++k) {
@@ -129,6 +129,9 @@ static bool spriteInside(const uint8_t* rec, uint32_t total) {
     uint64_t size = (uint64_t)frames * a[1] * ((a[0] + 1u) / 2u);
     if (!inside(rd32(a + 8), 2ull * frames, total) || !inside(rd32(a + 12), size, total)) {
       return false;
+    }
+    if ((rd32(a + 8) & 3u) != 0 || (rd32(a + 12) & 3u) != 0) {
+      return false;   // the layout puts every block on a 4-byte boundary
     }
   }
   return true;

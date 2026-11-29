@@ -187,6 +187,79 @@ static void testRefuses() {
   expectRefused(none, PP_PACK_TOO_SHORT);
 }
 
+static void put16(uint8_t* b, uint32_t at, uint32_t v) {
+  b[at] = (uint8_t)v; b[at + 1] = (uint8_t)(v >> 8);
+}
+
+static void put32(uint8_t* b, uint32_t at, uint32_t v) {
+  put16(b, at, v); put16(b, at + 2, v >> 16);
+}
+
+static uint32_t get16(const uint8_t* b, uint32_t at) {
+  return (uint32_t)(b[at] | (b[at + 1] << 8));
+}
+
+static uint32_t get32(const uint8_t* b, uint32_t at) {
+  return get16(b, at) | (get16(b, at + 2) << 16);
+}
+
+static uint32_t dirEntry(const uint8_t* b, const char* tag) {
+  uint32_t n = get16(b, 36);
+  for (uint32_t i = 0; i < n; ++i) {
+    uint32_t e = 40 + 12u * i;
+    if (memcmp(b + e, tag, 4) == 0) {
+      return e;
+    }
+  }
+  return 0;
+}
+
+// A fresh standin in slot 0 and the offsets the mutations aim at.
+struct Fx {
+  PpPackSource src;
+  uint8_t* b;
+  uint32_t len, crtr, sprt, rec0, anim0, creature0, line0;
+  Fx() {
+    src = load(0, "standin");
+    b = testPackBytes(0);
+    len = src.length;
+    crtr = get32(b, dirEntry(b, "CRTR") + 4);
+    sprt = get32(b, dirEntry(b, "SPRT") + 4);
+    rec0 = sprt + 4;            // first sprite record
+    anim0 = rec0 + 4;           // its Idle animation record: ms at +8, pixels at +12
+    creature0 = crtr + 8;
+    line0 = creature0 + get16(b, crtr) * get16(b, crtr + 2);
+  }
+  PpPackError openIt(PpPack& p) {
+    fixCrc(b, len);
+    return ppPackOpen(src, p);
+  }
+  void refuses(PpPackError want) {
+    fixCrc(b, len);
+    expectRefused(src, want);
+  }
+};
+
+static void testRefusesBoundsAndFields() {
+  { Fx f; put32(f.b, dirEntry(f.b, "SPRT") + 4, 0xFFFFFFF0u); put32(f.b, dirEntry(f.b, "SPRT") + 8, 0x20); f.refuses(PP_PACK_BAD_LAYOUT); }   // offset + length wraps
+  { Fx f; put32(f.b, f.rec0, f.len); f.refuses(PP_PACK_BAD_LAYOUT); }               // palette outside
+  { Fx f; put32(f.b, f.anim0 + 8, f.len); f.refuses(PP_PACK_BAD_LAYOUT); }          // frame times outside
+  { Fx f; put32(f.b, f.anim0 + 12, f.len); f.refuses(PP_PACK_BAD_LAYOUT); }         // pixels outside
+  { Fx f; put32(f.b, f.rec0, get32(f.b, f.rec0) + 2); f.refuses(PP_PACK_BAD_LAYOUT); }          // odd palette
+  { Fx f; put32(f.b, f.anim0 + 8, get32(f.b, f.anim0 + 8) + 2); f.refuses(PP_PACK_BAD_LAYOUT); }   // odd frame times
+  { Fx f; put32(f.b, f.anim0 + 12, get32(f.b, f.anim0 + 12) + 1); f.refuses(PP_PACK_BAD_LAYOUT); } // odd pixels
+  { Fx f; put16(f.b, f.creature0 + 22, get16(f.b, f.sprt)); f.refuses(PP_PACK_BAD_LAYOUT); }       // sprite index == count
+  { Fx f; put16(f.b, f.creature0, 0); f.refuses(PP_PACK_BAD_LAYOUT); }              // id 0
+  { Fx f; put16(f.b, f.creature0, 256); f.refuses(PP_PACK_BAD_LAYOUT); }            // id above 255
+  { Fx f; put16(f.b, f.creature0 + 4, 0); f.refuses(PP_PACK_BAD_LAYOUT); }          // line_base 0
+  { Fx f; put16(f.b, f.line0, 0); f.refuses(PP_PACK_BAD_LAYOUT); }                  // line id 0
+  { Fx f; put16(f.b, f.line0 + 2, 256); f.refuses(PP_PACK_BAD_LAYOUT); }            // line id above 255
+  { Fx f; put16(f.b, f.crtr + 2, 20); f.refuses(PP_PACK_BAD_LAYOUT); }              // creature stride too small
+  { Fx f; put16(f.b, f.crtr + 2, 0xFFFF); f.refuses(PP_PACK_BAD_LAYOUT); }          // count * stride overflows CRTR
+  { Fx f; memcpy(f.b + dirEntry(f.b, "SPRT"), "SPRX", 4); f.refuses(PP_PACK_BAD_LAYOUT); }         // no SPRT
+  { Fx f; PpPack p; put16(f.b, 6, 7); CHECK(f.openIt(p) == PP_PACK_OK && p.ok && p.creatureCount == 6); }   // minor is ignored
+}
+
 static void testClearedPackIsSafe() {
   PpPack p;
   ppPackClear(p);
@@ -213,6 +286,7 @@ int main() {
   testTrioEveryLineIsAStarter();
   testSolo();
   testRefuses();
+  testRefusesBoundsAndFields();
   testClearedPackIsSafe();
   testCrcMatchesZlib();
   if (failures == 0) {
