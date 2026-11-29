@@ -20,8 +20,8 @@ FORMAT_MAJOR = 1
 FORMAT_MINOR = 0
 
 # Provisional; the board budgets task sets the final values.
-MAX_SPRITE_BYTES = 32768
-MAX_IDLE_BYTES = 8192
+MAX_SPRITE_BYTES = 20480
+MAX_IDLE_BYTES = 4096
 
 HEADER_SIZE = 40
 DIR_ENTRY = 12

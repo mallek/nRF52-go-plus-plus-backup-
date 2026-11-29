@@ -19,7 +19,7 @@ except ImportError:
     from .packfile import build_pack, read_pack
 
 # Provisional CLUE budget, in bytes of flash for packs.
-BOARD_PACK_BUDGET = {"clue": 495616}
+BOARD_PACK_BUDGET = {"clue": 502784}
 WARN_FRACTION = 0.9
 MAX_PACKS = 4
 
