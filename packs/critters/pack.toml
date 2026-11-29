@@ -220,3 +220,62 @@ walk = { file = "art/bloompot_shiny_walk.png", frame_w = 36, frame_h = 33, ms = 
 hop = { file = "art/bloompot_shiny_hop.png", frame_w = 37, frame_h = 37, ms = [100, 100, 100, 100] }
 sleep = { file = "art/bloompot_shiny_sleep.png", frame_w = 35, frame_h = 32, ms = [700, 700, 700, 700] }
 eat = { file = "art/bloompot_shiny_eat.png", frame_w = 36, frame_h = 35, ms = [200, 200, 200, 200] }
+
+# Feather line
+
+[[creature]]
+id = 12
+name = "EGGY"
+care = 5
+evolves_to = 13
+
+[creature.sheets]
+idle = { file = "art/eggy_idle.png", frame_w = 20, frame_h = 24, ms = [300, 300, 300, 300] }
+walk = { file = "art/eggy_walk.png", frame_w = 21, frame_h = 22, ms = [150, 150, 150, 150] }
+hop = { file = "art/eggy_hop.png", frame_w = 21, frame_h = 25, ms = [100, 100, 100, 100] }
+sleep = { file = "art/eggy_sleep.png", frame_w = 20, frame_h = 22, ms = [700, 700, 700, 700] }
+eat = { file = "art/eggy_eat.png", frame_w = 21, frame_h = 26, ms = [200, 200, 200, 200] }
+
+[creature.shiny_sheets]
+idle = { file = "art/eggy_shiny_idle.png", frame_w = 20, frame_h = 24, ms = [300, 300, 300, 300] }
+walk = { file = "art/eggy_shiny_walk.png", frame_w = 21, frame_h = 22, ms = [150, 150, 150, 150] }
+hop = { file = "art/eggy_shiny_hop.png", frame_w = 21, frame_h = 25, ms = [100, 100, 100, 100] }
+sleep = { file = "art/eggy_shiny_sleep.png", frame_w = 20, frame_h = 22, ms = [700, 700, 700, 700] }
+eat = { file = "art/eggy_shiny_eat.png", frame_w = 21, frame_h = 26, ms = [200, 200, 200, 200] }
+
+[[creature]]
+id = 13
+name = "CHIRPLET"
+care = 10
+evolves_to = 14
+
+[creature.sheets]
+idle = { file = "art/chirplet_idle.png", frame_w = 31, frame_h = 35, ms = [300, 300, 300, 300] }
+walk = { file = "art/chirplet_walk.png", frame_w = 29, frame_h = 34, ms = [150, 150, 150, 150] }
+hop = { file = "art/chirplet_hop.png", frame_w = 31, frame_h = 37, ms = [100, 100, 100, 100] }
+sleep = { file = "art/chirplet_sleep.png", frame_w = 28, frame_h = 32, ms = [700, 700, 700, 700] }
+eat = { file = "art/chirplet_eat.png", frame_w = 30, frame_h = 36, ms = [200, 200, 200, 200] }
+
+[creature.shiny_sheets]
+idle = { file = "art/chirplet_shiny_idle.png", frame_w = 31, frame_h = 35, ms = [300, 300, 300, 300] }
+walk = { file = "art/chirplet_shiny_walk.png", frame_w = 29, frame_h = 34, ms = [150, 150, 150, 150] }
+hop = { file = "art/chirplet_shiny_hop.png", frame_w = 31, frame_h = 37, ms = [100, 100, 100, 100] }
+sleep = { file = "art/chirplet_shiny_sleep.png", frame_w = 28, frame_h = 32, ms = [700, 700, 700, 700] }
+eat = { file = "art/chirplet_shiny_eat.png", frame_w = 30, frame_h = 36, ms = [200, 200, 200, 200] }
+
+[[creature]]
+id = 14
+name = "SKYBILL"
+care = 5
+
+[creature.sheets]
+idle = { file = "art/skybill_idle.png", frame_w = 40, frame_h = 39, ms = [300, 300, 300, 300] }
+walk = { file = "art/skybill_walk.png", frame_w = 39, frame_h = 34, ms = [150, 150, 150, 150] }
+sleep = { file = "art/skybill_sleep.png", frame_w = 38, frame_h = 30, ms = [700, 700, 700, 700] }
+eat = { file = "art/skybill_eat.png", frame_w = 39, frame_h = 37, ms = [200, 200, 200, 200] }
+
+[creature.shiny_sheets]
+idle = { file = "art/skybill_shiny_idle.png", frame_w = 40, frame_h = 39, ms = [300, 300, 300, 300] }
+walk = { file = "art/skybill_shiny_walk.png", frame_w = 39, frame_h = 34, ms = [150, 150, 150, 150] }
+sleep = { file = "art/skybill_shiny_sleep.png", frame_w = 38, frame_h = 30, ms = [700, 700, 700, 700] }
+eat = { file = "art/skybill_shiny_eat.png", frame_w = 39, frame_h = 37, ms = [200, 200, 200, 200] }
