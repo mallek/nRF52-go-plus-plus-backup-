@@ -732,7 +732,8 @@ void renderBattles(int16_t w, int16_t h, const char* suffix) {
   }
 }
 
-bool same(const char* a, const char* b) { return std::strcmp(a, b) == 0; }
+// Null-safe, so the standin checks fail cleanly (not crash) when a smaller pack is previewed.
+bool same(const char* a, const char* b) { return a != nullptr && b != nullptr && std::strcmp(a, b) == 0; }
 
 void drawMenuScene(int16_t w, int16_t h, const PpMenuState& st, const char* name) {
   PpMenuView view;
@@ -759,7 +760,7 @@ bool toRow(PpMenuState& st, const char* label) {
   const PpMenu& m = ppSettingsMenu();
   uint8_t rows = ppMenuRowCount(st, m);
   for (uint8_t i = 0; i < rows; ++i) {
-    PpMenuView v;
+    PpMenuView v{};   // zeroed: rows past rowCount read as null, which same() refuses
     ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
     for (uint8_t k = 0; k < v.rowCount; ++k) {
       if (v.rows[k].selected && same(v.rows[k].label, label)) {
@@ -781,7 +782,7 @@ bool enter(PpMenuState& st, const char* label) {
 // The rows of the PokeGachi page and the top page, read through a view.
 void checkGachiValues() {
   const PpMenu& m = ppSettingsMenu();
-  PpMenuView v;
+  PpMenuView v{};   // zeroed: rows past rowCount read as null, which same() refuses
 
   // Top page: one PokeGachi row, a switch while off and a way in while on.
   gStubGachiEnabled = false;
@@ -839,7 +840,7 @@ void checkReset() {
   gStubGachiEnabled = true;
   PpMenuState st = openGachi();
   CHECK(enter(st, "Settings"));
-  PpMenuView v;
+  PpMenuView v{};   // zeroed: rows past rowCount read as null, which same() refuses
   ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
   CHECK(same(v.title, "SETTINGS") && v.totalRows == 3);
   CHECK(same(v.rows[1].label, "Enabled") && same(v.rows[1].value, "ON"));
@@ -896,7 +897,7 @@ bool openLongNamePack(const char* path, PpPack& out) {
 void renderPackMenus(int16_t w, int16_t h, const char* suffix) {
   auto name = [&](const char* base) { return std::string(base) + suffix; };
   const PpMenu& m = ppSettingsMenu();
-  PpMenuView v;
+  PpMenuView v{};   // zeroed: rows past rowCount read as null, which same() refuses
   ppGachiSetActivePack(gStandinPack);
   gStubGachiEnabled = true;
   gStubGachiAvailable = true;
@@ -1005,7 +1006,7 @@ void renderPackMenus(int16_t w, int16_t h, const char* suffix) {
 void renderMenus(int16_t w, int16_t h, const char* suffix) {
   auto name = [&](const char* base) { return std::string(base) + suffix; };
   const PpMenu& m = ppSettingsMenu();
-  PpMenuView v;
+  PpMenuView v{};   // zeroed: rows past rowCount read as null, which same() refuses
 
   // The settings menu with the game off, then on.
   gStubGachiEnabled = false;
