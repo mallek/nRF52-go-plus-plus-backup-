@@ -21,6 +21,13 @@ hop = { file = "art/pebblit_hop.png", frame_w = 18, frame_h = 18, ms = [100, 100
 sleep = { file = "art/pebblit_sleep.png", frame_w = 19, frame_h = 15, ms = [700, 700, 700, 700] }
 eat = { file = "art/pebblit_eat.png", frame_w = 19, frame_h = 17, ms = [200, 200, 200, 200] }
 
+[creature.shiny_sheets]
+idle = { file = "art/pebblit_shiny_idle.png", frame_w = 19, frame_h = 18, ms = [300, 300, 300, 300] }
+walk = { file = "art/pebblit_shiny_walk.png", frame_w = 18, frame_h = 15, ms = [150, 150, 150, 150] }
+hop = { file = "art/pebblit_shiny_hop.png", frame_w = 18, frame_h = 18, ms = [100, 100, 100, 100] }
+sleep = { file = "art/pebblit_shiny_sleep.png", frame_w = 19, frame_h = 15, ms = [700, 700, 700, 700] }
+eat = { file = "art/pebblit_shiny_eat.png", frame_w = 19, frame_h = 17, ms = [200, 200, 200, 200] }
+
 [[creature]]
 id = 2
 name = "CRAGGLE"
@@ -34,6 +41,13 @@ hop = { file = "art/craggle_hop.png", frame_w = 27, frame_h = 23, ms = [100, 100
 sleep = { file = "art/craggle_sleep.png", frame_w = 27, frame_h = 20, ms = [700, 700, 700, 700] }
 eat = { file = "art/craggle_eat.png", frame_w = 28, frame_h = 21, ms = [200, 200, 200, 200] }
 
+[creature.shiny_sheets]
+idle = { file = "art/craggle_shiny_idle.png", frame_w = 28, frame_h = 23, ms = [300, 300, 300, 300] }
+walk = { file = "art/craggle_shiny_walk.png", frame_w = 28, frame_h = 21, ms = [150, 150, 150, 150] }
+hop = { file = "art/craggle_shiny_hop.png", frame_w = 27, frame_h = 23, ms = [100, 100, 100, 100] }
+sleep = { file = "art/craggle_shiny_sleep.png", frame_w = 27, frame_h = 20, ms = [700, 700, 700, 700] }
+eat = { file = "art/craggle_shiny_eat.png", frame_w = 28, frame_h = 21, ms = [200, 200, 200, 200] }
+
 [[creature]]
 id = 3
 name = "ROCKRHINO"
@@ -44,6 +58,12 @@ idle = { file = "art/rockrhino_idle.png", frame_w = 39, frame_h = 27, ms = [300,
 walk = { file = "art/rockrhino_walk.png", frame_w = 41, frame_h = 26, ms = [150, 150, 150, 150] }
 sleep = { file = "art/rockrhino_sleep.png", frame_w = 38, frame_h = 23, ms = [700, 700, 700, 700] }
 eat = { file = "art/rockrhino_eat.png", frame_w = 38, frame_h = 26, ms = [200, 200, 200, 200] }
+
+[creature.shiny_sheets]
+idle = { file = "art/rockrhino_shiny_idle.png", frame_w = 39, frame_h = 27, ms = [300, 300, 300, 300] }
+walk = { file = "art/rockrhino_shiny_walk.png", frame_w = 41, frame_h = 26, ms = [150, 150, 150, 150] }
+sleep = { file = "art/rockrhino_shiny_sleep.png", frame_w = 38, frame_h = 23, ms = [700, 700, 700, 700] }
+eat = { file = "art/rockrhino_shiny_eat.png", frame_w = 38, frame_h = 26, ms = [200, 200, 200, 200] }
 
 # Shell line
 
@@ -60,6 +80,13 @@ hop = { file = "art/shellt_hop.png", frame_w = 25, frame_h = 23, ms = [100, 100,
 sleep = { file = "art/shellt_sleep.png", frame_w = 25, frame_h = 20, ms = [700, 700, 700, 700] }
 eat = { file = "art/shellt_eat.png", frame_w = 25, frame_h = 20, ms = [200, 200, 200, 200] }
 
+[creature.shiny_sheets]
+idle = { file = "art/shellt_shiny_idle.png", frame_w = 25, frame_h = 22, ms = [300, 300, 300, 300] }
+walk = { file = "art/shellt_shiny_walk.png", frame_w = 25, frame_h = 20, ms = [150, 150, 150, 150] }
+hop = { file = "art/shellt_shiny_hop.png", frame_w = 25, frame_h = 23, ms = [100, 100, 100, 100] }
+sleep = { file = "art/shellt_shiny_sleep.png", frame_w = 25, frame_h = 20, ms = [700, 700, 700, 700] }
+eat = { file = "art/shellt_shiny_eat.png", frame_w = 25, frame_h = 20, ms = [200, 200, 200, 200] }
+
 [[creature]]
 id = 5
 name = "TURTOR"
@@ -70,6 +97,12 @@ idle = { file = "art/turtor_idle.png", frame_w = 41, frame_h = 33, ms = [300, 30
 walk = { file = "art/turtor_walk.png", frame_w = 42, frame_h = 32, ms = [150, 150, 150, 150] }
 sleep = { file = "art/turtor_sleep.png", frame_w = 41, frame_h = 32, ms = [700, 700, 700, 700] }
 eat = { file = "art/turtor_eat.png", frame_w = 40, frame_h = 32, ms = [200, 200, 200, 200] }
+
+[creature.shiny_sheets]
+idle = { file = "art/turtor_shiny_idle.png", frame_w = 41, frame_h = 33, ms = [300, 300, 300, 300] }
+walk = { file = "art/turtor_shiny_walk.png", frame_w = 42, frame_h = 32, ms = [150, 150, 150, 150] }
+sleep = { file = "art/turtor_shiny_sleep.png", frame_w = 41, frame_h = 32, ms = [700, 700, 700, 700] }
+eat = { file = "art/turtor_shiny_eat.png", frame_w = 40, frame_h = 32, ms = [200, 200, 200, 200] }
 
 # Ooze line
 
@@ -85,6 +118,12 @@ hop = { file = "art/wispie_hop.png", frame_w = 29, frame_h = 27, ms = [100, 100,
 sleep = { file = "art/wispie_sleep.png", frame_w = 30, frame_h = 24, ms = [700, 700, 700, 700] }
 eat = { file = "art/wispie_eat.png", frame_w = 30, frame_h = 26, ms = [200, 200, 200, 200] }
 
+[creature.shiny_sheets]
+idle = { file = "art/wispie_shiny_idle.png", frame_w = 29, frame_h = 27, ms = [300, 300, 300, 300] }
+hop = { file = "art/wispie_shiny_hop.png", frame_w = 29, frame_h = 27, ms = [100, 100, 100, 100] }
+sleep = { file = "art/wispie_shiny_sleep.png", frame_w = 30, frame_h = 24, ms = [700, 700, 700, 700] }
+eat = { file = "art/wispie_shiny_eat.png", frame_w = 30, frame_h = 26, ms = [200, 200, 200, 200] }
+
 [[creature]]
 id = 7
 name = "GLOBLOB"
@@ -94,6 +133,11 @@ care = 10
 idle = { file = "art/globlob_idle.png", frame_w = 42, frame_h = 27, ms = [300, 300, 300, 300] }
 sleep = { file = "art/globlob_sleep.png", frame_w = 42, frame_h = 22, ms = [700, 700, 700, 700] }
 eat = { file = "art/globlob_eat.png", frame_w = 42, frame_h = 25, ms = [200, 200, 200, 200] }
+
+[creature.shiny_sheets]
+idle = { file = "art/globlob_shiny_idle.png", frame_w = 42, frame_h = 27, ms = [300, 300, 300, 300] }
+sleep = { file = "art/globlob_shiny_sleep.png", frame_w = 42, frame_h = 22, ms = [700, 700, 700, 700] }
+eat = { file = "art/globlob_shiny_eat.png", frame_w = 42, frame_h = 25, ms = [200, 200, 200, 200] }
 
 # Radish line
 
@@ -110,6 +154,13 @@ hop = { file = "art/radid_hop.png", frame_w = 21, frame_h = 25, ms = [100, 100, 
 sleep = { file = "art/radid_sleep.png", frame_w = 21, frame_h = 23, ms = [700, 700, 700, 700] }
 eat = { file = "art/radid_eat.png", frame_w = 20, frame_h = 24, ms = [200, 200, 200, 200] }
 
+[creature.shiny_sheets]
+idle = { file = "art/radid_shiny_idle.png", frame_w = 21, frame_h = 25, ms = [300, 300, 300, 300] }
+walk = { file = "art/radid_shiny_walk.png", frame_w = 20, frame_h = 23, ms = [150, 150, 150, 150] }
+hop = { file = "art/radid_shiny_hop.png", frame_w = 21, frame_h = 25, ms = [100, 100, 100, 100] }
+sleep = { file = "art/radid_shiny_sleep.png", frame_w = 21, frame_h = 23, ms = [700, 700, 700, 700] }
+eat = { file = "art/radid_shiny_eat.png", frame_w = 20, frame_h = 24, ms = [200, 200, 200, 200] }
+
 [[creature]]
 id = 9
 name = "RAD-DASH"
@@ -121,3 +172,10 @@ walk = { file = "art/raddash_walk.png", frame_w = 29, frame_h = 34, ms = [150, 1
 hop = { file = "art/raddash_hop.png", frame_w = 31, frame_h = 36, ms = [100, 100, 100, 100] }
 sleep = { file = "art/raddash_sleep.png", frame_w = 29, frame_h = 34, ms = [700, 700, 700, 700] }
 eat = { file = "art/raddash_eat.png", frame_w = 28, frame_h = 34, ms = [200, 200, 200, 200] }
+
+[creature.shiny_sheets]
+idle = { file = "art/raddash_shiny_idle.png", frame_w = 29, frame_h = 34, ms = [300, 300, 300, 300] }
+walk = { file = "art/raddash_shiny_walk.png", frame_w = 29, frame_h = 34, ms = [150, 150, 150, 150] }
+hop = { file = "art/raddash_shiny_hop.png", frame_w = 31, frame_h = 36, ms = [100, 100, 100, 100] }
+sleep = { file = "art/raddash_shiny_sleep.png", frame_w = 29, frame_h = 34, ms = [700, 700, 700, 700] }
+eat = { file = "art/raddash_shiny_eat.png", frame_w = 28, frame_h = 34, ms = [200, 200, 200, 200] }
