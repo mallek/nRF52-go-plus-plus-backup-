@@ -1,0 +1,30 @@
+format = 1
+id = "trio"
+name = "TRIO"
+
+[art]
+source = "shapes"
+
+[[creature]]
+id = 1
+name = "ONE"
+care = 2
+px = 8
+anims = ["idle"]
+shiny = false
+
+[[creature]]
+id = 2
+name = "TWO"
+care = 2
+px = 8
+anims = ["idle"]
+shiny = false
+
+[[creature]]
+id = 3
+name = "THREE"
+care = 2
+px = 8
+anims = ["idle"]
+shiny = false

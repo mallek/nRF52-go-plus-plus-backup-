@@ -1,0 +1,43 @@
+format = 1
+id = "standin"
+name = "SHAPES"
+
+[art]
+source = "shapes"
+
+[[creature]]
+id = 1
+name = "DOT"
+care = 5
+evolves_to = 2
+starter = true
+
+[[creature]]
+id = 2
+name = "BLOB"
+care = 10
+evolves_to = 3
+
+[[creature]]
+id = 3
+name = "GLOB"
+care = 5
+
+[[creature]]
+id = 4
+name = "PIP"
+care = 8
+evolves_to = 5
+starter = true
+
+[[creature]]
+id = 5
+name = "POP"
+care = 5
+
+[[creature]]
+id = 6
+name = "NUB"
+care = 5
+anims = ["idle"]
+shiny = false

@@ -1,0 +1,14 @@
+format = 1
+id = "solo"
+name = "SOLO"
+
+[art]
+source = "shapes"
+
+[[creature]]
+id = 1
+name = "SOLO"
+care = 99
+px = 8
+anims = ["idle"]
+shiny = false

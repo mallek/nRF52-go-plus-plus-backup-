@@ -1,0 +1,76 @@
+format = 1
+id = "odd"
+name = "ODD"
+
+[art]
+source = "shapes"
+
+[[creature]]
+id = 200
+name = "E1"
+care = 1
+evolves_to = 201
+starter = true
+px = 8
+anims = ["idle"]
+shiny = false
+
+[[creature]]
+id = 201
+name = "E2"
+care = 1
+evolves_to = 202
+px = 8
+anims = ["idle"]
+shiny = false
+
+[[creature]]
+id = 202
+name = "E3"
+care = 1
+evolves_to = 203
+px = 8
+anims = ["idle"]
+shiny = false
+
+[[creature]]
+id = 203
+name = "E4"
+care = 1
+evolves_to = 255
+px = 8
+anims = ["idle"]
+shiny = false
+
+[[creature]]
+id = 255
+name = "E5"
+care = 1
+px = 8
+anims = ["idle"]
+shiny = false
+
+[[creature]]
+id = 7
+name = "LONE"
+care = 3
+px = 8
+anims = ["idle"]
+shiny = false
+
+[[creature]]
+id = 3
+name = "A1"
+care = 2
+evolves_to = 9
+px = 8
+anims = ["idle"]
+shiny = false
+
+[[creature]]
+id = 9
+name = "A2"
+care = 2
+px = 8
+anims = ["idle"]
+shiny = false
