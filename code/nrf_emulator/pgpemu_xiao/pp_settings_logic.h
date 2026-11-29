@@ -6,10 +6,11 @@
 // User settings and their saved record. Pure: no Arduino, no hardware. Compiled
 // into the sketch and also by the host tests in tests/settings/.
 //
-// To add a setting: add a field at the END of PpSettings, give it a default in
+// To add a setting: add a one-byte field to PpSettings, give it a default in
 // ppSettingsDefaults(), and add one line to each of the two field tables in
-// pp_settings_logic.cpp. Older saved records keep loading; the new field takes
-// its default.
+// pp_settings_logic.cpp. The 8 pack id bytes follow the one-byte fields in the saved
+// record, so a new one-byte field shifts them: it needs a PP_SETTINGS_VERSION bump
+// (older records are then ignored and reset to defaults). Never add one without it.
 static constexpr uint8_t PP_SETTINGS_PACK_ID_MAX = 8;
 
 struct PpSettings {

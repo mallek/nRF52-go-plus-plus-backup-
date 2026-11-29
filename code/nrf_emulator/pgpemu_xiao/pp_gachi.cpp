@@ -190,13 +190,15 @@ void ppGachiBegin()
   sessionReady = false;
   for (uint8_t i = 0; i < ppGachiBakedCount(); i++) {
     PpPackSource src = ppGachiBakedSource(i);
-    PpPack probe;
-    PpPackError err = ppPackOpen(src, probe);
-    if (err == PP_PACK_OK && ppSessionAddPack(session, src)) {
+    if (ppSessionAddPack(session, src)) {
+      // A pack that opens is opened (and its CRC read) once, by the session.
       Serial.print("Gachi: pack ");
-      Serial.print(probe.id);
+      Serial.print(session.packs[session.packCount - 1].id);
       Serial.println(" ok");
     } else {
+      // Refused: open once more, only to learn why (the session reports no code).
+      PpPack probe;
+      PpPackError err = ppPackOpen(src, probe);
       Serial.print("Gachi: pack ");
       Serial.print(i);
       Serial.print(" refused (");
@@ -237,10 +239,7 @@ PpGachiGrant ppGachiLastGrant()
 void ppGachiUpdate(uint32_t now)
 {
   if (sessionReady && session.dirty && static_cast<uint32_t>(now - dirtySince) >= PP_GACHI_GRANT_SAVE_MS) {
-    saveNow();
-    if (session.dirty) {
-      dirtySince = now;  // a failed write retries after another interval
-    }
+    saveNow();  // a failed write restamps dirtySince itself, so the retry comes after another interval
   }
 }
 
@@ -385,6 +384,5 @@ void ppGachiResetGame()
     return;
   }
   ppSessionResetGame(session);
-  markDirty();   // stamps the retry time; the session set dirty already
   saveNow();
 }

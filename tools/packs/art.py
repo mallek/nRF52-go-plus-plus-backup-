@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Art for a pack: placeholder shapes, sprite sheets, or the PMD SpriteCollab layout.
+"""Art for a pack: placeholder shapes, sprite sheets, or the pmd source.
 
-load_art(pack, cache_dir) returns the packed sprites of every creature. The PMD art is
-CC BY-NC (credits: https://sprites.pmdcollab.org/). It is never committed: the cache is
-gitignored.
+load_art(pack, cache_dir) returns the packed sprites of every creature. The pmd source
+reads the folder layout of a sprite server (AnimData.xml plus sheets per creature). That
+art is never committed: the cache is gitignored.
 """
 
 import io

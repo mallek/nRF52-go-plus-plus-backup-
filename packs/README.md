@@ -61,7 +61,9 @@ Keys:
 | `starter` | `true` if its line can be a first pet. If no creature is marked, every line can be. |
 
 Lines (a creature, what it evolves to, and so on) are worked out from
-`evolves_to`. Order in the file does not matter to the game.
+`evolves_to`. The order of the table is the Pokedex order, and the order of
+lines and of opponent rolls follows it. Saves refer to creatures by id, not by
+order.
 
 Never change the id of a creature that people may already have in a save, and
 never hand an old id to a different creature. A save refers to creatures by id.

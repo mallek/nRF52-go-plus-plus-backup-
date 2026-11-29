@@ -67,6 +67,12 @@ static void testPackIdRoundTrips()
   n = ppSettingsPack(s, buf, sizeof(buf));
   CHECK(ppSettingsUnpack(buf, n, out));
   CHECK(std::strcmp(out.pack, "ab12cd34") == 0);
+  // a bad character anywhere drops the whole id, not just the tail
+  std::strcpy(s.pack, "ab!cd");
+  n = ppSettingsPack(s, buf, sizeof(buf));
+  std::strcpy(out.pack, "junk");
+  CHECK(ppSettingsUnpack(buf, n, out));
+  CHECK(std::strcmp(out.pack, "") == 0);
 }
 
 static void testOlderRecordKeepsEmptyPack()

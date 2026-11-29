@@ -24,7 +24,7 @@ static PpGachiCard makeCard(bool arrival)
 {
   PpGachiCard c = PpGachiCard();
   c.dex = 25;
-  c.line1 = "PIKACHU";
+  c.line1 = "DOT";
   c.line2 = "HELLO";
   c.isArrival = arrival;
   return c;

@@ -5,7 +5,8 @@
 #   bash tests/preview/render.sh <Adafruit_GFX library dir> <out dir> [pack file]
 #
 # The pack file defaults to tests/packs/standin.pgpk. It is the active pack for the whole
-# preview. The care 99 stills use tests/packs/solo.pgpk, next to the pack file given.
+# preview. The care 99 stills use tests/packs/solo.pgpk and the 255 creature stills use
+# tests/packs/limit.pgpk, always from this repo, whatever pack file is given.
 #
 # Run this part in WSL (g++ is there). WSL python has no Pillow, so the PNG and
 # GIF step runs separately with a python that has Pillow (for example the Windows
@@ -25,7 +26,8 @@ GFX="$1"
 OUT="$2"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PACK="${3:-$HERE/../packs/standin.pgpk}"
-SOLO="$(dirname "$PACK")/solo.pgpk"
+SOLO="$HERE/../packs/solo.pgpk"
+LIMIT="$HERE/../packs/limit.pgpk"
 SK="$HERE/../../code/nrf_emulator/pgpemu_xiao"
 mkdir -p "$OUT"
 OBJ="$OUT/obj"
@@ -54,9 +56,8 @@ g++ -std=c++17 -Wall -Wextra -Werror $DEFS $INC \
   "$SK/pp_gachi_stage_draw.cpp" \
   "$SK/pp_gachi_text.cpp" \
   "$SK/pp_gachi_logic.cpp" \
-\
   "$SK/pp_gachi_battle.cpp" \
   -o "$OUT/preview"
 
-"$OUT/preview" "$OUT" "$PACK" "$SOLO"
+"$OUT/preview" "$OUT" "$PACK" "$SOLO" "$LIMIT"
 echo "wrote PPM files and frame folders to $OUT"

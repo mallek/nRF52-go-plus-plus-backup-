@@ -252,8 +252,9 @@ How to make a pack, with the limits and licence notes: [packs/README.md](packs/R
 #### Previewing on a PC
 
 The preview tool renders the real drawing code (no board needed) to PNG
-stills and animated GIFs of every pet scene and reaction. It uses whatever
-packs were built into the sketch folder. From WSL, with
+stills and animated GIFs of every pet scene and reaction. It renders
+tests/packs/standin.pgpk, or the .pgpk given as a third argument (for example
+build/packs/<id>.pgpk). From WSL, with
 the Adafruit GFX library folder and an output folder that git ignores:
 
 ```bash

@@ -1114,8 +1114,8 @@ void renderCare99(int16_t w, int16_t h, const char* suffix) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc < 2 || argc > 4) {
-    std::printf("usage: preview <out dir> [pack file [care 99 pack file]]\n");
+  if (argc < 2 || argc > 5) {
+    std::printf("usage: preview <out dir> [pack file [care 99 pack file [255 creature pack file]]]\n");
     return 2;
   }
   gOut = argv[1];
@@ -1130,12 +1130,10 @@ int main(int argc, char** argv) {
   gStandinPack = &standin;
   stubSetPack(0, "SHAPES", 2, 6);
   {
-    // The pack stills need a 255 creature pack (next to the stand-in) and a long name copy of the stand-in.
-    std::string dir = packPath;
-    size_t cut = dir.find_last_of("/\\");
-    dir = cut == std::string::npos ? std::string() : dir.substr(0, cut + 1);
+    // The pack stills need a 255 creature pack (tests/packs/limit.pgpk, or argv[4]) and a long name copy of the pack.
+    const char* limitPath = argc > 4 ? argv[4] : "tests/packs/limit.pgpk";
     CHECK(openLongNamePack(packPath, gLongNamePack));
-    PpPackError limitErr = ppPackOpen(testPackSource(3, (dir + "limit.pgpk").c_str()), gLimitPack);
+    PpPackError limitErr = ppPackOpen(testPackSource(3, limitPath), gLimitPack);
     CHECK(limitErr == PP_PACK_OK);
   }
   renderHomes(240, 240, "");

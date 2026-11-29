@@ -4,7 +4,7 @@
 
 #include "pp_gachi_baked.h"
 
-static constexpr uint32_t kSlotSize = 65536;
+static constexpr uint32_t kSlotSize = 262144;
 static constexpr uint8_t kSlots = 6;
 alignas(4) static uint8_t gSlots[kSlots][kSlotSize];
 

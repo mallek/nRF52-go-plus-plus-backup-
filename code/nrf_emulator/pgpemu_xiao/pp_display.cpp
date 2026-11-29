@@ -762,11 +762,13 @@ static void showArrivalCard(uint32_t now)
   }
   PpCreature sp;
   const char* name = ppGachiCreature(st.petDex, sp) ? sp.name : "?";
-  PpGachiCard card = petCard(name, "is your new pet!");
+  // The name lives in the local record, so the card gets a copy in cardLine.
   if (st.petShiny) {
     snprintf(cardLine, sizeof(cardLine), "A shiny %s", name);
-    card.line1 = cardLine;
+  } else {
+    snprintf(cardLine, sizeof(cardLine), "%s", name);
   }
+  PpGachiCard card = petCard(cardLine, "is your new pet!");
   card.isArrival = true;
   Serial.println("Display: new pet card");
   showCard(card, MODE_STATUS, now);
