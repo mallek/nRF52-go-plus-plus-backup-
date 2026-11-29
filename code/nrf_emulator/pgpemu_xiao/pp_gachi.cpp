@@ -112,20 +112,18 @@ static bool storeSave(void*, const char* packId, const uint8_t* record, size_t n
   // With no .bin, the .new may hold the last good save (an earlier swap was cut short):
   // make it the .bin before the .new is written over.
   if (!InternalFS.exists(binPath) && InternalFS.exists(newPath) && !InternalFS.rename(newPath, binPath)) {
-    Serial.println("Gachi: could not save, kept the .new file");
+    Serial.println("Gachi: kept the .new file");
     return false;
   }
   InternalFS.remove(newPath);
   File file(InternalFS);
   if (!file.open(newPath, FILE_O_WRITE)) {
-    Serial.println("Gachi: could not save");
     return false;
   }
   size_t written = file.write(record, n);
   file.close();
   if (written != n) {
     InternalFS.remove(newPath);
-    Serial.println("Gachi: could not save");
     return false;
   }
   // Only a record that reads back the same replaces the save.
@@ -139,7 +137,6 @@ static bool storeSave(void*, const char* packId, const uint8_t* record, size_t n
   }
   if (got != n || memcmp(back, record, n) != 0) {
     InternalFS.remove(newPath);
-    Serial.println("Gachi: could not save");
     return false;
   }
   InternalFS.remove(binPath);
@@ -162,7 +159,9 @@ static bool saveNow()
     return true;
   }
   Serial.println("Gachi: could not save");
-  markDirty();
+  // Always restamp: the retry comes one interval after this failure, not at once.
+  session.dirty = true;
+  dirtySince = millis();
   return false;
 }
 
@@ -386,5 +385,6 @@ void ppGachiResetGame()
     return;
   }
   ppSessionResetGame(session);
+  markDirty();   // stamps the retry time; the session set dirty already
   saveNow();
 }

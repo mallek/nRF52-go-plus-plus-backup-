@@ -46,7 +46,9 @@ g++ -std=c++17 -Wall -Wextra -Werror $DEFS $INC \
   "$SK/pp_menu_logic.cpp" \
   "$SK/pp_menu_items.cpp" \
   "$HERE/menu_stubs.cpp" \
-  "$SK/pp_gachi_sprites.cpp"   "$SK/pp_gachi_pack.cpp"   "$HERE/../support/pack_file.cpp" \
+  "$SK/pp_gachi_sprites.cpp" \
+  "$SK/pp_gachi_pack.cpp" \
+  "$HERE/../support/pack_file.cpp" \
   "$SK/pp_gachi_ui.cpp" \
   "$SK/pp_gachi_stage.cpp" \
   "$SK/pp_gachi_stage_draw.cpp" \
