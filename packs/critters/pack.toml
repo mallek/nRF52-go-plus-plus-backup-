@@ -13,7 +13,6 @@ id = 1
 name = "PEBBLIT"
 care = 5
 evolves_to = 2
-starter = true
 
 [creature.sheets]
 idle = { file = "art/pebblit_idle.png", frame_w = 19, frame_h = 18, ms = [300, 300, 300, 300] }
@@ -45,3 +44,29 @@ idle = { file = "art/rockrhino_idle.png", frame_w = 39, frame_h = 27, ms = [300,
 walk = { file = "art/rockrhino_walk.png", frame_w = 41, frame_h = 26, ms = [150, 150, 150, 150] }
 sleep = { file = "art/rockrhino_sleep.png", frame_w = 38, frame_h = 23, ms = [700, 700, 700, 700] }
 eat = { file = "art/rockrhino_eat.png", frame_w = 38, frame_h = 26, ms = [200, 200, 200, 200] }
+
+# Shell line
+
+[[creature]]
+id = 4
+name = "SHELLT"
+care = 5
+evolves_to = 5
+
+[creature.sheets]
+idle = { file = "art/shellt_idle.png", frame_w = 25, frame_h = 22, ms = [300, 300, 300, 300] }
+walk = { file = "art/shellt_walk.png", frame_w = 25, frame_h = 20, ms = [150, 150, 150, 150] }
+hop = { file = "art/shellt_hop.png", frame_w = 25, frame_h = 23, ms = [100, 100, 100, 100] }
+sleep = { file = "art/shellt_sleep.png", frame_w = 25, frame_h = 20, ms = [700, 700, 700, 700] }
+eat = { file = "art/shellt_eat.png", frame_w = 25, frame_h = 20, ms = [200, 200, 200, 200] }
+
+[[creature]]
+id = 5
+name = "TURTOR"
+care = 10
+
+[creature.sheets]
+idle = { file = "art/turtor_idle.png", frame_w = 41, frame_h = 33, ms = [300, 300, 300, 300] }
+walk = { file = "art/turtor_walk.png", frame_w = 42, frame_h = 32, ms = [150, 150, 150, 150] }
+sleep = { file = "art/turtor_sleep.png", frame_w = 41, frame_h = 32, ms = [700, 700, 700, 700] }
+eat = { file = "art/turtor_eat.png", frame_w = 40, frame_h = 32, ms = [200, 200, 200, 200] }
