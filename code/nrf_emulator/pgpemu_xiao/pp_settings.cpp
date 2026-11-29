@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <string.h>
 #include <Adafruit_LittleFS.h>
 #include <InternalFileSystem.h>
 
@@ -77,5 +78,28 @@ void ppSettingsSetScreenSleep(uint8_t index)
     return;
   }
   current.screenSleep = index;
+  save();
+}
+
+void ppSettingsSetPack(const char* id)
+{
+  if (id == nullptr) {
+    return;
+  }
+  size_t len = strlen(id);
+  if (len > PP_SETTINGS_PACK_ID_MAX) {
+    return;
+  }
+  for (size_t i = 0; i < len; i++) {
+    char c = id[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) {
+      return;
+    }
+  }
+  if (strcmp(current.pack, id) == 0) {
+    return;
+  }
+  memset(current.pack, 0, sizeof(current.pack));
+  memcpy(current.pack, id, len);
   save();
 }

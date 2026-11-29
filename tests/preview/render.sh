@@ -2,7 +2,10 @@
 # Renders the real PokeGachi drawing code on the PC: one PPM per still, and one
 # folder of frames per animated preview (gif_<name>/, with frames.txt).
 #
-#   bash tests/preview/render.sh <Adafruit_GFX library dir> <out dir>
+#   bash tests/preview/render.sh <Adafruit_GFX library dir> <out dir> [pack file]
+#
+# The pack file defaults to tests/packs/standin.pgpk. It is the active pack for the whole
+# preview. The care 99 stills use tests/packs/solo.pgpk, next to the pack file given.
 #
 # Run this part in WSL (g++ is there). WSL python has no Pillow, so the PNG and
 # GIF step runs separately with a python that has Pillow (for example the Windows
@@ -10,18 +13,19 @@
 # sampled frames per animated preview:
 #   python -I tests/preview/ppm_to_png.py <out dir>
 #
-# The sprites come from whatever pp_gachi_sprites.generated.h is in the sketch
-# folder; with none, placeholders are drawn. Write the output outside tracked
-# files (for example into build/preview, which git ignores) and never commit it.
+# Write the output outside tracked files (for example into build/preview, which git
+# ignores) and never commit it.
 set -euo pipefail
 
-if [[ $# -ne 2 ]]; then
-  echo "usage: render.sh <Adafruit_GFX library dir> <out dir>" >&2
+if [[ $# -lt 2 || $# -gt 3 ]]; then
+  echo "usage: render.sh <Adafruit_GFX library dir> <out dir> [pack file]" >&2
   exit 2
 fi
 GFX="$1"
 OUT="$2"
 HERE="$(cd "$(dirname "$0")" && pwd)"
+PACK="${3:-$HERE/../packs/standin.pgpk}"
+SOLO="$(dirname "$PACK")/solo.pgpk"
 SK="$HERE/../../code/nrf_emulator/pgpemu_xiao"
 mkdir -p "$OUT"
 OBJ="$OUT/obj"
@@ -30,12 +34,11 @@ mkdir -p "$OBJ"
 rm -rf "$OUT"/gif_*
 
 DEFS="-DARDUINO=100 -DARDUINO_NRF52840_CLUE"
-INC="-I$HERE/stub -I$GFX -I$SK"
+INC="-I$HERE/stub -I$GFX -I$SK -I$HERE/../support"
 
 # The library is compiled quietly; our own units keep the strict flags.
 g++ -std=c++17 -w $DEFS $INC -c "$GFX/Adafruit_GFX.cpp" -o "$OBJ/Adafruit_GFX.o"
 
-# preview_sprites.cpp builds the real pp_gachi_sprites.cpp with a preview-only switch.
 g++ -std=c++17 -Wall -Wextra -Werror $DEFS $INC \
   "$HERE/preview_main.cpp" \
   "$OBJ/Adafruit_GFX.o" \
@@ -43,15 +46,15 @@ g++ -std=c++17 -Wall -Wextra -Werror $DEFS $INC \
   "$SK/pp_menu_logic.cpp" \
   "$SK/pp_menu_items.cpp" \
   "$HERE/menu_stubs.cpp" \
-  "$HERE/preview_sprites.cpp" \
+  "$SK/pp_gachi_sprites.cpp"   "$SK/pp_gachi_pack.cpp"   "$HERE/../support/pack_file.cpp" \
   "$SK/pp_gachi_ui.cpp" \
   "$SK/pp_gachi_stage.cpp" \
   "$SK/pp_gachi_stage_draw.cpp" \
   "$SK/pp_gachi_text.cpp" \
   "$SK/pp_gachi_logic.cpp" \
-  "$SK/pp_gachi_species.cpp" \
+\
   "$SK/pp_gachi_battle.cpp" \
   -o "$OUT/preview"
 
-"$OUT/preview" "$OUT"
+"$OUT/preview" "$OUT" "$PACK" "$SOLO"
 echo "wrote PPM files and frame folders to $OUT"

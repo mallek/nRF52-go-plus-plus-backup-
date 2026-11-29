@@ -16,3 +16,6 @@ void ppSettingsSetAnimations(bool on);
 void ppSettingsSetPokegachi(bool on);
 // index < PP_SCREEN_SLEEP_COUNT; anything else is ignored.
 void ppSettingsSetScreenSleep(uint8_t index);
+// The active pack id (a-z, 0-9, up to PP_SETTINGS_PACK_ID_MAX characters). Anything longer or
+// not a-z or 0-9 is ignored. Saves only when the value changes.
+void ppSettingsSetPack(const char* id);

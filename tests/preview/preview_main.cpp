@@ -21,7 +21,8 @@
 #include "pp_gachi_battle.h"
 #include "pp_gachi_flow.h"
 #include "pp_gachi_logic.h"
-#include "pp_gachi_species.h"
+#include "pack_file.h"
+#include "pp_gachi_pack.h"
 #include "pp_gachi_sprites.h"
 #include "pp_gachi_stage.h"
 #include "pp_gachi_stage_draw.h"
@@ -31,7 +32,6 @@
 #include "pp_menu_items.h"
 #include "pp_menu_logic.h"
 #include "menu_stubs.h"
-#include "preview_sprites.h"
 
 namespace {
 
@@ -98,7 +98,7 @@ PpGachiState basePet(uint8_t dex, bool shiny) {
   st.petShiny = shiny;
   st.berries = 3;
   st.opponentCount = 1;
-  st.dexRaised = 1;
+  ppGachiDexMark(st, dex, shiny);
   return st;
 }
 
@@ -167,7 +167,7 @@ void drawStage(Canvas& screen, int16_t w, int16_t h, const PpStagePose& pose, ui
 
 PpStageTimings timingsFor(uint8_t dex, bool shiny) {
   PpStageTimings t;
-  ppGachiSpriteTimings(ppGachiSpriteFor(dex, shiny), t);
+  ppGachiSpriteTimings(ppGachiSpriteFor(PP_ART_PET, dex, shiny), t);
   return t;
 }
 
@@ -296,6 +296,19 @@ StageRun reactionRun(PpPetReaction reaction, PpStageBase base) {
   return r;
 }
 
+// The same reaction for a pet whose art is Idle only (creature 6 of the stand-in pack): it must still hop.
+StageRun idleOnlyReactionRun(PpPetReaction reaction, PpStageBase base) {
+  StageRun r = reactionRun(reaction, base);
+  r.game = basePet(6, false);
+  r.game.nutrition = 4;
+  r.game.happiness = 2;
+  r.game.experience = 3;
+  if (base == PP_STAGE_ASLEEP) {
+    r.lines = normalLines();
+  }
+  return r;
+}
+
 void renderStageGifs() {
   // Home idle, at both screen sizes.
   {
@@ -336,6 +349,9 @@ void renderStageGifs() {
     r.h = 320;
     recordStage("react_happy_172x320", r);
   }
+  recordStage("react_happy_idleonly", idleOnlyReactionRun(PP_REACT_HAPPY, PP_STAGE_IDLE));
+  recordStage("react_wake_idleonly", idleOnlyReactionRun(PP_REACT_WAKE, PP_STAGE_ASLEEP));
+  recordStage("react_berry_idleonly", idleOnlyReactionRun(PP_REACT_BERRY, PP_STAGE_IDLE));
 
   const PpStageScene scenes[PP_SCENE_PLAY_COUNT] = {PP_SCENE_MEADOW, PP_SCENE_BEACH, PP_SCENE_FOREST, PP_SCENE_CAMP_NIGHT};
   const char* sceneNames[PP_SCENE_PLAY_COUNT] = {"meadow", "beach", "forest", "camp"};
@@ -524,7 +540,7 @@ size_t recordCard(const std::string& name, const PpGachiCard& card, int16_t w, i
   Sequence seq(name);
   Canvas c(w, h);
   ppGachiDrawCard(c, w, h, card, kColors);
-  const PpGachiSprite* spr = ppGachiSpriteFor(card.dex, card.shiny);
+  const PpGachiSprite* spr = ppGachiSpriteFor(PP_ART_PET, card.dex, card.shiny);
   const PpGachiAnim* anim = ppGachiSpriteAnim(spr, static_cast<PpStageAnim>(card.spriteAnim));
   PpStageTimings timings = {};
   if (anim != nullptr) {
@@ -557,12 +573,11 @@ void renderCardGifs() {
   card.berry = true;
   card.dex = 4;
   recordCard("card_feed_eat", card, 240, 240);
-  // Dex 2 has no Eat in the real art; the preview hides the dummy one so the card idles.
-  previewHideEat(2);
-  CHECK(ppGachiSpriteAnim(ppGachiSpriteFor(2, false), PP_SANIM_EAT) == ppGachiSpriteAnim(ppGachiSpriteFor(2, false), PP_SANIM_IDLE));
-  card.dex = 2;
+  // Creature 6 of the stand-in pack has Idle only, so the card idles.
+  card.dex = 6;
+  CHECK(ppGachiSpriteAnim(ppGachiSpriteFor(PP_ART_PET, 6, false), PP_SANIM_EAT) ==
+        ppGachiSpriteAnim(ppGachiSpriteFor(PP_ART_PET, 6, false), PP_SANIM_IDLE));
   recordCard("card_feed_noeat", card, 240, 240);
-  previewHideEat(0);
 }
 
 void renderHomes(int16_t w, int16_t h, const char* suffix) {
@@ -587,7 +602,7 @@ void renderHomes(int16_t w, int16_t h, const char* suffix) {
   }
   {
     Canvas c(w, h);
-    PpGachiState st = basePet(5, true);
+    PpGachiState st = basePet(2, true);
     st.nutrition = 10;
     st.happiness = 7;
     st.experience = 9;
@@ -607,7 +622,9 @@ void renderHomes(int16_t w, int16_t h, const char* suffix) {
     Canvas c(w, h);
     PpGachiState st;
     ppGachiInit(st, 99);
-    st.dexRaised = 0x0007;
+    ppGachiDexMark(st, 1, false);
+    ppGachiDexMark(st, 2, false);
+    ppGachiDexMark(st, 3, false);
     st.sanctuaryCount = 1;
     st.sanctuary[0].dex = 3;
     PpGachiHomeLines l = normalLines();
@@ -618,7 +635,7 @@ void renderHomes(int16_t w, int16_t h, const char* suffix) {
   }
   {
     Canvas c(w, h);
-    PpGachiState st = basePet(7, false);
+    PpGachiState st = basePet(4, false);
     st.nutrition = 5;
     st.happiness = 1;
     st.experience = 0;
@@ -648,10 +665,10 @@ void renderCards(int16_t w, int16_t h, const char* suffix) {
   {
     Canvas c(w, h);
     PpGachiCard card = {};
-    card.dex = 6;
+    card.dex = 2;
     card.shiny = true;
     card.line1 = "A new pet! *";
-    card.line2 = "CHARIZARD";
+    card.line2 = "BLOB";
     ppGachiDrawCard(c, w, h, card, kColors);
     save(c, name("card_arrival").c_str());
   }
@@ -834,12 +851,13 @@ void renderMenus(int16_t w, int16_t h, const char* suffix) {
   gStubGachi.petDex = 4;
   gStubGachi.berries = 3;
   gStubGachi.opponentCount = 1;
-  gStubGachi.dexRaised = (1u << 0) | (1u << 1) | (1u << 3);
-  gStubGachi.dexShiny = (1u << 1);
+  ppGachiDexMark(gStubGachi, 1, false);
+  ppGachiDexMark(gStubGachi, 2, true);
+  ppGachiDexMark(gStubGachi, 4, false);
   gStubGachi.sanctuaryCount = 3;
   gStubGachi.sanctuary[0] = {1, false, 3};     // oldest
   gStubGachi.sanctuary[1] = {4, true, 12};
-  gStubGachi.sanctuary[2] = {7, false, 40};    // newest
+  gStubGachi.sanctuary[2] = {5, false, 40};    // newest
 
   PpMenuState st = openGachi();
   drawMenuScene(w, h, st, name("menu_gachi").c_str());
@@ -853,7 +871,7 @@ void renderMenus(int16_t w, int16_t h, const char* suffix) {
   CHECK(enter(st, "Pokedex"));
   ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
   CHECK(same(v.title, "POKEDEX") && v.totalRows == 3);
-  CHECK(same(v.rows[1].label, "Species") && same(v.rows[1].value, "3/11"));
+  CHECK(same(v.rows[1].label, "Species") && same(v.rows[1].value, "3/6"));
   CHECK(same(v.rows[2].label, "Sanctuary") && same(v.rows[2].value, "3"));
   drawMenuScene(w, h, st, name("menu_pokedex").c_str());
 
@@ -861,11 +879,11 @@ void renderMenus(int16_t w, int16_t h, const char* suffix) {
   CHECK(enter(st, "Species"));
   ppMenuBuildView(st, m, PP_MENU_MAX_VISIBLE, v);
   CHECK(same(v.title, "SPECIES"));
-  CHECK(v.totalRows == 1 + PP_GACHI_SPECIES_COUNT);
-  CHECK(same(v.rows[1].label, ppGachiSpeciesAt(0).name));
-  CHECK(same(v.rows[2].label, (std::string(ppGachiSpeciesAt(1).name) + " *").c_str()));
+  CHECK(v.totalRows == 1 + ppGachiActivePack().creatureCount);
+  CHECK(same(v.rows[1].label, "DOT"));
+  CHECK(same(v.rows[2].label, "BLOB *"));
   CHECK(same(v.rows[3].label, "???"));
-  CHECK(same(v.rows[4].label, ppGachiSpeciesAt(3).name));
+  CHECK(same(v.rows[4].label, "PIP"));
   for (uint8_t i = 1; i < v.rowCount; ++i) {
     for (uint8_t j = static_cast<uint8_t>(i + 1); j < v.rowCount; ++j) {
       if (!same(v.rows[i].label, "???") || !same(v.rows[j].label, "???")) {
@@ -875,9 +893,10 @@ void renderMenus(int16_t w, int16_t h, const char* suffix) {
     }
   }
   drawMenuScene(w, h, st, name("menu_species").c_str());
-  nextTo(st, 11);
-  gStubGachi.dexRaised = (1u << 8) | (1u << 9) | (1u << 10);  // the scrolled end shows text too
-  gStubGachi.dexShiny = (1u << 10);
+  nextTo(st, 6);
+  ppGachiDexMark(gStubGachi, 4, false);   // the scrolled end shows text too
+  ppGachiDexMark(gStubGachi, 5, false);
+  ppGachiDexMark(gStubGachi, 6, true);
   drawMenuScene(w, h, st, name("menu_species_end").c_str());
 
   // Sanctuary, newest first.
@@ -904,14 +923,38 @@ void renderMenus(int16_t w, int16_t h, const char* suffix) {
   drawMenuScene(w, h, st, name("menu_gachi_nopet").c_str());
 }
 
+// The care 99 pack: the track bars of a creature that needs 99 points per track must stay on the
+// screen and still tell empty, part and full apart.
+void renderCare99(int16_t w, int16_t h, const char* suffix) {
+  PpGachiState empty = basePet(1, false);
+  Canvas a(w, h);
+  homeWithStage(a, w, h, empty, normalLines(), PP_STAGE_IDLE);
+  save(a, (std::string("home_care99_empty") + suffix).c_str());
+  PpGachiState part = basePet(1, false);
+  part.nutrition = 50;
+  part.happiness = 98;
+  part.experience = 99;
+  Canvas b(w, h);
+  homeWithStage(b, w, h, part, normalLines(), PP_STAGE_IDLE);
+  save(b, (std::string("home_care99_part") + suffix).c_str());
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 2) {
-    std::printf("usage: preview <out dir>\n");
+  if (argc < 2 || argc > 4) {
+    std::printf("usage: preview <out dir> [pack file [care 99 pack file]]\n");
     return 2;
   }
   gOut = argv[1];
+  const char* packPath = argc > 2 ? argv[2] : "tests/packs/standin.pgpk";
+  static PpPack standin;
+  PpPackError openErr = ppPackOpen(testPackSource(0, packPath), standin);
+  if (openErr != PP_PACK_OK) {
+    std::printf("cannot open pack %s (error %d)\n", packPath, static_cast<int>(openErr));
+    return 2;
+  }
+  ppGachiSetActivePack(&standin);
   renderHomes(240, 240, "");
   renderCards(240, 240, "");
   renderBattles(240, 240, "");
@@ -927,6 +970,17 @@ int main(int argc, char** argv) {
   renderStageStills();
   renderStageGifs();
   renderCardGifs();
+  if (argc > 3) {
+    static PpPack solo;
+    PpPackError soloErr = ppPackOpen(testPackSource(1, argv[3]), solo);
+    CHECK(soloErr == PP_PACK_OK);
+    if (soloErr == PP_PACK_OK) {
+      ppGachiSetActivePack(&solo);
+      renderCare99(240, 240, "");
+      renderCare99(172, 320, "_172x320");
+      ppGachiSetActivePack(&standin);
+    }
+  }
   if (gOffStage != 0) {
     std::printf("FAIL: %d pixel(s) drawn outside the stage\n", gOffStage);
     gFailed = 1;

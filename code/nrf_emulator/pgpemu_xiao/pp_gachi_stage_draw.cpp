@@ -983,7 +983,7 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
   }
 
   uint8_t drawDex = (pose.oldForm && oldDex != 0) ? oldDex : dex;
-  const PpGachiSprite* sprite = ppGachiSpriteFor(drawDex, shiny);
+  const PpGachiSprite* sprite = ppGachiSpriteFor(pose.oldForm && oldDex != 0 ? PP_ART_GUEST : PP_ART_PET, drawDex, shiny);
   const PpGachiAnim* idle = ppGachiSpriteAnim(sprite, PP_SANIM_IDLE);
   const PpGachiAnim* anim = ppGachiSpriteAnim(sprite, pose.anim);
   uint8_t scale = petScale(sprite, sw, sh, groundY);

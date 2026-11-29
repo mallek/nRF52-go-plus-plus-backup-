@@ -5,7 +5,6 @@
 #include <string.h>
 
 #include "pp_gachi_sprites.h"
-#include "pp_gachi_species.h"
 #include "pp_gachi_stage_draw.h"
 #include "pp_gachi_tuning.h"
 
@@ -150,9 +149,10 @@ int16_t homeRowPitch(int16_t h)
 
 void drawTracks(Adafruit_GFX& gfx, int16_t w, int16_t y, const PpGachiState& st, const PpMenuColors& colors)
 {
-  uint8_t need = ppGachiNeed(st);
+  uint8_t need = ppGachiNeed(st, ppGachiActivePack());
   int16_t trackW = (w - 2 * kMargin) / 3;
-  int16_t segPitch = need > 0 ? (trackW - kBigChar - 4 - 5) / need : 0;
+  int16_t room = trackW - kBigChar - 4 - 5;   // what the bars of one track may use
+  int16_t segPitch = need > 0 ? room / need : 0;
   if (segPitch > 10) {
     segPitch = 10;
   }
@@ -163,8 +163,27 @@ void drawTracks(Adafruit_GFX& gfx, int16_t w, int16_t y, const PpGachiState& st,
     int16_t x0 = kMargin + t * trackW;
     char one[2] = {letters[t], '\0'};
     printCut(gfx, x0, y, one, 1, 2, colors.fg);
+    int16_t bx = x0 + kBigChar + 4;
+    if (need > 0 && segPitch < 3) {
+      // Too many points for one box each: one bar for the whole track, filled by the share reached.
+      // Empty is the outline alone; any progress shows at least one column; only full fills the bar.
+      uint8_t v = values[t] < need ? values[t] : need;
+      int16_t barW = room;
+      int16_t fillW = static_cast<int16_t>(static_cast<int32_t>(barW - 2) * v / need);
+      if (v > 0 && fillW < 1) {
+        fillW = 1;
+      }
+      if (v < need && fillW > barW - 3) {
+        fillW = static_cast<int16_t>(barW - 3);   // one more point than this must still look full, and this not
+      }
+      gfx.drawRect(bx, y + 2, barW, 12, colors.dim);
+      if (fillW > 0) {
+        gfx.fillRect(bx + 1, y + 3, fillW, 10, colors.fg);
+      }
+      continue;
+    }
     for (uint8_t i = 0; i < need; ++i) {
-      int16_t sx = x0 + kBigChar + 4 + i * segPitch;
+      int16_t sx = bx + i * segPitch;
       if (i < values[t]) {
         gfx.fillRect(sx, y + 2, segW, 12, colors.fg);
       } else {
@@ -181,9 +200,9 @@ int16_t ppGachiHomeLinesTop(int16_t h)
   return static_cast<int16_t>(h * 55 / 100 + 2);
 }
 
-void ppGachiDrawSprite(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t boxW, int16_t boxH, uint8_t dex, bool shiny, const PpMenuColors& colors)
+void ppGachiDrawSprite(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t boxW, int16_t boxH, PpArtRole role, uint8_t dex, bool shiny, const PpMenuColors& colors)
 {
-  const PpGachiSprite* spr = ppGachiSpriteFor(dex, shiny);
+  const PpGachiSprite* spr = ppGachiSpriteFor(role, dex, shiny);
   uint8_t scale = 0;
   int16_t cx = 0;
   int16_t groundY = 0;
@@ -209,7 +228,7 @@ void ppGachiDrawCardSprite(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGach
   int16_t berryR = boxH / 12 > 5 ? boxH / 12 : 5;
   int16_t spriteW = card.berry ? boxW - 2 * (2 * berryR + 6) : boxW;
   int16_t spriteX = kMargin + (boxW - spriteW) / 2;
-  const PpGachiSprite* spr = ppGachiSpriteFor(card.dex, card.shiny);
+  const PpGachiSprite* spr = ppGachiSpriteFor(PP_ART_PET, card.dex, card.shiny);
   PpStageAnim want = card.spriteAnim < PP_SANIM_COUNT ? static_cast<PpStageAnim>(card.spriteAnim) : PP_SANIM_IDLE;
   const PpGachiAnim* anim = ppGachiSpriteAnim(spr, want);
   uint8_t scale = 0;
@@ -250,28 +269,30 @@ void ppGachiDrawHomeLines(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachi
   int16_t row3 = row2 + pitch;
 
   if (!st.hasPet) {
-    const char* a = st.dexRaised == 0 ? "Catch a Pokemon" : "Your next pet is";
-    const char* b = st.dexRaised == 0 ? "to meet your first pet" : "one catch away";
+    const char* a = ppGachiDexEmpty(st) ? "Catch a Pokemon" : "Your next pet is";
+    const char* b = ppGachiDexEmpty(st) ? "to meet your first pet" : "one catch away";
     uint8_t size = fitSize(room, a, b);
     printCentered(gfx, w, row0, a, size, colors.fg);
     printCentered(gfx, w, row0 + 8 * size + 6, b, size, colors.dim);
   } else {
-    const PpGachiSpecies* sp = ppGachiSpeciesByDex(st.petDex);
+    PpCreature sp;
     char name[40];
     int16_t pos = 0;
     name[0] = '\0';
-    if (sp != nullptr) {
-      putStr(name, sizeof(name), pos, sp->name);
+    if (ppGachiCreature(st.petDex, sp)) {
+      putStr(name, sizeof(name), pos, sp.name);
       putStr(name, sizeof(name), pos, "  ");
-      putUint(name, sizeof(name), pos, sp->stage);
+      putUint(name, sizeof(name), pos, sp.stage);
       putStr(name, sizeof(name), pos, "/");
-      putUint(name, sizeof(name), pos, sp->stages);
+      putUint(name, sizeof(name), pos, sp.stages);
+    } else {
+      putStr(name, sizeof(name), pos, "?");
     }
     if (st.petShiny) {
       putStr(name, sizeof(name), pos, " *");
     }
     printCentered(gfx, w, row0, name, fitSize(room, name, nullptr), colors.fg);
-    if (ppGachiReady(st)) {
+    if (ppGachiReady(st, ppGachiActivePack())) {
       printCentered(gfx, w, row1 - 4, "READY", 3, colors.accent);
     } else {
       drawTracks(gfx, w, row1, st, colors);
@@ -344,12 +365,13 @@ void ppGachiDrawBattle(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiBat
   gfx.setTextWrap(false);
 
   // Top line: "VS NAME" on the left, the score on the right.
-  const PpGachiSpecies* opp = ppGachiSpeciesByDex(battle.opponentDex);
+  PpCreature opp;
+  bool haveOpp = ppGachiCreature(battle.opponentDex, opp);
   char title[24];
   int16_t pos = 0;
   title[0] = '\0';
   putStr(title, sizeof(title), pos, "VS ");
-  putStr(title, sizeof(title), pos, opp != nullptr ? opp->name : "???");
+  putStr(title, sizeof(title), pos, haveOpp ? opp.name : "?");
   char score[24];
   pos = 0;
   score[0] = '\0';
@@ -374,8 +396,8 @@ void ppGachiDrawBattle(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiBat
   int16_t colW = (w - 3 * kMargin) / 2;
   int16_t leftX = kMargin;
   int16_t rightX = 2 * kMargin + colW;
-  ppGachiDrawSprite(gfx, leftX, spriteTop, colW, spriteH, myDex, myShiny, colors);
-  ppGachiDrawSprite(gfx, rightX, spriteTop, colW, spriteH, battle.opponentDex, false, colors);
+  ppGachiDrawSprite(gfx, leftX, spriteTop, colW, spriteH, PP_ART_PET, myDex, myShiny, colors);
+  ppGachiDrawSprite(gfx, rightX, spriteTop, colW, spriteH, PP_ART_GUEST, battle.opponentDex, false, colors);
 
   // Hints at the bottom, the pick names above them.
   const char* hintL = "A:throw";

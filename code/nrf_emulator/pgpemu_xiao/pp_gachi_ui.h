@@ -4,6 +4,7 @@
 #include "pp_gachi_battle.h"
 #include "pp_gachi_flow.h"
 #include "pp_gachi_logic.h"
+#include "pp_gachi_sprites.h"
 #include "pp_gachi_text.h"
 #include "pp_menu_draw.h"
 
@@ -41,6 +42,6 @@ void ppGachiDrawCardSprite(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGach
 void ppGachiDrawBattle(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiBattle& battle, bool roundShowing, uint8_t myDex, bool myShiny, const PpMenuColors& colors);
 // Idle frame 0, its crop centred in a box at the largest whole-number scale that fits;
 // a placeholder when there is no sprite.
-void ppGachiDrawSprite(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t boxW, int16_t boxH, uint8_t dex, bool shiny, const PpMenuColors& colors);
+void ppGachiDrawSprite(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t boxW, int16_t boxH, PpArtRole role, uint8_t dex, bool shiny, const PpMenuColors& colors);
 
 #endif  // PP_HAS_DISPLAY

@@ -2,15 +2,25 @@
 
 #include <stdint.h>
 
-#include "pp_gachi_pack.h"   // PpGachiAnim, PpGachiSprite
+#include "pp_gachi_pack.h"   // PpPack, PpCreature, PpGachiAnim, PpGachiSprite
 #include "pp_gachi_stage.h"
 
-// PokeGachi sprite table. The pixel data comes from a generated header made by
-// tools/sprites/gen_sprites.py (gitignored). Without it the table is empty and
-// every lookup returns nullptr, so the UI draws a placeholder.
-// The sprite for a species; shiny falls back to the normal sprite when the shiny is missing.
-// nullptr when the build has no sprite for it (the UI then draws a placeholder).
-const PpGachiSprite* ppGachiSpriteFor(uint8_t dex, bool shiny);
+// The active pack for everything that draws or lists. Pure: no Arduino, no allocation.
+// The pack passed to ppGachiSetActivePack must stay alive and unmoved while it is active
+// (the sketch passes a pack inside its static session).
+void ppGachiSetActivePack(const PpPack* pack);  // nullptr = none. Forgets the art of both roles.
+const PpPack& ppGachiActivePack();              // a cleared pack when there is none
+bool ppGachiCreature(uint8_t dex, PpCreature& out);   // a record of the active pack, by value
+
+// The game shows at most two creatures at once. PET is the current pet, anywhere it is drawn: the stage,
+// cards, its side of a battle. GUEST is the one other creature: the opponent in a battle, the form being left
+// during an evolve. Only Idle is ever asked of a guest.
+enum PpArtRole : uint8_t { PP_ART_PET, PP_ART_GUEST, PP_ART_ROLE_COUNT };
+
+// The art for a role. With shiny set and no shiny art, the normal art. nullptr when the active pack has no
+// such creature. The pointer is good until the next call for the same role with another creature or shiny
+// flag, or until the active pack changes.
+const PpGachiSprite* ppGachiSpriteFor(PpArtRole role, uint8_t dex, bool shiny);
 
 // The animation to draw: the one asked for, or Idle when it is missing.
 // nullptr when the sprite is null or has no Idle either.

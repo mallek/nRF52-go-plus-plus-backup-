@@ -3,7 +3,7 @@
 #include <stdio.h>
 
 #include "pp_gachi.h"
-#include "pp_gachi_species.h"
+#include "pp_gachi_sprites.h"
 #include "pp_identity.h"
 #include "pp_settings.h"
 
@@ -188,12 +188,12 @@ static const char* valueText(uint8_t id)
       if (gate != nullptr) {
         return gate;
       }
-      return ppGachiReady(g) ? "READY" : "not yet";
+      return ppGachiReady(g, ppGachiActivePack()) ? "READY" : "not yet";
     case kIdPokedex:
     case kIdSpecies: {
       char* t = ringSlot();
-      snprintf(t, kTextLen, "%u/%u", static_cast<unsigned>(ppGachiDexRaisedCount(g)),
-               static_cast<unsigned>(PP_GACHI_SPECIES_COUNT));
+      snprintf(t, kTextLen, "%u/%u", static_cast<unsigned>(ppGachiDexRaisedCount(g, ppGachiActivePack())),
+               static_cast<unsigned>(ppGachiActivePack().creatureCount));
       return t;
     }
     case kIdSanctuary: {
@@ -211,7 +211,7 @@ static const char* labelText(uint8_t id)
 {
   if (id == PP_MENU_ACTION_GACHI_ADVANCE) {
     const PpGachiState& g = ppGachiState();
-    if (g.hasPet && ppGachiIsFinalForm(g)) {
+    if (g.hasPet && ppGachiIsFinalForm(g, ppGachiActivePack())) {
       return "Retire";
     }
   }
@@ -224,7 +224,7 @@ static uint8_t listCount(uint8_t listId)
     case PP_MENU_ACTION_IDENTITY:
       return ppIdentityCount();
     case PP_MENU_LIST_POKEDEX:
-      return PP_GACHI_SPECIES_COUNT;
+      return ppGachiActivePack().creatureCount;
     case PP_MENU_LIST_SANCTUARY:
       return ppGachiState().sanctuaryCount;
     default:
@@ -235,11 +235,12 @@ static uint8_t listCount(uint8_t listId)
 static const char* pokedexText(uint8_t n)
 {
   const PpGachiState& g = ppGachiState();
-  if (!ppGachiDexRaised(g, n)) {
+  PpCreature c;
+  if (!ppPackCreatureAt(ppGachiActivePack(), n, c) || !ppGachiDexRaised(g, c.id)) {
     return "???";
   }
   char* t = ringSlot();
-  snprintf(t, kTextLen, "%s%s", ppGachiSpeciesAt(n).name, ppGachiDexShiny(g, n) ? " *" : "");
+  snprintf(t, kTextLen, "%s%s", c.name, ppGachiDexShiny(g, c.id) ? " *" : "");
   return t;
 }
 
@@ -250,9 +251,10 @@ static const char* sanctuaryText(uint8_t n)
     return "";
   }
   const PpGachiRetired& r = g.sanctuary[g.sanctuaryCount - 1 - n];  // newest first
-  const PpGachiSpecies* sp = ppGachiSpeciesByDex(r.dex);
+  PpCreature sp;
+  bool known = ppGachiCreature(r.dex, sp);
   char* t = ringSlot();
-  snprintf(t, kTextLen, "%s %uW%s", sp != nullptr ? sp->name : "?", static_cast<unsigned>(r.battlesWon),
+  snprintf(t, kTextLen, "%s %uW%s", known ? sp.name : "?", static_cast<unsigned>(r.battlesWon),
            r.shiny ? " *" : "");
   return t;
 }
@@ -263,7 +265,7 @@ static const char* listText(uint8_t listId, uint8_t n)
     case PP_MENU_ACTION_IDENTITY:
       return n < ppIdentityCount() ? ppIdentityName(n) : "";
     case PP_MENU_LIST_POKEDEX:
-      return n < PP_GACHI_SPECIES_COUNT ? pokedexText(n) : "";
+      return n < ppGachiActivePack().creatureCount ? pokedexText(n) : "";
     case PP_MENU_LIST_SANCTUARY:
       return sanctuaryText(n);
     default:
@@ -291,7 +293,7 @@ static bool hidden(uint8_t page, uint8_t item)
     return false;
   }
   if (page == kPagePokegachi && item == kGachiItemAdvance) {
-    return !(ppGachiEnabled() && ppGachiReady(ppGachiState()));
+    return !(ppGachiEnabled() && ppGachiReady(ppGachiState(), ppGachiActivePack()));
   }
   return false;
 }

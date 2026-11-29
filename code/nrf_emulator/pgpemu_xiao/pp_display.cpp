@@ -6,7 +6,6 @@
 #include "pp_display.h"
 #include "pp_gachi.h"
 #include "pp_gachi_flow.h"
-#include "pp_gachi_species.h"
 #include "pp_gachi_sprites.h"
 #include "pp_gachi_stage.h"
 #include "pp_gachi_stage_draw.h"
@@ -269,6 +268,7 @@ static PpStage stage;
 static bool stageInited = false;
 // The current sprite's frame timings, and whose they are.
 static PpStageTimings stageTimings = {};
+static char timingsPackId[PP_PACK_ID_MAX + 1] = "";
 static bool timingsLoaded = false;
 static bool timingsHasPet = false;
 static uint8_t timingsDex = 0;
@@ -298,9 +298,13 @@ static void syncStage(uint32_t now)
     stageInited = true;
   }
   const PpGachiState& st = ppGachiState();
+  // The frame-time pointers point into the pack's bytes, so a different active pack reloads them too.
+  bool packChanged = strcmp(timingsPackId, ppGachiActivePack().id) != 0;
   bool petChanged = st.hasPet != timingsHasPet || (st.hasPet && (st.petDex != timingsDex || st.petShiny != timingsShiny));
-  if (!timingsLoaded || petChanged) {
-    ppGachiSpriteTimings(st.hasPet ? ppGachiSpriteFor(st.petDex, st.petShiny) : nullptr, stageTimings);
+  if (!timingsLoaded || petChanged || packChanged) {
+    ppGachiSpriteTimings(st.hasPet ? ppGachiSpriteFor(PP_ART_PET, st.petDex, st.petShiny) : nullptr, stageTimings);
+    strncpy(timingsPackId, ppGachiActivePack().id, sizeof(timingsPackId) - 1);
+    timingsPackId[sizeof(timingsPackId) - 1] = '\0';
     timingsLoaded = true;
     timingsHasPet = st.hasPet;
     timingsDex = st.petDex;
@@ -343,7 +347,7 @@ static bool drawStage(const PpStagePose& pose)
   }
   tft.fillRect(x, y, sw, sh, kBg);
   if (st.hasPet) {
-    ppGachiDrawSprite(tft, x, y, sw, sh, st.petDex, st.petShiny, kColors);
+    ppGachiDrawSprite(tft, x, y, sw, sh, PP_ART_PET, st.petDex, st.petShiny, kColors);
   } else {
     int16_t r = static_cast<int16_t>((sw < sh ? sw : sh) * 28 / 100);
     ppGachiDrawEmptyBall(tft, static_cast<int16_t>(x + sw / 2), static_cast<int16_t>(y + sh - sh * 18 / 100), r);
@@ -582,7 +586,7 @@ static void tickCard(uint32_t now)
   }
   cardPosedAt = now;
   PpStageAnim want = flow.card.spriteAnim < PP_SANIM_COUNT ? static_cast<PpStageAnim>(flow.card.spriteAnim) : PP_SANIM_IDLE;
-  const PpGachiAnim* a = ppGachiSpriteAnim(ppGachiSpriteFor(flow.card.dex, flow.card.shiny), want);
+  const PpGachiAnim* a = ppGachiSpriteAnim(ppGachiSpriteFor(PP_ART_PET, flow.card.dex, flow.card.shiny), want);
   if (a == nullptr) {
     // The placeholder: nothing moves.
     return;
@@ -756,8 +760,8 @@ static void showArrivalCard(uint32_t now)
     ppGachiAckArrival();
     return;
   }
-  const PpGachiSpecies* sp = ppGachiSpeciesByDex(st.petDex);
-  const char* name = sp != nullptr ? sp->name : "???";
+  PpCreature sp;
+  const char* name = ppGachiCreature(st.petDex, sp) ? sp.name : "?";
   PpGachiCard card = petCard(name, "is your new pet!");
   if (st.petShiny) {
     snprintf(cardLine, sizeof(cardLine), "A shiny %s", name);

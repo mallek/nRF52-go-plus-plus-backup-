@@ -10,7 +10,7 @@
 PpGachiState gStubGachi;
 bool gStubGachiEnabled = true;
 
-static PpSettings gSettings = {true, false, 1};
+static PpSettings gSettings = {true, false, 1, ""};
 
 uint8_t ppIdentityCount() { return 3; }
 uint8_t ppIdentityActive() { return 0; }

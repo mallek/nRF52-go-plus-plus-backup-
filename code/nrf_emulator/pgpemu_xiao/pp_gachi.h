@@ -5,20 +5,23 @@
 #include "pp_feedback_logic.h"
 #include "pp_gachi_battle.h"
 #include "pp_gachi_logic.h"
+#include "pp_gachi_pack.h"
 
 // PokeGachi game glue: the live state, its flash file and the catcher event intake.
-// Files on InternalFS: /gachi.bin (the save) and /gachi.new (the save being written).
+// Files on InternalFS, one pair per pack: /g-<pack id>.bin (the save) and /g-<pack id>.new
+// (the save being written). The old /gachi.bin and /gachi.new are never touched.
 // Per device: an identity switch and a factory reset both keep them.
 //
 // Call ppGachiBegin() after ppSettingsBegin(). Everything here runs from loop(), never
 // from a BLE callback: events arrive through the feedback queue.
-void ppGachiBegin();                          // load or start fresh
+void ppGachiBegin();                          // open the baked packs, load or start fresh the game of the chosen one
 void ppGachiOnEvent(PpFeedbackEvent event);   // from the loop() dispatch in pp_feedback.cpp
 PpGachiGrant ppGachiLastGrant();              // what the most recent ppGachiOnEvent granted
 void ppGachiUpdate(uint32_t now);             // every loop(); runs the 30 minute grant save
 void ppGachiFlush();                          // save now if anything is unsaved
 
-bool ppGachiEnabled();                        // the pokegachi setting
+bool ppGachiAvailable();                      // at least one pack opened at boot
+bool ppGachiEnabled();                        // the pokegachi setting, and a pack to play
 void ppGachiSetEnabled(bool on);              // sets the setting; flushes
 const PpGachiState& ppGachiState();
 
@@ -31,3 +34,12 @@ PpGachiPick ppGachiOpponentPick();            // a random pick for the opponent
 void ppGachiBattleFinish(bool won);           // applies the result, saves
 void ppGachiAckArrival();                     // clears arrivalPending, saves
 void ppGachiResetGame();                      // fresh game, saves
+
+// Packs. Build order is the order of the generated header.
+uint8_t ppGachiPackCount();
+const PpPack& ppGachiPackAt(uint8_t index);      // a cleared pack past the end
+uint8_t ppGachiActivePackIndex();                // 0 when there are no packs
+// True when the active pack changed. Saves the game being left and loads the other at once;
+// remembers the choice in the settings. False (nothing changed) when the save fails.
+bool ppGachiSwitchPack(uint8_t index);
+bool ppGachiPackDex(uint8_t index, uint8_t& raised, uint8_t& total);   // Pokedex count of any pack in the build
