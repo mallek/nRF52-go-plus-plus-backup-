@@ -545,7 +545,7 @@ static void testMissingAnimationFallsBack()
   ppStageReact(st, PP_REACT_HAPPY, 1000);
   PpStagePose p = {};
   ppStagePose(st, noHop, 1300, p);
-  CHECK(p.anim == PP_SANIM_IDLE && p.frame == 2);
+  CHECK(p.anim == PP_SANIM_IDLE && p.frame == 0 && p.dy == -9);   // the code-made hop replaces the idle loop
   CHECK(p.symbol == PP_SYM_HEARTS);
 
   PpStageTimings none = {};
@@ -691,6 +691,94 @@ static void testPlaySceneSpreads()
   CHECK(ppStagePlayScene(123456u) == ppStagePlayScene(123456u));
 }
 
+static const uint16_t kThinIdleMs[2] = {500, 500};
+
+static PpStageTimings idleOnlyTimings()
+{
+  PpStageTimings t = {};
+  t.anim[PP_SANIM_IDLE] = {2, kThinIdleMs};
+  return t;
+}
+
+static PpStagePose atT(PpStage& st, const PpStageTimings& tm, uint32_t now)
+{
+  PpStagePose p = {};
+  ppStagePose(st, tm, now, p);
+  return p;
+}
+
+static void testCodeHopWhenThereAreNoHopFrames()
+{
+  const PpStageTimings tm = idleOnlyTimings();
+  PpStage st;
+  idleStage(st, 0);
+  ppStageReact(st, PP_REACT_HAPPY, 1000);
+  PpStagePose p = atT(st, tm, 1000);
+  CHECK(p.anim == PP_SANIM_IDLE);
+  CHECK(p.frame == 0);
+  CHECK(p.dy == 0);
+  CHECK(p.symbol == PP_SYM_HEARTS);
+  p = atT(st, tm, 1100);
+  CHECK(p.dy == -9 && p.anim == PP_SANIM_IDLE && p.frame == 0 && p.symbol == PP_SYM_HEARTS);
+  p = atT(st, tm, 1200);
+  CHECK(p.dy == -12 && p.symbol == PP_SYM_HEARTS);
+  p = atT(st, tm, 1300);
+  CHECK(p.dy == -9 && p.symbol == PP_SYM_HEARTS);
+  p = atT(st, tm, 1400);
+  CHECK(p.dy == 0 && p.symbol == PP_SYM_HEARTS);
+  p = atT(st, tm, 1600);
+  CHECK(p.dy == -12 && p.frame == 0 && p.symbol == PP_SYM_HEARTS);
+}
+
+static void testWakeBerryAndChaseAlsoHop()
+{
+  const PpStageTimings tm = idleOnlyTimings();
+  PpStage st;
+  idleStage(st, 0);
+  ppStageReact(st, PP_REACT_WAKE, 1000);
+  CHECK(atT(st, tm, 1200).dy == -12);
+
+  idleStage(st, 0);
+  ppStageReact(st, PP_REACT_BERRY, 1000);
+  CHECK(atT(st, tm, 1500).dy == 0);
+  CHECK(atT(st, tm, 1800).dy == -12);
+
+  idleStage(st, 0);
+  ppStageStartPlay(st, PP_SCENE_MEADOW, 1000);
+  const PpStagePose p = atT(st, tm, 5400);
+  CHECK(p.dy == -12);
+  CHECK(p.anim == PP_SANIM_IDLE && p.frame == 0);
+  CHECK(p.symbol == PP_SYM_HEARTS);
+}
+
+static void testPetWithHopFramesIsUnchanged()
+{
+  static const uint16_t kHop4[4] = {120, 120, 120, 120};
+  PpStageTimings tm = idleOnlyTimings();
+  tm.anim[PP_SANIM_HOP] = {4, kHop4};
+  PpStage st;
+  idleStage(st, 0);
+  ppStageReact(st, PP_REACT_HAPPY, 1000);
+  const PpStagePose p = atT(st, tm, 1200);
+  CHECK(p.anim == PP_SANIM_HOP);
+  CHECK(p.dy == 0);
+  CHECK(p.frame == 1);
+}
+
+static void testCodeHopReportsChanges()
+{
+  const PpStageTimings tm = idleOnlyTimings();
+  PpStage st;
+  idleStage(st, 0);
+  ppStageReact(st, PP_REACT_HAPPY, 1000);
+  PpStagePose p = {};
+  ppStagePose(st, tm, 1000, p);
+  CHECK(ppStagePose(st, tm, 1100, p));
+  CHECK(p.dy == -9);
+  CHECK(ppStagePose(st, tm, 1200, p));
+  CHECK(p.dy == -12);
+}
+
 int main()
 {
   testBaseFor();
@@ -725,6 +813,10 @@ int main()
   testStaleReactionNeverShows();
   testLoopFrame();
   testPlaySceneSpreads();
+  testCodeHopWhenThereAreNoHopFrames();
+  testWakeBerryAndChaseAlsoHop();
+  testPetWithHopFramesIsUnchanged();
+  testCodeHopReportsChanges();
   if (failures == 0) {
     std::printf("gachi_stage: all passed\n");
     return 0;

@@ -12,6 +12,10 @@ constexpr int16_t kFlopDy = -6;
 constexpr int16_t kAlertDy = -8;
 constexpr uint32_t kZzzPeriodMs = 3000;
 
+// The code-made hop, for a pet whose art has no Hop frames: Idle frame 0 lifted along an arc.
+constexpr int32_t kCodeHopMs = 400;
+constexpr int32_t kCodeHopDy = -12;
+
 // Idle wander.
 enum : uint8_t { kWanderStand, kWanderBob, kWanderWalk };
 constexpr uint32_t kWanderFirstStandMs = 600;
@@ -68,6 +72,20 @@ void resolveLoop(const PpStageTimings& timings, PpStageAnim want, uint32_t elaps
   }
   pose.anim = use;
   pose.frame = ppStageLoopFrame(timings.anim[use], elapsed);
+}
+
+// Where the hop animation is wanted, `elapsed` ms after the hop began. A pet with Hop
+// frames plays them as before. One without shows Idle frame 0 lifted along an arc.
+void resolveHop(const PpStageTimings& timings, uint32_t elapsed, PpStagePose& pose)
+{
+  if (loopTotal(timings.anim[PP_SANIM_HOP]) > 0) {
+    resolveLoop(timings, PP_SANIM_HOP, elapsed, pose);
+    return;
+  }
+  const int32_t t = (int32_t)(elapsed % (uint32_t)kCodeHopMs);
+  pose.anim = PP_SANIM_IDLE;
+  pose.frame = 0;
+  pose.dy = (int16_t)((kCodeHopDy * 4 * t * (kCodeHopMs - t)) / (kCodeHopMs * kCodeHopMs));
 }
 
 bool reactionActive(const PpStage& st, uint32_t now)
@@ -233,7 +251,7 @@ void chasePose(const PpStageTimings& timings, uint32_t e, PpStagePose& p)
   p.propX = chasePropX(e);
   p.propY = chasePropY(e);
   if (e >= kChaseHopAt) {
-    resolveLoop(timings, PP_SANIM_HOP, e - kChaseHopAt, p);
+    resolveHop(timings, e - kChaseHopAt, p);
     p.mirror = p.propX < p.dx;
     const uint32_t h = e - kChaseHopAt;
     p.symbol = PP_SYM_HEARTS;
@@ -459,7 +477,7 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
     }
     switch (st.reaction) {
       case PP_REACT_HAPPY:
-        resolveLoop(timings, PP_SANIM_HOP, e, p);
+        resolveHop(timings, e, p);
         p.symbol = PP_SYM_HEARTS;
         p.symbolProgress = progress;
         break;
@@ -477,7 +495,7 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
         if (e < kBerryHopStart) {
           resolveLoop(timings, PP_SANIM_IDLE, idleE, p);
         } else {
-          resolveLoop(timings, PP_SANIM_HOP, e - kBerryHopStart, p);
+          resolveHop(timings, e - kBerryHopStart, p);
         }
         p.symbol = PP_SYM_BERRY;
         p.symbolProgress = progress;
@@ -496,7 +514,7 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
         break;
       case PP_REACT_WAKE:
         p.scene = st.homeScene;
-        resolveLoop(timings, PP_SANIM_HOP, e, p);
+        resolveHop(timings, e, p);
         break;
       case PP_REACT_NONE:
       default:
