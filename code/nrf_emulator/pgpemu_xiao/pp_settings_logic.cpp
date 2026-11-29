@@ -16,6 +16,11 @@ uint8_t checksum(const uint8_t* bytes, size_t n)
   return static_cast<uint8_t>(sum ^ kChecksumXor);
 }
 
+bool validIdChar(char c)
+{
+  return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+}
+
 // Field tables: index = position in the record payload.
 uint8_t fieldGet(const PpSettings& s, uint8_t index)
 {
@@ -77,6 +82,7 @@ PpSettings ppSettingsDefaults()
   s.animations = true;
   s.pokegachi = false;
   s.screenSleep = PP_SCREEN_SLEEP_DEFAULT;
+  s.pack[0] = '\0';
   return s;
 }
 
@@ -88,14 +94,24 @@ uint32_t ppSettingsScreenSleepMs(const PpSettings& s)
 
 size_t ppSettingsPack(const PpSettings& s, uint8_t* out, size_t cap)
 {
-  size_t total = static_cast<size_t>(kFieldCount) + 3;
+  size_t total = static_cast<size_t>(kFieldCount) + PP_SETTINGS_PACK_ID_MAX + 3;
   if (out == nullptr || cap < total) {
     return 0;
   }
   out[0] = PP_SETTINGS_VERSION;
-  out[1] = kFieldCount;
+  out[1] = kFieldCount + PP_SETTINGS_PACK_ID_MAX;
   for (uint8_t i = 0; i < kFieldCount; ++i) {
     out[2 + i] = fieldGet(s, i);
+  }
+  bool ended = false;
+  for (uint8_t i = 0; i < PP_SETTINGS_PACK_ID_MAX; ++i) {
+    char c = s.pack[i];
+    if (ended || c == '\0' || !validIdChar(c)) {
+      ended = true;
+      out[2 + kFieldCount + i] = 0;
+    } else {
+      out[2 + kFieldCount + i] = static_cast<uint8_t>(c);
+    }
   }
   out[total - 1] = checksum(out, total - 1);
   return total;
@@ -121,6 +137,25 @@ bool ppSettingsUnpack(const uint8_t* in, size_t len, PpSettings& out)
     uint8_t raw = in[2 + i];
     if (raw <= fieldMax(i)) {
       fieldSet(out, i, raw);
+    }
+  }
+  if (payload >= static_cast<size_t>(kFieldCount) + PP_SETTINGS_PACK_ID_MAX) {
+    const uint8_t* id = in + 2 + kFieldCount;
+    uint8_t len = 0;
+    while (len < PP_SETTINGS_PACK_ID_MAX && id[len] != 0 && validIdChar(static_cast<char>(id[len]))) {
+      ++len;
+    }
+    bool clean = true;
+    for (uint8_t i = len; i < PP_SETTINGS_PACK_ID_MAX; ++i) {
+      if (id[i] != 0) {
+        clean = false;
+      }
+    }
+    if (clean) {
+      for (uint8_t i = 0; i < len; ++i) {
+        out.pack[i] = static_cast<char>(id[i]);
+      }
+      out.pack[len] = '\0';
     }
   }
   return true;

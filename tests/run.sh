@@ -18,16 +18,17 @@ declare -A SRC=(
   [gachiflow]="gachi_flow_test.cpp:$SK/pp_gachi_flow.cpp $SK/pp_gachi_battle.cpp"
   [gachitext]="gachi_text_test.cpp:$SK/pp_gachi_text.cpp"
   [gachistage]="gachi_stage_test.cpp:$SK/pp_gachi_stage.cpp"
+  [gachisession]="gachi_session_test.cpp:$SK/pp_gachi_session.cpp $SK/pp_gachi_save.cpp $SK/pp_gachi_logic.cpp $SK/pp_gachi_pack.cpp ../support/pack_file.cpp"
   [gachipack]="gachi_pack_test.cpp:$SK/pp_gachi_pack.cpp ../support/pack_file.cpp"
 )
 fail=0
-for dir in "${@:-anim settings menu feedback logstore sleep gachilogic gachibattle gachisave gachiflow gachitext gachistage gachipack}"; do
+for dir in "${@:-anim settings menu feedback logstore sleep gachilogic gachibattle gachisave gachiflow gachitext gachistage gachipack gachisession}"; do
   for d in $dir; do
     entry="${SRC[$d]:-}"
     if [[ -z "$entry" ]]; then echo "unknown test folder: $d"; fail=1; continue; fi
     test="${entry%%:*}"; sources="${entry#*:}"
     folder="$d"; if [[ "$d" == "logstore" ]]; then folder="feedback"; fi
-    if [[ "$d" == "gachilogic" || "$d" == "gachibattle" || "$d" == "gachisave" || "$d" == "gachiflow" || "$d" == "gachitext" || "$d" == "gachistage" || "$d" == "gachipack" ]]; then folder="gachi"; fi
+    if [[ "$d" == "gachilogic" || "$d" == "gachibattle" || "$d" == "gachisave" || "$d" == "gachiflow" || "$d" == "gachitext" || "$d" == "gachistage" || "$d" == "gachipack" || "$d" == "gachisession" ]]; then folder="gachi"; fi
     ( cd "$folder" && g++ -std=c++17 -Wall -Wextra -Werror -I"$SK" -I../support "$test" $sources -o /tmp/pp_test_$d && /tmp/pp_test_$d ) || fail=1
   done
 done
