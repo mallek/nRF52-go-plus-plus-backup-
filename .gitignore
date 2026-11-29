@@ -17,6 +17,11 @@ __pycache__/
 *.bak
 **/build/
 
+# Generated pack header, fetched art cache, packs dropped in from outside - never commit
+**/pp_gachi_packs.generated.h
+tools/packs/cache/
+packs-local/
+
 # Multi-identity table generated from dumps (cert, key, MAC) - never commit
 **/pp_identities.generated.h
 
@@ -26,8 +31,3 @@ docs/private/
 # Generated sprite table and downloaded sprite cache - never commit (no game art)
 **/pp_gachi_sprites.generated.h
 tools/sprites/cache/
-
-# Generated pack header, fetched art cache, packs dropped in from outside - never commit
-**/pp_gachi_packs.generated.h
-tools/packs/cache/
-packs-local/

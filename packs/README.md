@@ -82,12 +82,13 @@ idle = { file = "art/dot_idle.png", frame_w = 32, frame_h = 32, ms = [200, 200] 
 walk = { file = "art/dot_walk.png", frame_w = 32, frame_h = 32, ms = [120, 120, 120, 120], row = 2 }
 ```
 
-Frames run left to right in the chosen row (`row`, default 0). A matching
+Frames run left to right in the chosen row (`row`, default 0). If the sheet has
+no such row, row 0 is used. A matching
 `[creature.shiny_sheets]` table gives the shiny art. If the shiny differs only in
 color, the tool stores just a second palette.
 
-`pmd`: art fetched at build time from a server you name, in the PMD SpriteCollab
-folder layout. Set `base_url` (an address ending in `/`) and `shiny = true` under
+`pmd`: art fetched at build time from a server you name, in the folder layout of
+a sprite server (AnimData.xml plus sheets per creature). Set `base_url` (an address ending in `/`) and `shiny = true` under
 `[art]`, and give each creature `pmd = <folder number>`. Downloads land in
 `tools/packs/cache/`, which git ignores. You supply the address yourself:
 
@@ -122,12 +123,13 @@ The tool stops with a message that names the creature when one of these is broke
 Only Idle is required. When a creature lacks an animation, the game fills in:
 
 - Hop: the Idle frame, moved up and down.
-- Sleep: the Idle frame held still, with the Zzz.
+- Sleep: the Idle frames, played as usual, with the Zzz on top.
 - Eat: the Idle frames with the berry beside it.
 - Walk: the Idle frames, moved and mirrored.
 
-A creature with no shiny art simply never shows a shiny mark. A shiny pet whose
-next form has no shiny art evolves into the normal form.
+A shiny is only rolled when the arriving creature has shiny art, so a creature
+with none never arrives shiny. A shiny pet whose next form has no shiny art stays
+shiny and is drawn with the normal art.
 
 ## Building
 
