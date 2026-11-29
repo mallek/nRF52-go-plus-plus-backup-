@@ -94,3 +94,30 @@ care = 10
 idle = { file = "art/globlob_idle.png", frame_w = 42, frame_h = 27, ms = [300, 300, 300, 300] }
 sleep = { file = "art/globlob_sleep.png", frame_w = 42, frame_h = 22, ms = [700, 700, 700, 700] }
 eat = { file = "art/globlob_eat.png", frame_w = 42, frame_h = 25, ms = [200, 200, 200, 200] }
+
+# Radish line
+
+[[creature]]
+id = 8
+name = "RADID"
+care = 5
+evolves_to = 9
+
+[creature.sheets]
+idle = { file = "art/radid_idle.png", frame_w = 21, frame_h = 25, ms = [300, 300, 300, 300] }
+walk = { file = "art/radid_walk.png", frame_w = 20, frame_h = 23, ms = [150, 150, 150, 150] }
+hop = { file = "art/radid_hop.png", frame_w = 21, frame_h = 25, ms = [100, 100, 100, 100] }
+sleep = { file = "art/radid_sleep.png", frame_w = 21, frame_h = 23, ms = [700, 700, 700, 700] }
+eat = { file = "art/radid_eat.png", frame_w = 20, frame_h = 24, ms = [200, 200, 200, 200] }
+
+[[creature]]
+id = 9
+name = "RAD-DASH"
+care = 10
+
+[creature.sheets]
+idle = { file = "art/raddash_idle.png", frame_w = 29, frame_h = 34, ms = [300, 300, 300, 300] }
+walk = { file = "art/raddash_walk.png", frame_w = 29, frame_h = 34, ms = [150, 150, 150, 150] }
+hop = { file = "art/raddash_hop.png", frame_w = 31, frame_h = 36, ms = [100, 100, 100, 100] }
+sleep = { file = "art/raddash_sleep.png", frame_w = 29, frame_h = 34, ms = [700, 700, 700, 700] }
+eat = { file = "art/raddash_eat.png", frame_w = 28, frame_h = 34, ms = [200, 200, 200, 200] }
