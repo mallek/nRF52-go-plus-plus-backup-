@@ -50,6 +50,7 @@ struct PpPack {                    // an opened pack; small, copied by value
   PpPackSource src;
   char id[PP_PACK_ID_MAX + 1];
   char name[PP_PACK_NAME_MAX + 1];
+  uint8_t stageScale;              // whole-number stage scale for every creature; 0 = fit each to the stage
   uint8_t creatureCount;           // 1..255 when ok
   uint8_t lineCount;
   uint32_t creaturesAt; uint16_t creatureStride;

@@ -27,6 +27,7 @@ static void testOpensStandin() {
   PpPack p;
   CHECK(ppPackOpen(load(0, "standin"), p) == PP_PACK_OK);
   CHECK(p.ok && strcmp(p.id, "standin") == 0 && strcmp(p.name, "SHAPES") == 0);
+  CHECK(p.stageScale == 0);
   CHECK(p.creatureCount == 6 && p.lineCount == 3);
   PpCreature c;
   CHECK(ppPackCreatureAt(p, 1, c) && c.id == 2 && strcmp(c.name, "BLOB") == 0);
@@ -100,6 +101,7 @@ static void testTrioEveryLineIsAStarter() {
   PpPack p;
   CHECK(ppPackOpen(load(0, "trio"), p) == PP_PACK_OK);
   CHECK(p.lineCount == 3);
+  CHECK(p.stageScale == 2);
   for (uint8_t i = 0; i < 3; ++i) {
     PpPackLine l;
     CHECK(ppPackLineAt(p, i, l) && l.starter);
@@ -266,7 +268,7 @@ static void testClearedPackIsSafe() {
   PpCreature c;
   PpPackLine l;
   PpGachiSprite s;
-  CHECK(!p.ok && p.id[0] == 0 && p.name[0] == 0);
+  CHECK(!p.ok && p.id[0] == 0 && p.name[0] == 0 && p.stageScale == 0);
   CHECK(!ppPackCreatureAt(p, 0, c) && !ppPackCreatureById(p, 1, c) && ppPackCreatureIndex(p, 1) == -1);
   CHECK(!ppPackLineAt(p, 0, l) && !ppPackSprite(p, 1, false, s));
 }

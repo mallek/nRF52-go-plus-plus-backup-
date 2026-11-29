@@ -1,6 +1,7 @@
 format = 1
 id = "trio"
 name = "TRIO"
+scale = 2
 
 [art]
 source = "shapes"

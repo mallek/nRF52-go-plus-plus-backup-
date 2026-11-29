@@ -5,7 +5,7 @@ import sys
 import tomllib
 from dataclasses import dataclass, field
 
-PACK_KEYS = {"format", "id", "name", "art", "creature"}
+PACK_KEYS = {"format", "id", "name", "scale", "art", "creature"}
 CREATURE_KEYS = {"id", "name", "care", "evolves_to", "starter"}
 ART_KEYS = {"anims", "shiny", "px", "sheets", "shiny_sheets", "pmd"}
 
@@ -37,6 +37,7 @@ class Pack:
     source: str
     art: dict
     creatures: list
+    scale: int = 0    # stage scale for every creature; 0 = fit each one to the stage
 
 
 def _is_int(v):
@@ -70,6 +71,9 @@ def load_pack(folder):
     name = raw.get("name")
     if not isinstance(name, str) or not PACK_NAME_RE.fullmatch(name):
         raise _pack_error(folder, "pack name must be 1 to 10 characters of A-Z, 0-9 and space")
+    scale = raw.get("scale", 0)
+    if "scale" in raw and (not _is_int(scale) or not 1 <= scale <= 8):
+        raise _pack_error(folder, "scale must be a whole number from 1 to 8")
     art = raw.get("art")
     if not isinstance(art, dict):
         art = {}
@@ -135,7 +139,7 @@ def load_pack(folder):
             walked.add(cur.evolves_to)
             cur = by_id[cur.evolves_to]
 
-    return Pack(folder, pack_id, name, source, dict(art), creatures)
+    return Pack(folder, pack_id, name, source, dict(art), creatures, scale)
 
 
 def _chain(pack, base):

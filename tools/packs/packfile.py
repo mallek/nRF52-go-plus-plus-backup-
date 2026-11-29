@@ -170,7 +170,7 @@ def write_pack(pack, art, extra_sections=()):
     header = bytearray(MAGIC)
     header += struct.pack("<HHII", FORMAT_MAJOR, FORMAT_MINOR, total, 0)
     header += _ascii(pack.id, 8) + _ascii(pack.name, 12)
-    header += struct.pack("<HH", len(sections), 0)
+    header += struct.pack("<HBB", len(sections), pack.scale, 0)
     out = bytearray(header) + directory
     out += b"\0" * (crtr_off - len(out))
     out += body
@@ -204,7 +204,7 @@ def read_pack(data):
         raise _refuse("CRC mismatch")
     pack_id = _text(data[16:24])
     name = _text(data[24:36])
-    count, _reserved = struct.unpack_from("<HH", data, 36)
+    count, scale = struct.unpack_from("<HB", data, 36)
     if HEADER_SIZE + DIR_ENTRY * count > n:
         raise _refuse("section directory is outside the file")
 
@@ -295,7 +295,7 @@ def read_pack(data):
             raise _refuse("line id is out of range")
         line_list.append({"base": b, "final": f, "starter": bool(st)})
 
-    return {"id": pack_id, "name": name, "major": major, "minor": minor,
+    return {"id": pack_id, "name": name, "major": major, "minor": minor, "scale": scale,
             "creatures": creatures, "lines": line_list, "sprites": sprites,
             "sections": tags, "section_info": info}
 

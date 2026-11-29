@@ -187,6 +187,14 @@ def test_golden_bytes():
     assert data[nub + 4 + 16:nub + 4 + 32] == bytes(16)
 
 
+def test_stage_scale_rides_in_the_header():
+    # Bytes 38 and 39 were reserved zero; byte 38 is the stage scale, 0 = fit the stage.
+    standin = build_pack(STANDIN, None)[1]
+    assert read_pack(standin)["scale"] == 0 and standin[38:40] == bytes(2)
+    trio = build_pack(os.path.join(HERE, "src", "trio"), None)[1]
+    assert read_pack(trio)["scale"] == 2 and trio[38:40] == bytes([2, 0])
+
+
 def test_caps():
     old = packfile.MAX_SPRITE_BYTES
     packfile.MAX_SPRITE_BYTES = 64

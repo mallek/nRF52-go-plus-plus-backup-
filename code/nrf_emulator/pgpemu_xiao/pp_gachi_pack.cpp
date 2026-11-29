@@ -68,6 +68,7 @@ void ppPackClear(PpPack& out) {
   out.src.length = 0;
   out.id[0] = 0;
   out.name[0] = 0;
+  out.stageScale = 0;
   out.creatureCount = 0;
   out.lineCount = 0;
   out.creaturesAt = 0;
@@ -254,6 +255,7 @@ static PpPackError openChecked(const PpPackSource& src, PpPack& out) {
   out.src = src;
   copyText(out.id, h + 16, PP_PACK_ID_MAX);
   copyText(out.name, h + 24, PP_PACK_NAME_MAX);
+  out.stageScale = h[38];
   out.creatureCount = (uint8_t)cCount;
   out.lineCount = (uint8_t)lCount;
   out.creaturesAt = creaturesAt;

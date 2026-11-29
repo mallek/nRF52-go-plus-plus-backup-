@@ -513,16 +513,17 @@ int16_t keepInsideShift(const PpGachiAnim& a, uint8_t frame, uint8_t scale, int1
   return static_cast<int16_t>(shift < most ? shift : most);
 }
 
-// One scale per species for every animation: the Idle frame at about 60% of the stage
-// height, made smaller only when the pet would not fit across the stage (walking to the
-// ends of its span) or its Idle frame would not fit above the ground line.
-uint8_t petScale(const PpGachiSprite* sprite, int16_t sw, int16_t sh, int16_t groundY)
+// One scale per species for every animation: the pack's fixed scale when it sets one (so a later
+// form drawn bigger looks bigger), else the Idle frame at about 60% of the stage height. Either way
+// made smaller only when the pet would not fit across the stage (walking to the ends of its span)
+// or its Idle frame would not fit above the ground line.
+uint8_t petScale(const PpGachiSprite* sprite, int16_t sw, int16_t sh, int16_t groundY, uint8_t fixed)
 {
   const PpGachiAnim* idle = ppGachiSpriteAnim(sprite, PP_SANIM_IDLE);
   if (idle == nullptr) {
     return 0;
   }
-  uint8_t s = ppGachiSpriteScale(sprite, sw, static_cast<int16_t>(sh * 60 / 100));
+  uint8_t s = fixed != 0 ? fixed : ppGachiSpriteScale(sprite, sw, static_cast<int16_t>(sh * 60 / 100));
   if (s == 0) {
     s = 1;
   }
@@ -986,7 +987,7 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
   const PpGachiSprite* sprite = ppGachiSpriteFor(pose.oldForm && oldDex != 0 ? PP_ART_GUEST : PP_ART_PET, drawDex, shiny);
   const PpGachiAnim* idle = ppGachiSpriteAnim(sprite, PP_SANIM_IDLE);
   const PpGachiAnim* anim = ppGachiSpriteAnim(sprite, pose.anim);
-  uint8_t scale = petScale(sprite, sw, sh, groundY);
+  uint8_t scale = petScale(sprite, sw, sh, groundY, ppGachiActivePack().stageScale);
 
   PetSpot pet;
   pet.cx = static_cast<int16_t>(sw / 2 + pose.dx * sw / 240);

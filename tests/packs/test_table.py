@@ -133,6 +133,17 @@ def test_each_rule_has_its_message():
                  "two creatures evolve into 3", cp + "2 (B): ")
 
 
+def test_scale_is_optional_and_checked():
+    assert load_pack(write_table(HEAD + creature(1))).scale == 0
+    with_scale = HEAD.replace('name = "T"\n', 'name = "T"\nscale = 2\n')
+    assert load_pack(write_table(with_scale + creature(1))).scale == 2
+    assert load_pack(TRIO).scale == 2
+    assert load_pack(STANDIN).scale == 0
+    for bad in ("0", "9", '"2"', "true", "1.5"):
+        text = HEAD.replace('name = "T"\n', 'name = "T"\nscale = %s\n' % bad) + creature(1)
+        expect_error(text, "scale must be a whole number from 1 to 8", "pack case")
+
+
 def main():
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

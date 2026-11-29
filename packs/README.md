@@ -53,6 +53,7 @@ Keys:
 | `format` | table format, 1 |
 | `id` | the pack's id: 1 to 8 characters of a-z and 0-9. It names the save on the device. |
 | `name` | what the menu shows: 1 to 10 characters of A-Z, 0-9 and space |
+| `scale` | optional, 1 to 8: draw every creature on the home stage at this whole-number scale, so a later form drawn bigger looks bigger. Without it, each creature is scaled to fill the stage on its own. A creature too big for the stage at this scale is drawn smaller. |
 | `[art] source` | `shapes`, `sheets` or `pmd` (see below) |
 | `[[creature]] id` | 1 to 255. Never reused once the pack is published. |
 | `name` | 1 to 10 characters of A-Z, 0-9, space, `.`, `'` and `-` |
