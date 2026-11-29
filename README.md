@@ -224,22 +224,24 @@ counters are right when you wake it.
 #### Packs
 
 The game's creatures are not in the code. They come from packs: a folder with a
-table (`pack.toml`) and art. The repo ships one, `packs/standin`, made of
-placeholder shapes. Art for other packs keeps its own licence and is never
-committed; a pack whose art cannot be shared is a table with a fetch recipe that
-you build on your own machine.
+table (`pack.toml`) and art. The repo ships two. `packs/critters` is the game's
+own pack: 14 small creatures in 6 lines, with CC0 art (see its CREDITS). It is
+the default. `packs/standin` is made of placeholder shapes; the tests and the
+preview are built from it. A pack's art keeps its own licence; a pack whose art
+cannot be shared is a table with a fetch recipe that you build on your own
+machine.
 
-Build the stand-in pack before compiling:
+Build the packs before compiling:
 
 ```powershell
-python tools/packs/build_packs.py --board clue --out code/nrf_emulator/pgpemu_xiao/pp_gachi_packs.generated.h packs/standin
+python tools/packs/build_packs.py --board clue --out code/nrf_emulator/pgpemu_xiao/pp_gachi_packs.generated.h packs/critters
 ```
 
 To add a pack from outside, put its folder in `packs-local/` (git ignores it) and
 list it after the first one, up to 4 in a build:
 
 ```powershell
-python tools/packs/build_packs.py --board clue --out code/nrf_emulator/pgpemu_xiao/pp_gachi_packs.generated.h packs/standin packs-local/<folder>
+python tools/packs/build_packs.py --board clue --out code/nrf_emulator/pgpemu_xiao/pp_gachi_packs.generated.h packs/critters packs-local/<folder>
 ```
 
 The first folder is the default pack. The tool reports sizes against the board's

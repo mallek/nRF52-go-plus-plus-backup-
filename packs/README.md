@@ -5,8 +5,11 @@ evolve, what they look like. The firmware has no creatures of its own. It plays
 whatever packs were baked into the build.
 
 A pack is a folder with a `pack.toml` table and, depending on where the art comes
-from, some art files. This repo ships one pack, `packs/standin`, made of
-placeholder shapes. Packs from elsewhere go in `packs-local/`, which git ignores.
+from, some art files. This repo ships two packs. `packs/critters` is the game's
+default pack, with CC0 sheets art and a CREDITS file. `packs/standin` is made of
+placeholder shapes and is the test pack: the host tests, the committed fixtures
+and the preview are built from it. Packs from elsewhere go in `packs-local/`,
+which git ignores.
 
 ## The table
 
@@ -137,14 +140,14 @@ shiny and is drawn with the normal art.
 ## Building
 
 ```
-python tools/packs/build_packs.py --board clue --out code/nrf_emulator/pgpemu_xiao/pp_gachi_packs.generated.h packs/standin
+python tools/packs/build_packs.py --board clue --out code/nrf_emulator/pgpemu_xiao/pp_gachi_packs.generated.h packs/critters
 ```
 
 List one folder per pack. The first folder is the default pack: the one a fresh
 device plays, and the one used if a saved choice is missing. Up to 4 folders.
 
 ```
-python tools/packs/build_packs.py --board clue --out <header> packs/standin packs-local/<other>
+python tools/packs/build_packs.py --board clue --out <header> packs/critters packs-local/<other>
 ```
 
 The tool writes the generated header, which the sketch compiles in, and a
