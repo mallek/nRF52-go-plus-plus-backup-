@@ -181,8 +181,8 @@ The PokeGachi page (also the PokeGachi row of the settings menu):
 | Play | a short chase that raises Happiness; the scene it played in becomes its home until the next play |
 | Battle | fights the oldest waiting opponent; a win gives Experience |
 | Feed | spends a berry for Nutrition |
-| Pokedex | opens Species (every species raised so far) and Sanctuary (retired pets, newest first) |
-| Settings | Enabled (turns the game on or off; the pet and pantry are kept) and Reset game (asks first, then starts the game over) |
+| Pokedex | opens Species (every creature raised so far) and Sanctuary (retired pets, newest first) |
+| Settings | Enabled (turns the game on or off; the pet and pantry are kept), Pack (only when the build has more than one pack) and Reset game (asks first, then wipes the active pack's game) |
 
 After an action a result card shows for about 2 s, or until a press. A battle
 left alone ends with no result when the screen sleeps.
@@ -199,7 +199,7 @@ now and then, and walks to a new spot. Lighting the screen sets it walking.
 - Disconnecting lights the screen for about 5 s and shows the pet asleep on a
   night meadow with Zzz. Reconnecting, when GO finishes its handshake, lights a
   dark screen too and the pet wakes with a hop on the day meadow.
-- The Feed result card shows the pet eating a berry (for the species that have
+- The Feed result card shows the pet eating a berry (for creatures that have
   an eating animation; the others idle); the animation plays on the card.
 - Play is a chase in one of four random scenes for about 5 s, then the result
   card. The pet runs after a butterfly (meadow), a beach ball (beach), a
@@ -221,34 +221,39 @@ Nothing but connecting, disconnecting and warnings (such as bag full) lights a
 dark screen. A catch, flee or spin with the screen dark leaves it dark; the
 counters are right when you wake it.
 
-#### Sprites and credits
+#### Packs
 
-The pet art is not part of this project or its licence and is never committed.
-It comes from PMD SpriteCollab, which is CC BY-NC. You fetch it yourself with
-the sprite tool, which downloads the sheets into a local, gitignored cache and
-writes the sprite table with its animations:
+The game's creatures are not in the code. They come from packs: a folder with a
+table (`pack.toml`) and art. The repo ships one, `packs/standin`, made of
+placeholder shapes. Art for other packs keeps its own licence and is never
+committed; a pack whose art cannot be shared is a table with a fetch recipe that
+you build on your own machine.
 
-```powershell
-python tools/sprites/gen_sprites.py code/nrf_emulator/pgpemu_xiao/pp_gachi_sprites.generated.h
-```
-
-`pp_gachi_sprites.generated.h` and the cache are gitignored. Never commit them.
-The artists are credited at https://sprites.pmdcollab.org/. Keep any build that
-uses the art non-commercial and keep that credit with it.
-
-`--dummy` builds with no art (no download), writing placeholder sprites:
+Build the stand-in pack before compiling:
 
 ```powershell
-python tools/sprites/gen_sprites.py code/nrf_emulator/pgpemu_xiao/pp_gachi_sprites.generated.h --dummy
+python tools/packs/build_packs.py --board clue --out code/nrf_emulator/pgpemu_xiao/pp_gachi_packs.generated.h packs/standin
 ```
 
-With no generated file at all the firmware still builds and draws placeholders.
+To add a pack from outside, put its folder in `packs-local/` (git ignores it) and
+list it after the first one, up to 4 in a build:
+
+```powershell
+python tools/packs/build_packs.py --board clue --out code/nrf_emulator/pgpemu_xiao/pp_gachi_packs.generated.h packs/standin packs-local/<folder>
+```
+
+The first folder is the default pack. The tool reports sizes against the board's
+budget. With more than one pack, the PokeGachi settings page has a Pack row to
+switch; each pack keeps its own game. A build with no packs still
+works as a catcher; the PokeGachi row reads `no pack`.
+
+How to make a pack, with the limits and licence notes: [packs/README.md](packs/README.md).
 
 #### Previewing on a PC
 
 The preview tool renders the real drawing code (no board needed) to PNG
 stills and animated GIFs of every pet scene and reaction. It uses whatever
-sprite table is in the sketch folder (placeholders if none). From WSL, with
+packs were built into the sketch folder. From WSL, with
 the Adafruit GFX library folder and an output folder that git ignores:
 
 ```bash
@@ -287,7 +292,8 @@ python tools/identity_table/gen_identities.py code/nrf_emulator/pgpemu_xiao/pp_i
 ### Build and flash
 
 Needs the Adafruit nRF52 board package and these libraries: Adafruit GFX,
-Adafruit ST7735 and ST7789, Adafruit NeoPixel.
+Adafruit ST7735 and ST7789, Adafruit NeoPixel. Build the packs first (see
+Packs above), then compile:
 
 ```powershell
 arduino-cli compile --fqbn adafruit:nrf52:cluenrf52840 --output-dir build/clue "code/nrf_emulator/pgpemu_xiao"
