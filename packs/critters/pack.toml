@@ -70,3 +70,27 @@ idle = { file = "art/turtor_idle.png", frame_w = 41, frame_h = 33, ms = [300, 30
 walk = { file = "art/turtor_walk.png", frame_w = 42, frame_h = 32, ms = [150, 150, 150, 150] }
 sleep = { file = "art/turtor_sleep.png", frame_w = 41, frame_h = 32, ms = [700, 700, 700, 700] }
 eat = { file = "art/turtor_eat.png", frame_w = 40, frame_h = 32, ms = [200, 200, 200, 200] }
+
+# Ooze line
+
+[[creature]]
+id = 6
+name = "WISPIE"
+care = 5
+evolves_to = 7
+
+[creature.sheets]
+idle = { file = "art/wispie_idle.png", frame_w = 29, frame_h = 27, ms = [300, 300, 300, 300] }
+hop = { file = "art/wispie_hop.png", frame_w = 29, frame_h = 27, ms = [100, 100, 100, 100] }
+sleep = { file = "art/wispie_sleep.png", frame_w = 30, frame_h = 24, ms = [700, 700, 700, 700] }
+eat = { file = "art/wispie_eat.png", frame_w = 30, frame_h = 26, ms = [200, 200, 200, 200] }
+
+[[creature]]
+id = 7
+name = "GLOBLOB"
+care = 10
+
+[creature.sheets]
+idle = { file = "art/globlob_idle.png", frame_w = 42, frame_h = 27, ms = [300, 300, 300, 300] }
+sleep = { file = "art/globlob_sleep.png", frame_w = 42, frame_h = 22, ms = [700, 700, 700, 700] }
+eat = { file = "art/globlob_eat.png", frame_w = 42, frame_h = 25, ms = [200, 200, 200, 200] }
