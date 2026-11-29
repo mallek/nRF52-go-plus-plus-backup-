@@ -1,29 +1,23 @@
 #!/usr/bin/env python3
-"""Generate pp_gachi_sprites.generated.h from fan-made sprite sheets.
+"""Art for a pack: placeholder shapes, sprite sheets, or the PMD SpriteCollab layout.
 
-  python tools/sprites/gen_sprites.py OUT_HEADER [--cache DIR]
-  python tools/sprites/gen_sprites.py OUT_HEADER --dummy
-
-Normal mode reads the animation sheets of the PMD SpriteCollab project from the
-cache folder and downloads any that are missing. --dummy needs no network and
-reads no files: it writes plain animated circles.
-
-The art is CC BY-NC (credits: https://sprites.pmdcollab.org/). It is never
-committed: the cache and the generated header are gitignored.
+load_art(pack, cache_dir) returns the packed sprites of every creature. The PMD art is
+CC BY-NC (credits: https://sprites.pmdcollab.org/). It is never committed: the cache is
+gitignored.
 """
 
-import argparse
 import io
 import os
-import sys
 import urllib.request
 import xml.etree.ElementTree as ET
 
 from PIL import Image
 
-DEX_LIST = [1, 2, 3, 4, 5, 6, 7, 8, 9, 25, 26]
-BASE_URL = "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/sprite/"
-DEFAULT_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache")
+try:
+    from table import _creature_error
+except ImportError:
+    from .table import _creature_error
+
 TICK_MS = 1000 / 60            # one tick of the sheets' durations
 ALPHA_CUTOFF = 128
 MAX_COLORS = 15
@@ -233,20 +227,20 @@ def link_shiny(normal, shiny):
     return shiny["shares"]
 
 
-# ------------------------------------------------------------------- dummy
+# ------------------------------------------------------------------ shapes
 
-def _dummy_color(dex, shiny):
-    hue = (dex * 47) % 256
+def _shape_color(cid, shiny):
+    hue = (cid * 47) % 256
     base = ((hue * 3) % 200 + 40, (hue * 5) % 200 + 40, (hue * 7) % 200 + 40)
     if shiny:
         base = (255 - base[0] // 2, 255 - base[1] // 2, 80 + base[2] // 4)
     return base + (255,)
 
 
-def _ellipse(color, cx, cy, rx, ry):
-    img = Image.new("RGBA", (32, 40), (0, 0, 0, 0))
-    for y in range(40):
-        for x in range(32):
+def _ellipse(color, w, h, cx, cy, rx, ry):
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    for y in range(h):
+        for x in range(w):
             ex = (x + 0.5 - cx) / rx
             ey = (y + 0.5 - cy) / ry
             if ex * ex + ey * ey <= 1.0:
@@ -254,27 +248,37 @@ def _ellipse(color, cx, cy, rx, ry):
     return img
 
 
-def dummy_sprite(dex, shiny):
-    """A packed placeholder sprite: a circle that squashes, hops, lies flat, bobs and leans."""
-    c = _dummy_color(dex, shiny)
-    ground = 36.0
-    frames = {
-        "Idle": [_ellipse(c, 16, ground - 11, 11, 11), _ellipse(c, 16, ground - 9, 12, 9)],
-        "Hop": [_ellipse(c, 16, ground - 11 - lift, 11, 11) for lift in (0, 8, 14, 6)],
-        "Sleep": [_ellipse(c, 16, ground - 6, 13, 6), _ellipse(c, 16, ground - 7, 13, 7)],
-        "Eat": [_ellipse(c, 16, ground - 11, 11, 11), _ellipse(c, 16, ground - 8, 11, 8)],
-        "Walk": [_ellipse(c, 14, ground - 11, 11, 11), _ellipse(c, 18, ground - 11, 11, 11)],
+def shape_sprite(creature_id, shiny, anims, px):
+    """A packed placeholder sprite: a circle that squashes, hops, lies flat, bobs and leans.
+    The canvas is px wide and px * 5 // 4 high; px = 32 is the original 32 x 40 art.
+    Only the animations named in anims (ANIM_NAMES spelling) are made."""
+    w = px
+    h = px * 5 // 4
+    k = px / 32.0
+    c = _shape_color(creature_id, shiny)
+    ground = 36.0 * k
+
+    def ell(cx, cy, rx, ry):
+        return _ellipse(c, w, h, cx * k, cy, rx * k, ry * k)
+
+    def at(v):
+        return ground - v * k
+
+    all_frames = {
+        "Idle": [ell(16, at(11), 11, 11), ell(16, at(9), 12, 9)],
+        "Hop": [ell(16, at(11 + lift), 11, 11) for lift in (0, 8, 14, 6)],
+        "Sleep": [ell(16, at(6), 13, 6), ell(16, at(7), 13, 7)],
+        "Eat": [ell(16, at(11), 11, 11), ell(16, at(8), 11, 8)],
+        "Walk": [ell(14, at(11), 11, 11), ell(18, at(11), 11, 11)],
     }
-    ms = {"Idle": [500, 500], "Hop": [120, 120, 120, 120], "Sleep": [900, 900],
-          "Eat": [250, 250], "Walk": [200, 200]}
-    return build_sprite({"dex": dex, "shiny": shiny, "frames": frames, "ms": ms})
+    all_ms = {"Idle": [500, 500], "Hop": [120, 120, 120, 120], "Sleep": [900, 900],
+              "Eat": [250, 250], "Walk": [200, 200]}
+    frames = {n: (all_frames[n] if n in anims else None) for n in ANIM_NAMES}
+    ms = {n: (all_ms[n] if n in anims else None) for n in ANIM_NAMES}
+    return build_sprite({"dex": creature_id, "shiny": shiny, "frames": frames, "ms": ms})
 
 
-# ------------------------------------------------------------------ header
-
-def _array(name, ctype, values, fmt):
-    return "static const %s %s[] = {%s};" % (ctype, name, ", ".join(fmt % v for v in values))
-
+# ------------------------------------------------------------------ sizes
 
 def _pack_bytes(anim):
     stride = (anim["w"] + 1) // 2
@@ -288,69 +292,28 @@ def _pack_bytes(anim):
     return list(out)
 
 
-PIXEL_BYTES_WARN = 450000
+def _anim_bytes(anim):
+    return 2 * len(anim["frames"]) + len(_pack_bytes(anim))
 
 
-def pixel_bytes(sprites):
-    """(total pixel-data bytes written, shiny sprites sharing the normal's arrays)."""
-    total = 0
-    shared = 0
-    for sprite in sprites:
-        if sprite.get("shares"):
-            shared += 1
-            continue
-        for anim in sprite["anim"].values():
-            if anim is not None:
-                total += len(_pack_bytes(anim))
-    return total, shared
+def sprite_bytes(sprite):
+    """Palette plus every animation the sprite stores itself (a sharing shiny: palette only)."""
+    total = 32
+    if sprite.get("shares"):
+        return total
+    for anim in sprite["anim"].values():
+        if anim is not None:
+            total += _anim_bytes(anim)
+    return total
 
 
-def render_header(sprites, dummy=False):
-    """sprites: list of dicts from build_sprite / dummy_sprite (after link_shiny)."""
-    lines = []
-    if dummy:
-        lines.append("// DUMMY sprite table: placeholder circles, no game art.")
-    else:
-        lines.append("// Generated by tools/sprites/gen_sprites.py. Do not edit, do not commit.")
-    lines.append("#pragma once")
-    lines.append("")
-    lines.append("#include <stdint.h>")
-    lines.append("")
-    owner = {}   # (dex, name) -> sprite index that owns the normal arrays
-    for n, sp in enumerate(sprites):
-        lines.append(_array("PP_GACHI_PAL_%d" % n, "uint16_t", sp["palette"], "0x%04X"))
-        for name in ANIM_NAMES:
-            a = sp["anim"][name]
-            if a is None:
-                continue
-            if sp["shares"] and (sp["dex"], name) in owner:
-                continue
-            if not sp["shiny"]:
-                owner[(sp["dex"], name)] = n
-            lines.append(_array("PP_GACHI_MS_%d_%s" % (n, name), "uint16_t", a["ms"], "%d"))
-            lines.append(_array("PP_GACHI_PIX_%d_%s" % (n, name), "uint8_t", _pack_bytes(a), "0x%02X"))
-    lines.append("")
-    lines.append("static const PpGachiSprite PP_GACHI_SPRITE_TABLE[] = {")
-    for n, sp in enumerate(sprites):
-        entries = []
-        for name in ANIM_NAMES:
-            a = sp["anim"][name]
-            if a is None:
-                entries.append("{0, 0, 0, 0, 0, nullptr, nullptr}")
-                continue
-            src = owner[(sp["dex"], name)] if sp["shares"] else n
-            entries.append("{%d, %d, %d, %d, %d, PP_GACHI_MS_%d_%s, PP_GACHI_PIX_%d_%s}" % (
-                a["w"], a["h"], len(a["frames"]), a["origin_x"], a["baseline"], src, name, src, name))
-        lines.append("  {%d, %s, PP_GACHI_PAL_%d, {" % (sp["dex"], "true" if sp["shiny"] else "false", n))
-        for e in entries:
-            lines.append("    " + e + ",")
-        lines.append("  }},  // dex %d%s" % (sp["dex"], " shiny" if sp["shiny"] else ""))
-    if not sprites:
-        lines.append("  {0, false, nullptr, {}},")
-    lines.append("};")
-    lines.append("static const uint8_t PP_GACHI_SPRITE_TABLE_COUNT = %d;" % len(sprites))
-    lines.append("")
-    return "\n".join(lines)
+def idle_bytes(sprite):
+    """The palette plus the Idle animation alone."""
+    total = 32
+    anim = sprite["anim"].get("Idle")
+    if anim is not None and not sprite.get("shares"):
+        total += _anim_bytes(anim)
+    return total
 
 
 # ---------------------------------------------------------------- download
@@ -361,7 +324,10 @@ def _fetch(url):
 
 
 def _cached(cache_dir, sub, filename, url, fetch):
-    """Bytes of a file from the cache, downloading it into the cache first when missing."""
+    """Bytes of a file from the cache, downloading it into the cache first when missing.
+    With no cache folder the file is fetched every time."""
+    if cache_dir is None:
+        return fetch(url)
     path = os.path.join(cache_dir, "pmd", sub, filename)
     if os.path.exists(path):
         with open(path, "rb") as f:
@@ -373,13 +339,14 @@ def _cached(cache_dir, sub, filename, url, fetch):
     return data
 
 
-def load_raw_sprite(dex, shiny, cache_dir, fetch=_fetch):
-    """Frames and times of every animation of one species and variant, or None when its
-    AnimData cannot be had. An animation that is absent or fails leaves None and prints a line."""
-    dex4 = "%04d" % dex
-    sub = dex4 + ("/shiny" if shiny else "")
-    url_dir = BASE_URL + dex4 + ("/0000/0001/" if shiny else "/")
-    label = "dex %d%s" % (dex, " shiny" if shiny else "")
+def load_raw_sprite(creature_id, number, shiny, base_url, cache_dir, fetch=_fetch):
+    """Frames and times of every animation of one creature and variant, or None when its
+    AnimData cannot be had. An animation that is absent or fails leaves None and prints a line.
+    number is the creature's folder number under base_url."""
+    num4 = "%04d" % number
+    sub = num4 + ("/shiny" if shiny else "")
+    url_dir = base_url + num4 + ("/0000/0001/" if shiny else "/")
+    label = "creature %d%s" % (creature_id, " shiny" if shiny else "")
     try:
         data = _cached(cache_dir, sub, "AnimData.xml", url_dir + "AnimData.xml", fetch)
         info = parse_anim_data(data.decode("utf-8"))
@@ -410,61 +377,119 @@ def load_raw_sprite(dex, shiny, cache_dir, fetch=_fetch):
         times = [ticks_to_ms(t) for t in meta["ticks"]] or [100]
         frames[name] = got
         ms[name] = times
-    return {"dex": dex, "shiny": shiny, "frames": frames, "ms": ms}
+    return {"dex": creature_id, "shiny": shiny, "frames": frames, "ms": ms}
 
 
-def collect_sprites(cache_dir, fetch=_fetch):
-    """Builds every sprite. A species without Idle is left out and reported."""
-    sprites = []
-    for dex in DEX_LIST:
-        built = {}
-        for shiny in (False, True):
-            raw = load_raw_sprite(dex, shiny, cache_dir, fetch)
-            if raw is None or not raw["frames"]["Idle"]:
-                print("left out: dex %d%s has no Idle" % (dex, " shiny" if shiny else ""))
-                continue
-            print("packing dex %d%s" % (dex, " shiny" if shiny else ""))
-            built[shiny] = build_sprite(raw)
-        if False in built:
-            sprites.append(built[False])
-            if True in built:
-                link_shiny(built[False], built[True])
-                sprites.append(built[True])
-        elif True in built:
-            print("left out: dex %d shiny has no normal sprite" % dex)
-    return sprites
+# ------------------------------------------------------------------ sheets
+
+def _anim_name(lower, pack, creature):
+    for n in ANIM_NAMES:
+        if n.lower() == lower:
+            return n
+    raise _creature_error(pack.id, creature.id, creature.name, "unknown animation %s" % lower)
 
 
-def main(argv):
-    ap = argparse.ArgumentParser()
-    ap.add_argument("out_header")
-    ap.add_argument("--cache", default=DEFAULT_CACHE)
-    ap.add_argument("--dummy", action="store_true")
-    args = ap.parse_args(argv)
-    if args.dummy:
-        sprites = []
-        for d in DEX_LIST:
-            n = dummy_sprite(d, False)
-            s = dummy_sprite(d, True)
-            link_shiny(n, s)
-            sprites.extend([n, s])
-    else:
-        sprites = collect_sprites(args.cache)
-    if not sprites:
-        print("no sprites written")
-        return 1
-    with open(args.out_header, "w", newline="\n") as f:
-        f.write(render_header(sprites, dummy=args.dummy))
-    print("wrote %d sprites" % len(sprites))
-    total, shared = pixel_bytes(sprites)
-    print("pixel data: %d bytes; %d shiny sprites share pixel arrays with their normal sprite"
-          % (total, shared))
-    if total > PIXEL_BYTES_WARN:
-        print("WARNING: pixel data is over %d bytes (about 550 KB of flash is free for art)."
-              % PIXEL_BYTES_WARN)
-    print("Real-art flash use is unmeasured: compile once with the real art before flashing.")
-    return 0
+def _raw_from_sheets(pack, creature, entries, shiny):
+    frames = {n: None for n in ANIM_NAMES}
+    ms = {n: None for n in ANIM_NAMES}
+    for key, entry in entries.items():
+        name = _anim_name(key, pack, creature)
+        rel = entry["file"]
+        path = os.path.join(pack.folder, rel)
+        if not os.path.isfile(path):
+            raise _creature_error(pack.id, creature.id, creature.name, "sheet not found: %s" % rel)
+        fw = entry["frame_w"]
+        fh = entry["frame_h"]
+        if fw > 255 or fh > 255:
+            raise _creature_error(pack.id, creature.id, creature.name,
+                                  "frame is larger than 255 pixels")
+        with Image.open(path) as im:
+            im.load()
+            got = slice_frames(im, fw, fh, entry.get("row", 0))
+        if len(got) > 255:
+            raise _creature_error(pack.id, creature.id, creature.name, "more than 255 frames")
+        if not got:
+            continue
+        frames[name] = got
+        ms[name] = list(entry.get("ms") or [100])
+    return {"dex": creature.id, "shiny": shiny, "frames": frames, "ms": ms}
 
 
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+# -------------------------------------------------------------------- load
+
+def _check_frames(pack, creature, raw):
+    for name in ANIM_NAMES:
+        got = raw["frames"].get(name)
+        if not got:
+            continue
+        if got[0].width > 255 or got[0].height > 255:
+            raise _creature_error(pack.id, creature.id, creature.name,
+                                  "frame is larger than 255 pixels")
+        if len(got) > 255:
+            raise _creature_error(pack.id, creature.id, creature.name, "more than 255 frames")
+
+
+def _build(pack, creature, raw):
+    if raw is None or not raw["frames"].get("Idle"):
+        raise _creature_error(pack.id, creature.id, creature.name, "has no idle art")
+    _check_frames(pack, creature, raw)
+    return build_sprite(raw)
+
+
+def _shapes_pair(pack, creature):
+    art = creature.art
+    names = [_anim_name(a, pack, creature) for a in art.get("anims", [a.lower() for a in ANIM_NAMES])]
+    if "Idle" not in names:
+        raise _creature_error(pack.id, creature.id, creature.name, "has no idle art")
+    px = art.get("px", 32)
+    normal = shape_sprite(creature.id, False, names, px)
+    shiny = None
+    if art.get("shiny", True):
+        shiny = shape_sprite(creature.id, True, names, px)
+    return normal, shiny
+
+
+def _sheets_pair(pack, creature):
+    art = creature.art
+    sheets = art.get("sheets") or {}
+    for key in list(sheets) + list(art.get("shiny_sheets") or {}):
+        _anim_name(key, pack, creature)
+    if "idle" not in sheets:
+        raise _creature_error(pack.id, creature.id, creature.name, "has no idle art")
+    normal = _build(pack, creature, _raw_from_sheets(pack, creature, sheets, False))
+    shiny = None
+    shiny_sheets = art.get("shiny_sheets")
+    if shiny_sheets:
+        shiny = _build(pack, creature, _raw_from_sheets(pack, creature, shiny_sheets, True))
+    return normal, shiny
+
+
+def _pmd_pair(pack, creature, cache_dir, fetch):
+    number = creature.art.get("pmd")
+    base_url = pack.art.get("base_url", "")
+    raw = load_raw_sprite(creature.id, number, False, base_url, cache_dir, fetch)
+    normal = _build(pack, creature, raw)
+    shiny = None
+    if pack.art.get("shiny", False):
+        raw = load_raw_sprite(creature.id, number, True, base_url, cache_dir, fetch)
+        if raw is not None and raw["frames"].get("Idle"):
+            shiny = _build(pack, creature, raw)
+        else:
+            print("left out: creature %d shiny has no Idle" % creature.id)
+    return normal, shiny
+
+
+def load_art(pack, cache_dir, fetch=_fetch):
+    """creature id -> {"normal": sprite, "shiny": sprite or None}, shiny linked to normal."""
+    out = {}
+    for creature in pack.creatures:
+        if pack.source == "shapes":
+            normal, shiny = _shapes_pair(pack, creature)
+        elif pack.source == "sheets":
+            normal, shiny = _sheets_pair(pack, creature)
+        else:
+            normal, shiny = _pmd_pair(pack, creature, cache_dir, fetch)
+        if shiny is not None:
+            link_shiny(normal, shiny)
+        out[creature.id] = {"normal": normal, "shiny": shiny}
+    return out
