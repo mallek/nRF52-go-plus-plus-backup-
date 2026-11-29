@@ -2,48 +2,93 @@
 
 #include <string.h>
 
-#include "pp_gachi_species.h"
-
 static const uint32_t RNG_FALLBACK_SEED = 0x2545F491u;
 
-static uint8_t pickLine(PpGachiState& st)
+// The creature of the current pet, or false when there is none (or the pack cannot say).
+static bool petCreature(const PpGachiState& st, const PpPack& pack, PpCreature& out)
 {
-  if (st.dexRaised == 0) {
-    return (uint8_t)ppGachiRandom(st, PP_GACHI_STARTER_LINES);
-  }
-  uint8_t open[PP_GACHI_LINE_COUNT];
-  uint8_t openCount = 0;
-  for (uint8_t line = 0; line < PP_GACHI_LINE_COUNT; ++line) {
-    if (!ppGachiLineComplete(st, line)) {
-      open[openCount] = line;
-      ++openCount;
-    }
-  }
-  if (openCount == 0) {
-    return (uint8_t)ppGachiRandom(st, PP_GACHI_LINE_COUNT);
-  }
-  return open[ppGachiRandom(st, openCount)];
+  return st.hasPet && pack.ok && ppPackCreatureById(pack, st.petDex, out);
 }
 
-static void deliverPet(PpGachiState& st)
+// The nth line (0-based) among those the filter accepts. `mode`: 0 = starter lines,
+// 1 = lines not complete, 2 = every line.
+static uint8_t countLines(const PpGachiState& st, const PpPack& pack, uint8_t mode)
 {
-  uint8_t line = pickLine(st);
-  bool shiny = ppGachiRandom(st, PP_GACHI_SHINY_ODDS) == 0;
+  uint8_t count = 0;
+  for (uint8_t line = 0; line < pack.lineCount; ++line) {
+    PpPackLine l;
+    if (!ppPackLineAt(pack, line, l)) {
+      continue;
+    }
+    bool take = (mode == 2) || (mode == 0 && l.starter) || (mode == 1 && !ppGachiLineComplete(st, pack, line));
+    if (take) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+static bool nthLine(const PpGachiState& st, const PpPack& pack, uint8_t mode, uint8_t n, PpPackLine& out)
+{
+  uint8_t seen = 0;
+  for (uint8_t line = 0; line < pack.lineCount; ++line) {
+    PpPackLine l;
+    if (!ppPackLineAt(pack, line, l)) {
+      continue;
+    }
+    bool take = (mode == 2) || (mode == 0 && l.starter) || (mode == 1 && !ppGachiLineComplete(st, pack, line));
+    if (take) {
+      if (seen == n) {
+        out = l;
+        return true;
+      }
+      ++seen;
+    }
+  }
+  return false;
+}
+
+static bool pickLine(PpGachiState& st, const PpPack& pack, PpPackLine& out)
+{
+  uint8_t mode = 2;
+  if (ppGachiDexEmpty(st)) {
+    mode = 0;
+  } else if (countLines(st, pack, 1) > 0) {
+    mode = 1;
+  }
+  uint8_t count = countLines(st, pack, mode);
+  if (count == 0) {
+    mode = 2;
+    count = countLines(st, pack, mode);
+  }
+  if (count == 0) {
+    return false;
+  }
+  uint8_t n = (uint8_t)ppGachiRandom(st, count);
+  return nthLine(st, pack, mode, n, out);
+}
+
+static bool deliverPet(PpGachiState& st, const PpPack& pack)
+{
+  PpPackLine line;
+  if (!pickLine(st, pack, line)) {
+    return false;
+  }
+  // Always rolled, so the random sequence does not depend on the pack's art.
+  bool roll = ppGachiRandom(st, PP_GACHI_SHINY_ODDS) == 0;
+  PpCreature base;
+  bool hasShiny = ppPackCreatureById(pack, line.baseId, base) && base.hasShiny;
+  bool shiny = roll && hasShiny;
   st.hasPet = true;
-  st.petDex = ppGachiLineBaseDex(line);
+  st.petDex = line.baseId;
   st.petShiny = shiny;
   st.nutrition = 0;
   st.happiness = 0;
   st.experience = 0;
   st.petBattlesWon = 0;
   st.arrivalPending = true;
-  int8_t idx = ppGachiSpeciesIndex(st.petDex);
-  if (idx >= 0) {
-    st.dexRaised = (uint16_t)(st.dexRaised | (1u << idx));
-    if (shiny) {
-      st.dexShiny = (uint16_t)(st.dexShiny | (1u << idx));
-    }
-  }
+  ppGachiDexMark(st, st.petDex, shiny);
+  return true;
 }
 
 void ppGachiInit(PpGachiState& st, uint32_t seed)
@@ -68,9 +113,9 @@ uint32_t ppGachiRandom(PpGachiState& st, uint32_t n)
   return x % n;
 }
 
-PpGachiGrant ppGachiOnEvent(PpGachiState& st, PpFeedbackEvent event, bool enabled)
+PpGachiGrant ppGachiOnEvent(PpGachiState& st, const PpPack& pack, PpFeedbackEvent event, bool enabled)
 {
-  if (!enabled) {
+  if (!enabled || !pack.ok) {
     return PP_GACHI_GRANT_NONE;
   }
   if (event == PP_FEEDBACK_POKESTOP_SPUN) {
@@ -82,11 +127,14 @@ PpGachiGrant ppGachiOnEvent(PpGachiState& st, PpFeedbackEvent event, bool enable
   }
   if (event == PP_FEEDBACK_CAUGHT) {
     if (!st.hasPet) {
-      deliverPet(st);
-      return PP_GACHI_GRANT_PET;
+      return deliverPet(st, pack) ? PP_GACHI_GRANT_PET : PP_GACHI_GRANT_NONE;
     }
     if (st.opponentCount < PP_GACHI_OPPONENT_CAP) {
-      st.opponents[st.opponentCount] = ppGachiSpeciesAt((uint8_t)ppGachiRandom(st, PP_GACHI_SPECIES_COUNT)).dex;
+      PpCreature c;
+      if (!ppPackCreatureAt(pack, (uint8_t)ppGachiRandom(st, pack.creatureCount), c)) {
+        return PP_GACHI_GRANT_NONE;
+      }
+      st.opponents[st.opponentCount] = c.id;
       ++st.opponentCount;
       return PP_GACHI_GRANT_OPPONENT;
     }
@@ -94,63 +142,83 @@ PpGachiGrant ppGachiOnEvent(PpGachiState& st, PpFeedbackEvent event, bool enable
   return PP_GACHI_GRANT_NONE;
 }
 
-bool ppGachiDexRaised(const PpGachiState& st, uint8_t rosterIndex)
+bool ppGachiDexRaised(const PpGachiState& st, uint8_t dex)
 {
-  return rosterIndex < PP_GACHI_SPECIES_COUNT && ((st.dexRaised >> rosterIndex) & 1u) != 0;
+  return dex != 0 && ((st.dexRaised[dex >> 3] >> (dex & 7)) & 1u) != 0;
 }
 
-bool ppGachiDexShiny(const PpGachiState& st, uint8_t rosterIndex)
+bool ppGachiDexShiny(const PpGachiState& st, uint8_t dex)
 {
-  return rosterIndex < PP_GACHI_SPECIES_COUNT && ((st.dexShiny >> rosterIndex) & 1u) != 0;
+  return dex != 0 && ((st.dexShiny[dex >> 3] >> (dex & 7)) & 1u) != 0;
 }
 
-uint8_t ppGachiDexRaisedCount(const PpGachiState& st)
+void ppGachiDexMark(PpGachiState& st, uint8_t dex, bool shiny)
+{
+  if (dex == 0) {
+    return;
+  }
+  st.dexRaised[dex >> 3] = (uint8_t)(st.dexRaised[dex >> 3] | (1u << (dex & 7)));
+  if (shiny) {
+    st.dexShiny[dex >> 3] = (uint8_t)(st.dexShiny[dex >> 3] | (1u << (dex & 7)));
+  }
+}
+
+uint8_t ppGachiDexRaisedCount(const PpGachiState& st, const PpPack& pack)
 {
   uint8_t count = 0;
-  for (uint8_t i = 0; i < PP_GACHI_SPECIES_COUNT; ++i) {
-    if (ppGachiDexRaised(st, i)) {
+  for (uint16_t i = 0; i < pack.creatureCount; ++i) {
+    PpCreature c;
+    if (ppPackCreatureAt(pack, (uint8_t)i, c) && ppGachiDexRaised(st, c.id)) {
       ++count;
     }
   }
   return count;
 }
 
-bool ppGachiLineComplete(const PpGachiState& st, uint8_t line)
+bool ppGachiDexEmpty(const PpGachiState& st)
 {
-  int8_t idx = ppGachiSpeciesIndex(ppGachiLineFinalDex(line));
-  return idx >= 0 && ppGachiDexRaised(st, (uint8_t)idx);
-}
-
-uint8_t ppGachiNeed(const PpGachiState& st)
-{
-  if (!st.hasPet) {
-    return 0;
+  for (uint8_t i = 0; i < PP_GACHI_DEX_BYTES; ++i) {
+    if (st.dexRaised[i] != 0) {
+      return false;
+    }
   }
-  const PpGachiSpecies* sp = ppGachiSpeciesByDex(st.petDex);
-  return sp != nullptr ? sp->carePoints : 0;
+  return true;
 }
 
-bool ppGachiReady(const PpGachiState& st)
+bool ppGachiLineComplete(const PpGachiState& st, const PpPack& pack, uint8_t line)
 {
-  if (!st.hasPet) {
+  PpPackLine l;
+  return ppPackLineAt(pack, line, l) && ppGachiDexRaised(st, l.finalId);
+}
+
+uint8_t ppGachiNeed(const PpGachiState& st, const PpPack& pack)
+{
+  PpCreature c;
+  return petCreature(st, pack, c) ? c.carePoints : 0;
+}
+
+bool ppGachiReady(const PpGachiState& st, const PpPack& pack)
+{
+  PpCreature c;
+  if (!petCreature(st, pack, c)) {
     return false;
   }
-  uint8_t need = ppGachiNeed(st);
+  uint8_t need = c.carePoints;
   return st.nutrition >= need && st.happiness >= need && st.experience >= need;
 }
 
-bool ppGachiIsFinalForm(const PpGachiState& st)
+bool ppGachiIsFinalForm(const PpGachiState& st, const PpPack& pack)
 {
-  const PpGachiSpecies* sp = st.hasPet ? ppGachiSpeciesByDex(st.petDex) : nullptr;
-  return sp != nullptr && sp->evolvesTo == 0;
+  PpCreature c;
+  return petCreature(st, pack, c) && c.evolvesTo == 0;
 }
 
-PpGachiResult ppGachiFeed(PpGachiState& st)
+PpGachiResult ppGachiFeed(PpGachiState& st, const PpPack& pack)
 {
   if (!st.hasPet) {
     return PP_GACHI_NO_PET;
   }
-  if (st.nutrition >= ppGachiNeed(st)) {
+  if (st.nutrition >= ppGachiNeed(st, pack)) {
     return PP_GACHI_NUTRITION_FULL;
   }
   if (st.berries == 0) {
@@ -161,12 +229,12 @@ PpGachiResult ppGachiFeed(PpGachiState& st)
   return PP_GACHI_OK;
 }
 
-PpGachiResult ppGachiPlay(PpGachiState& st)
+PpGachiResult ppGachiPlay(PpGachiState& st, const PpPack& pack)
 {
   if (!st.hasPet) {
     return PP_GACHI_NO_PET;
   }
-  if (st.happiness >= ppGachiNeed(st)) {
+  if (st.happiness >= ppGachiNeed(st, pack)) {
     return PP_GACHI_PLAY_FULL;
   }
   // Each track fills on its own: evolving already needs the berries and the
@@ -175,7 +243,7 @@ PpGachiResult ppGachiPlay(PpGachiState& st)
   return PP_GACHI_OK;
 }
 
-PpGachiResult ppGachiBattleResult(PpGachiState& st, bool won)
+PpGachiResult ppGachiBattleResult(PpGachiState& st, const PpPack& pack, bool won)
 {
   if (!st.hasPet) {
     return PP_GACHI_NO_PET;
@@ -193,33 +261,28 @@ PpGachiResult ppGachiBattleResult(PpGachiState& st, bool won)
   if (st.petBattlesWon < 65535) {
     ++st.petBattlesWon;
   }
-  if (st.experience < ppGachiNeed(st)) {
+  if (st.experience < ppGachiNeed(st, pack)) {
     ++st.experience;
   }
   return PP_GACHI_OK;
 }
 
-PpGachiResult ppGachiAdvance(PpGachiState& st)
+PpGachiResult ppGachiAdvance(PpGachiState& st, const PpPack& pack)
 {
   if (!st.hasPet) {
     return PP_GACHI_NO_PET;
   }
-  if (!ppGachiReady(st)) {
+  if (!ppGachiReady(st, pack)) {
     return PP_GACHI_NOT_READY;
   }
-  const PpGachiSpecies* sp = ppGachiSpeciesByDex(st.petDex);
-  if (sp != nullptr && sp->evolvesTo != 0) {
-    st.petDex = sp->evolvesTo;
+  PpCreature c;
+  if (petCreature(st, pack, c) && c.evolvesTo != 0) {
+    st.petDex = c.evolvesTo;
     st.nutrition = 0;
     st.happiness = 0;
     st.experience = 0;
-    int8_t idx = ppGachiSpeciesIndex(st.petDex);
-    if (idx >= 0) {
-      st.dexRaised = (uint16_t)(st.dexRaised | (1u << idx));
-      if (st.petShiny) {
-        st.dexShiny = (uint16_t)(st.dexShiny | (1u << idx));
-      }
-    }
+    // The shiny mark follows the pet, even into a form without shiny art.
+    ppGachiDexMark(st, st.petDex, st.petShiny);
     return PP_GACHI_EVOLVED;
   }
   if (st.sanctuaryCount >= PP_GACHI_SANCTUARY_CAP) {

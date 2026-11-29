@@ -12,23 +12,22 @@ declare -A SRC=(
   [feedback]="feedback_logic_test.cpp:$SK/pp_feedback_logic.cpp"
   [logstore]="log_store_test.cpp:$SK/pp_feedback_log_store.cpp"
   [sleep]="sleep_night_test.cpp:$SK/pp_sleep_night.cpp"
-  [gachispecies]="gachi_species_test.cpp:$SK/pp_gachi_species.cpp"
-  [gachilogic]="gachi_logic_test.cpp:$SK/pp_gachi_logic.cpp $SK/pp_gachi_species.cpp"
+  [gachilogic]="gachi_logic_test.cpp:$SK/pp_gachi_logic.cpp $SK/pp_gachi_pack.cpp ../support/pack_file.cpp"
   [gachibattle]="gachi_battle_test.cpp:$SK/pp_gachi_battle.cpp"
-  [gachisave]="gachi_save_test.cpp:$SK/pp_gachi_save.cpp $SK/pp_gachi_logic.cpp $SK/pp_gachi_species.cpp"
+  [gachisave]="gachi_save_test.cpp:$SK/pp_gachi_save.cpp $SK/pp_gachi_logic.cpp $SK/pp_gachi_pack.cpp ../support/pack_file.cpp"
   [gachiflow]="gachi_flow_test.cpp:$SK/pp_gachi_flow.cpp $SK/pp_gachi_battle.cpp"
   [gachitext]="gachi_text_test.cpp:$SK/pp_gachi_text.cpp"
   [gachistage]="gachi_stage_test.cpp:$SK/pp_gachi_stage.cpp"
   [gachipack]="gachi_pack_test.cpp:$SK/pp_gachi_pack.cpp ../support/pack_file.cpp"
 )
 fail=0
-for dir in "${@:-anim settings menu feedback logstore sleep gachispecies gachilogic gachibattle gachisave gachiflow gachitext gachistage gachipack}"; do
+for dir in "${@:-anim settings menu feedback logstore sleep gachilogic gachibattle gachisave gachiflow gachitext gachistage gachipack}"; do
   for d in $dir; do
     entry="${SRC[$d]:-}"
     if [[ -z "$entry" ]]; then echo "unknown test folder: $d"; fail=1; continue; fi
     test="${entry%%:*}"; sources="${entry#*:}"
     folder="$d"; if [[ "$d" == "logstore" ]]; then folder="feedback"; fi
-    if [[ "$d" == "gachispecies" || "$d" == "gachilogic" || "$d" == "gachibattle" || "$d" == "gachisave" || "$d" == "gachiflow" || "$d" == "gachitext" || "$d" == "gachistage" || "$d" == "gachipack" ]]; then folder="gachi"; fi
+    if [[ "$d" == "gachilogic" || "$d" == "gachibattle" || "$d" == "gachisave" || "$d" == "gachiflow" || "$d" == "gachitext" || "$d" == "gachistage" || "$d" == "gachipack" ]]; then folder="gachi"; fi
     ( cd "$folder" && g++ -std=c++17 -Wall -Wextra -Werror -I"$SK" -I../support "$test" $sources -o /tmp/pp_test_$d && /tmp/pp_test_$d ) || fail=1
   done
 done

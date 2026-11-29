@@ -3,10 +3,13 @@
 #include <stdint.h>
 
 #include "pp_feedback_logic.h"
+#include "pp_gachi_pack.h"
 #include "pp_gachi_tuning.h"
 
 // PokeGachi game state, grants and pet arrival. Pure logic: no Arduino, no
 // allocation. Compiled into the sketch and also by the host tests in tests/gachi/.
+
+static constexpr uint8_t PP_GACHI_DEX_BYTES = 32;      // one bit per creature id, 0..255
 
 struct PpGachiRetired {
   uint8_t dex;
@@ -23,9 +26,9 @@ struct PpGachiState {
   bool arrivalPending;                        // a new pet the player has not been shown
   uint8_t berries;
   uint8_t opponentCount;
-  uint8_t opponents[PP_GACHI_OPPONENT_CAP];   // dex; [0] is the oldest
-  uint16_t dexRaised;                         // bit = roster index
-  uint16_t dexShiny;
+  uint8_t opponents[PP_GACHI_OPPONENT_CAP];   // creature ids; [0] is the oldest
+  uint8_t dexRaised[PP_GACHI_DEX_BYTES];      // bit = creature id
+  uint8_t dexShiny[PP_GACHI_DEX_BYTES];
   uint8_t sanctuaryCount;
   PpGachiRetired sanctuary[PP_GACHI_SANCTUARY_CAP];  // [0] is the oldest
   uint32_t rng;                               // xorshift32 state, never 0
@@ -40,11 +43,14 @@ enum PpGachiGrant : uint8_t {
 
 void ppGachiInit(PpGachiState& st, uint32_t seed);        // a fresh game; seed 0 is replaced by a fixed non-zero value
 uint32_t ppGachiRandom(PpGachiState& st, uint32_t n);     // 0..n-1; n == 0 returns 0
-PpGachiGrant ppGachiOnEvent(PpGachiState& st, PpFeedbackEvent event, bool enabled);
-bool ppGachiDexRaised(const PpGachiState& st, uint8_t rosterIndex);
-bool ppGachiDexShiny(const PpGachiState& st, uint8_t rosterIndex);
-uint8_t ppGachiDexRaisedCount(const PpGachiState& st);
-bool ppGachiLineComplete(const PpGachiState& st, uint8_t line);  // its final form is raised
+// With a pack that is not ok an event grants nothing.
+PpGachiGrant ppGachiOnEvent(PpGachiState& st, const PpPack& pack, PpFeedbackEvent event, bool enabled);
+bool ppGachiDexRaised(const PpGachiState& st, uint8_t dex);          // by creature id
+bool ppGachiDexShiny(const PpGachiState& st, uint8_t dex);
+void ppGachiDexMark(PpGachiState& st, uint8_t dex, bool shiny);      // sets raised, and shiny when asked
+uint8_t ppGachiDexRaisedCount(const PpGachiState& st, const PpPack& pack);   // creatures of the pack that are raised
+bool ppGachiDexEmpty(const PpGachiState& st);                        // nothing raised yet
+bool ppGachiLineComplete(const PpGachiState& st, const PpPack& pack, uint8_t line);  // its final form is raised
 
 enum PpGachiResult : uint8_t {
   PP_GACHI_OK,
@@ -61,11 +67,11 @@ enum PpGachiResult : uint8_t {
   PP_GACHI_RETIRED
 };
 
-uint8_t ppGachiNeed(const PpGachiState& st);       // care points for the current stage; 0 with no pet
-bool ppGachiReady(const PpGachiState& st);         // pet, and all three tracks >= need
-bool ppGachiIsFinalForm(const PpGachiState& st);
-PpGachiResult ppGachiFeed(PpGachiState& st);
-PpGachiResult ppGachiPlay(PpGachiState& st);
-PpGachiResult ppGachiBattleResult(PpGachiState& st, bool won);
-PpGachiResult ppGachiAdvance(PpGachiState& st);    // evolve, or retire a ready final form
+uint8_t ppGachiNeed(const PpGachiState& st, const PpPack& pack);   // care points for the current stage; 0 with no pet
+bool ppGachiReady(const PpGachiState& st, const PpPack& pack);     // pet, and all three tracks >= need
+bool ppGachiIsFinalForm(const PpGachiState& st, const PpPack& pack);
+PpGachiResult ppGachiFeed(PpGachiState& st, const PpPack& pack);
+PpGachiResult ppGachiPlay(PpGachiState& st, const PpPack& pack);
+PpGachiResult ppGachiBattleResult(PpGachiState& st, const PpPack& pack, bool won);
+PpGachiResult ppGachiAdvance(PpGachiState& st, const PpPack& pack);    // evolve, or retire a ready final form
 void ppGachiReset(PpGachiState& st);               // fresh game, keeps the random state

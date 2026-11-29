@@ -10,21 +10,28 @@
 //
 // Record: [0] version, [1..2] payload length N (little-endian), N payload bytes,
 // then 2 bytes of Fletcher-16 over every byte before them (low byte first).
-// Payload, multi-byte values little-endian: hasPet, petDex, petShiny, nutrition,
-// happiness, experience, petBattlesWon (2), arrivalPending, berries, opponentCount,
-// opponents (5), dexRaised (2), dexShiny (2), rng (4), sanctuaryCount, then
-// sanctuaryCount records of dex, shiny, battlesWon (2).
+// Payload, multi-byte values little-endian: pack id (8 bytes, zero padded), hasPet,
+// petDex, petShiny, nutrition, happiness, experience, petBattlesWon (2), arrivalPending,
+// berries, opponentCount, opponents (5), dexRaised (32), dexShiny (32), rng (4),
+// sanctuaryCount, then sanctuaryCount records of dex, shiny, battlesWon (2).
+// The ids are creature ids of the pack named by the pack id. Version 1 records (one
+// fixed roster, no pack id) are refused.
 //
 // To add a field: append it to the payload end. Older records keep loading and the
 // new field takes its fresh default.
+//
+// Size with 32 sanctuary entries: 5 + 93 + 128 = 226 bytes, inside the max.
 
-static constexpr uint8_t PP_GACHI_SAVE_VERSION = 1;
-static constexpr size_t PP_GACHI_SAVE_MAX = 256;
+static constexpr uint8_t PP_GACHI_SAVE_VERSION = 2;
+static constexpr size_t PP_GACHI_SAVE_MAX = 320;
+static constexpr size_t PP_GACHI_SAVE_ID_BYTES = 8;
 
 // Bytes written, or 0 when cap is too small.
-size_t ppGachiPack(const PpGachiState& st, uint8_t* out, size_t cap);
+size_t ppGachiSaveWrite(const PpGachiState& st, const char* packId, uint8_t* out, size_t cap);
 
-// Always leaves `out` usable. A record that passes the checksum is still made safe
-// (caps, roster, tracks). Returns false, with out a fresh game seeded by freshSeed,
-// on a record that is too short, the wrong version, damaged, or holds an unknown pet.
-bool ppGachiUnpack(const uint8_t* in, size_t len, PpGachiState& out, uint32_t freshSeed);
+// Always leaves `out` usable. False, with `out` a fresh game seeded by freshSeed, when the
+// record is too short, not version 2, damaged, or names another pack. A record that passes
+// the checksum is made safe (caps, tracks). A pet, opponent or retired pet whose creature the
+// pack no longer has is dropped; the rest of the game is kept. A dropped pet leaves hasPet
+// false with tracks 0 and arrivalPending false. Pokedex bits for ids the pack lacks are cleared.
+bool ppGachiSaveRead(const uint8_t* in, size_t len, const PpPack& pack, PpGachiState& out, uint32_t freshSeed);
