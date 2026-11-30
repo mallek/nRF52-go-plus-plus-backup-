@@ -15,18 +15,18 @@ care = 5
 evolves_to = 2
 
 [creature.sheets]
-idle = { file = "art/pebblit_idle.png", frame_w = 19, frame_h = 18, ms = [300, 300, 300, 300] }
-walk = { file = "art/pebblit_walk.png", frame_w = 18, frame_h = 15, ms = [150, 150, 150, 150] }
-hop = { file = "art/pebblit_hop.png", frame_w = 18, frame_h = 18, ms = [100, 100, 100, 100] }
-sleep = { file = "art/pebblit_sleep.png", frame_w = 19, frame_h = 15, ms = [700, 700, 700, 700] }
-eat = { file = "art/pebblit_eat.png", frame_w = 19, frame_h = 17, ms = [200, 200, 200, 200] }
+idle = { file = "art/pebblit_idle.png", frame_w = 37, frame_h = 33, ms = [300, 300, 300, 300] }
+walk = { file = "art/pebblit_walk.png", frame_w = 34, frame_h = 28, ms = [150, 150, 150, 150] }
+hop = { file = "art/pebblit_hop.png", frame_w = 35, frame_h = 34, ms = [100, 100, 100, 100] }
+sleep = { file = "art/pebblit_sleep.png", frame_w = 36, frame_h = 29, ms = [700, 700, 700, 700] }
+eat = { file = "art/pebblit_eat.png", frame_w = 36, frame_h = 33, ms = [200, 200, 200, 200] }
 
 [creature.shiny_sheets]
-idle = { file = "art/pebblit_shiny_idle.png", frame_w = 19, frame_h = 18, ms = [300, 300, 300, 300] }
-walk = { file = "art/pebblit_shiny_walk.png", frame_w = 18, frame_h = 15, ms = [150, 150, 150, 150] }
-hop = { file = "art/pebblit_shiny_hop.png", frame_w = 18, frame_h = 18, ms = [100, 100, 100, 100] }
-sleep = { file = "art/pebblit_shiny_sleep.png", frame_w = 19, frame_h = 15, ms = [700, 700, 700, 700] }
-eat = { file = "art/pebblit_shiny_eat.png", frame_w = 19, frame_h = 17, ms = [200, 200, 200, 200] }
+idle = { file = "art/pebblit_shiny_idle.png", frame_w = 37, frame_h = 33, ms = [300, 300, 300, 300] }
+walk = { file = "art/pebblit_shiny_walk.png", frame_w = 34, frame_h = 28, ms = [150, 150, 150, 150] }
+hop = { file = "art/pebblit_shiny_hop.png", frame_w = 35, frame_h = 34, ms = [100, 100, 100, 100] }
+sleep = { file = "art/pebblit_shiny_sleep.png", frame_w = 36, frame_h = 29, ms = [700, 700, 700, 700] }
+eat = { file = "art/pebblit_shiny_eat.png", frame_w = 36, frame_h = 33, ms = [200, 200, 200, 200] }
 
 [[creature]]
 id = 2
@@ -35,18 +35,18 @@ care = 10
 evolves_to = 3
 
 [creature.sheets]
-idle = { file = "art/craggle_idle.png", frame_w = 28, frame_h = 23, ms = [300, 300, 300, 300] }
-walk = { file = "art/craggle_walk.png", frame_w = 28, frame_h = 21, ms = [150, 150, 150, 150] }
-hop = { file = "art/craggle_hop.png", frame_w = 27, frame_h = 23, ms = [100, 100, 100, 100] }
-sleep = { file = "art/craggle_sleep.png", frame_w = 27, frame_h = 20, ms = [700, 700, 700, 700] }
-eat = { file = "art/craggle_eat.png", frame_w = 28, frame_h = 21, ms = [200, 200, 200, 200] }
+idle = { file = "art/craggle_idle.png", frame_w = 38, frame_h = 31, ms = [300, 300, 300, 300] }
+walk = { file = "art/craggle_walk.png", frame_w = 38, frame_h = 28, ms = [150, 150, 150, 150] }
+hop = { file = "art/craggle_hop.png", frame_w = 37, frame_h = 31, ms = [100, 100, 100, 100] }
+sleep = { file = "art/craggle_sleep.png", frame_w = 37, frame_h = 27, ms = [700, 700, 700, 700] }
+eat = { file = "art/craggle_eat.png", frame_w = 39, frame_h = 29, ms = [200, 200, 200, 200] }
 
 [creature.shiny_sheets]
-idle = { file = "art/craggle_shiny_idle.png", frame_w = 28, frame_h = 23, ms = [300, 300, 300, 300] }
-walk = { file = "art/craggle_shiny_walk.png", frame_w = 28, frame_h = 21, ms = [150, 150, 150, 150] }
-hop = { file = "art/craggle_shiny_hop.png", frame_w = 27, frame_h = 23, ms = [100, 100, 100, 100] }
-sleep = { file = "art/craggle_shiny_sleep.png", frame_w = 27, frame_h = 20, ms = [700, 700, 700, 700] }
-eat = { file = "art/craggle_shiny_eat.png", frame_w = 28, frame_h = 21, ms = [200, 200, 200, 200] }
+idle = { file = "art/craggle_shiny_idle.png", frame_w = 38, frame_h = 31, ms = [300, 300, 300, 300] }
+walk = { file = "art/craggle_shiny_walk.png", frame_w = 38, frame_h = 28, ms = [150, 150, 150, 150] }
+hop = { file = "art/craggle_shiny_hop.png", frame_w = 37, frame_h = 31, ms = [100, 100, 100, 100] }
+sleep = { file = "art/craggle_shiny_sleep.png", frame_w = 37, frame_h = 27, ms = [700, 700, 700, 700] }
+eat = { file = "art/craggle_shiny_eat.png", frame_w = 39, frame_h = 29, ms = [200, 200, 200, 200] }
 
 [[creature]]
 id = 3
@@ -74,18 +74,18 @@ care = 5
 evolves_to = 5
 
 [creature.sheets]
-idle = { file = "art/shellt_idle.png", frame_w = 25, frame_h = 22, ms = [300, 300, 300, 300] }
-walk = { file = "art/shellt_walk.png", frame_w = 25, frame_h = 20, ms = [150, 150, 150, 150] }
-hop = { file = "art/shellt_hop.png", frame_w = 25, frame_h = 23, ms = [100, 100, 100, 100] }
-sleep = { file = "art/shellt_sleep.png", frame_w = 25, frame_h = 20, ms = [700, 700, 700, 700] }
-eat = { file = "art/shellt_eat.png", frame_w = 25, frame_h = 20, ms = [200, 200, 200, 200] }
+idle = { file = "art/shellt_idle.png", frame_w = 37, frame_h = 32, ms = [300, 300, 300, 300] }
+walk = { file = "art/shellt_walk.png", frame_w = 36, frame_h = 29, ms = [150, 150, 150, 150] }
+hop = { file = "art/shellt_hop.png", frame_w = 37, frame_h = 33, ms = [100, 100, 100, 100] }
+sleep = { file = "art/shellt_sleep.png", frame_w = 37, frame_h = 29, ms = [700, 700, 700, 700] }
+eat = { file = "art/shellt_eat.png", frame_w = 37, frame_h = 29, ms = [200, 200, 200, 200] }
 
 [creature.shiny_sheets]
-idle = { file = "art/shellt_shiny_idle.png", frame_w = 25, frame_h = 22, ms = [300, 300, 300, 300] }
-walk = { file = "art/shellt_shiny_walk.png", frame_w = 25, frame_h = 20, ms = [150, 150, 150, 150] }
-hop = { file = "art/shellt_shiny_hop.png", frame_w = 25, frame_h = 23, ms = [100, 100, 100, 100] }
-sleep = { file = "art/shellt_shiny_sleep.png", frame_w = 25, frame_h = 20, ms = [700, 700, 700, 700] }
-eat = { file = "art/shellt_shiny_eat.png", frame_w = 25, frame_h = 20, ms = [200, 200, 200, 200] }
+idle = { file = "art/shellt_shiny_idle.png", frame_w = 37, frame_h = 32, ms = [300, 300, 300, 300] }
+walk = { file = "art/shellt_shiny_walk.png", frame_w = 36, frame_h = 29, ms = [150, 150, 150, 150] }
+hop = { file = "art/shellt_shiny_hop.png", frame_w = 37, frame_h = 33, ms = [100, 100, 100, 100] }
+sleep = { file = "art/shellt_shiny_sleep.png", frame_w = 37, frame_h = 29, ms = [700, 700, 700, 700] }
+eat = { file = "art/shellt_shiny_eat.png", frame_w = 37, frame_h = 29, ms = [200, 200, 200, 200] }
 
 [[creature]]
 id = 5
@@ -113,16 +113,16 @@ care = 5
 evolves_to = 7
 
 [creature.sheets]
-idle = { file = "art/wispie_idle.png", frame_w = 29, frame_h = 27, ms = [300, 300, 300, 300] }
-hop = { file = "art/wispie_hop.png", frame_w = 29, frame_h = 27, ms = [100, 100, 100, 100] }
-sleep = { file = "art/wispie_sleep.png", frame_w = 30, frame_h = 24, ms = [700, 700, 700, 700] }
-eat = { file = "art/wispie_eat.png", frame_w = 30, frame_h = 26, ms = [200, 200, 200, 200] }
+idle = { file = "art/wispie_idle.png", frame_w = 37, frame_h = 35, ms = [300, 300, 300, 300] }
+hop = { file = "art/wispie_hop.png", frame_w = 37, frame_h = 35, ms = [100, 100, 100, 100] }
+sleep = { file = "art/wispie_sleep.png", frame_w = 38, frame_h = 31, ms = [700, 700, 700, 700] }
+eat = { file = "art/wispie_eat.png", frame_w = 38, frame_h = 33, ms = [200, 200, 200, 200] }
 
 [creature.shiny_sheets]
-idle = { file = "art/wispie_shiny_idle.png", frame_w = 29, frame_h = 27, ms = [300, 300, 300, 300] }
-hop = { file = "art/wispie_shiny_hop.png", frame_w = 29, frame_h = 27, ms = [100, 100, 100, 100] }
-sleep = { file = "art/wispie_shiny_sleep.png", frame_w = 30, frame_h = 24, ms = [700, 700, 700, 700] }
-eat = { file = "art/wispie_shiny_eat.png", frame_w = 30, frame_h = 26, ms = [200, 200, 200, 200] }
+idle = { file = "art/wispie_shiny_idle.png", frame_w = 37, frame_h = 35, ms = [300, 300, 300, 300] }
+hop = { file = "art/wispie_shiny_hop.png", frame_w = 37, frame_h = 35, ms = [100, 100, 100, 100] }
+sleep = { file = "art/wispie_shiny_sleep.png", frame_w = 38, frame_h = 31, ms = [700, 700, 700, 700] }
+eat = { file = "art/wispie_shiny_eat.png", frame_w = 38, frame_h = 33, ms = [200, 200, 200, 200] }
 
 [[creature]]
 id = 7
@@ -148,18 +148,18 @@ care = 5
 evolves_to = 9
 
 [creature.sheets]
-idle = { file = "art/radid_idle.png", frame_w = 21, frame_h = 25, ms = [300, 300, 300, 300] }
-walk = { file = "art/radid_walk.png", frame_w = 20, frame_h = 23, ms = [150, 150, 150, 150] }
-hop = { file = "art/radid_hop.png", frame_w = 21, frame_h = 25, ms = [100, 100, 100, 100] }
-sleep = { file = "art/radid_sleep.png", frame_w = 21, frame_h = 23, ms = [700, 700, 700, 700] }
-eat = { file = "art/radid_eat.png", frame_w = 20, frame_h = 24, ms = [200, 200, 200, 200] }
+idle = { file = "art/radid_idle.png", frame_w = 29, frame_h = 34, ms = [300, 300, 300, 300] }
+walk = { file = "art/radid_walk.png", frame_w = 28, frame_h = 31, ms = [150, 150, 150, 150] }
+hop = { file = "art/radid_hop.png", frame_w = 29, frame_h = 35, ms = [100, 100, 100, 100] }
+sleep = { file = "art/radid_sleep.png", frame_w = 29, frame_h = 32, ms = [700, 700, 700, 700] }
+eat = { file = "art/radid_eat.png", frame_w = 28, frame_h = 34, ms = [200, 200, 200, 200] }
 
 [creature.shiny_sheets]
-idle = { file = "art/radid_shiny_idle.png", frame_w = 21, frame_h = 25, ms = [300, 300, 300, 300] }
-walk = { file = "art/radid_shiny_walk.png", frame_w = 20, frame_h = 23, ms = [150, 150, 150, 150] }
-hop = { file = "art/radid_shiny_hop.png", frame_w = 21, frame_h = 25, ms = [100, 100, 100, 100] }
-sleep = { file = "art/radid_shiny_sleep.png", frame_w = 21, frame_h = 23, ms = [700, 700, 700, 700] }
-eat = { file = "art/radid_shiny_eat.png", frame_w = 20, frame_h = 24, ms = [200, 200, 200, 200] }
+idle = { file = "art/radid_shiny_idle.png", frame_w = 29, frame_h = 34, ms = [300, 300, 300, 300] }
+walk = { file = "art/radid_shiny_walk.png", frame_w = 28, frame_h = 31, ms = [150, 150, 150, 150] }
+hop = { file = "art/radid_shiny_hop.png", frame_w = 29, frame_h = 35, ms = [100, 100, 100, 100] }
+sleep = { file = "art/radid_shiny_sleep.png", frame_w = 29, frame_h = 32, ms = [700, 700, 700, 700] }
+eat = { file = "art/radid_shiny_eat.png", frame_w = 28, frame_h = 34, ms = [200, 200, 200, 200] }
 
 [[creature]]
 id = 9
@@ -189,18 +189,18 @@ care = 5
 evolves_to = 11
 
 [creature.sheets]
-idle = { file = "art/seedbud_idle.png", frame_w = 25, frame_h = 21, ms = [300, 300, 300, 300] }
-walk = { file = "art/seedbud_walk.png", frame_w = 26, frame_h = 22, ms = [150, 150, 150, 150] }
-hop = { file = "art/seedbud_hop.png", frame_w = 26, frame_h = 23, ms = [100, 100, 100, 100] }
-sleep = { file = "art/seedbud_sleep.png", frame_w = 26, frame_h = 21, ms = [700, 700, 700, 700] }
-eat = { file = "art/seedbud_eat.png", frame_w = 25, frame_h = 21, ms = [200, 200, 200, 200] }
+idle = { file = "art/seedbud_idle.png", frame_w = 35, frame_h = 28, ms = [300, 300, 300, 300] }
+walk = { file = "art/seedbud_walk.png", frame_w = 35, frame_h = 29, ms = [150, 150, 150, 150] }
+hop = { file = "art/seedbud_hop.png", frame_w = 35, frame_h = 32, ms = [100, 100, 100, 100] }
+sleep = { file = "art/seedbud_sleep.png", frame_w = 35, frame_h = 30, ms = [700, 700, 700, 700] }
+eat = { file = "art/seedbud_eat.png", frame_w = 35, frame_h = 28, ms = [200, 200, 200, 200] }
 
 [creature.shiny_sheets]
-idle = { file = "art/seedbud_shiny_idle.png", frame_w = 25, frame_h = 21, ms = [300, 300, 300, 300] }
-walk = { file = "art/seedbud_shiny_walk.png", frame_w = 26, frame_h = 22, ms = [150, 150, 150, 150] }
-hop = { file = "art/seedbud_shiny_hop.png", frame_w = 26, frame_h = 23, ms = [100, 100, 100, 100] }
-sleep = { file = "art/seedbud_shiny_sleep.png", frame_w = 26, frame_h = 21, ms = [700, 700, 700, 700] }
-eat = { file = "art/seedbud_shiny_eat.png", frame_w = 25, frame_h = 21, ms = [200, 200, 200, 200] }
+idle = { file = "art/seedbud_shiny_idle.png", frame_w = 35, frame_h = 28, ms = [300, 300, 300, 300] }
+walk = { file = "art/seedbud_shiny_walk.png", frame_w = 35, frame_h = 29, ms = [150, 150, 150, 150] }
+hop = { file = "art/seedbud_shiny_hop.png", frame_w = 35, frame_h = 32, ms = [100, 100, 100, 100] }
+sleep = { file = "art/seedbud_shiny_sleep.png", frame_w = 35, frame_h = 30, ms = [700, 700, 700, 700] }
+eat = { file = "art/seedbud_shiny_eat.png", frame_w = 35, frame_h = 28, ms = [200, 200, 200, 200] }
 
 [[creature]]
 id = 11
@@ -230,18 +230,18 @@ care = 5
 evolves_to = 13
 
 [creature.sheets]
-idle = { file = "art/eggy_idle.png", frame_w = 20, frame_h = 24, ms = [300, 300, 300, 300] }
-walk = { file = "art/eggy_walk.png", frame_w = 21, frame_h = 22, ms = [150, 150, 150, 150] }
-hop = { file = "art/eggy_hop.png", frame_w = 21, frame_h = 25, ms = [100, 100, 100, 100] }
-sleep = { file = "art/eggy_sleep.png", frame_w = 20, frame_h = 22, ms = [700, 700, 700, 700] }
-eat = { file = "art/eggy_eat.png", frame_w = 21, frame_h = 26, ms = [200, 200, 200, 200] }
+idle = { file = "art/eggy_idle.png", frame_w = 33, frame_h = 38, ms = [300, 300, 300, 300] }
+walk = { file = "art/eggy_walk.png", frame_w = 33, frame_h = 36, ms = [150, 150, 150, 150] }
+hop = { file = "art/eggy_hop.png", frame_w = 33, frame_h = 40, ms = [100, 100, 100, 100] }
+sleep = { file = "art/eggy_sleep.png", frame_w = 33, frame_h = 35, ms = [700, 700, 700, 700] }
+eat = { file = "art/eggy_eat.png", frame_w = 33, frame_h = 41, ms = [200, 200, 200, 200] }
 
 [creature.shiny_sheets]
-idle = { file = "art/eggy_shiny_idle.png", frame_w = 20, frame_h = 24, ms = [300, 300, 300, 300] }
-walk = { file = "art/eggy_shiny_walk.png", frame_w = 21, frame_h = 22, ms = [150, 150, 150, 150] }
-hop = { file = "art/eggy_shiny_hop.png", frame_w = 21, frame_h = 25, ms = [100, 100, 100, 100] }
-sleep = { file = "art/eggy_shiny_sleep.png", frame_w = 20, frame_h = 22, ms = [700, 700, 700, 700] }
-eat = { file = "art/eggy_shiny_eat.png", frame_w = 21, frame_h = 26, ms = [200, 200, 200, 200] }
+idle = { file = "art/eggy_shiny_idle.png", frame_w = 33, frame_h = 38, ms = [300, 300, 300, 300] }
+walk = { file = "art/eggy_shiny_walk.png", frame_w = 33, frame_h = 36, ms = [150, 150, 150, 150] }
+hop = { file = "art/eggy_shiny_hop.png", frame_w = 33, frame_h = 40, ms = [100, 100, 100, 100] }
+sleep = { file = "art/eggy_shiny_sleep.png", frame_w = 33, frame_h = 35, ms = [700, 700, 700, 700] }
+eat = { file = "art/eggy_shiny_eat.png", frame_w = 33, frame_h = 41, ms = [200, 200, 200, 200] }
 
 [[creature]]
 id = 13
@@ -250,18 +250,18 @@ care = 10
 evolves_to = 14
 
 [creature.sheets]
-idle = { file = "art/chirplet_idle.png", frame_w = 31, frame_h = 35, ms = [300, 300, 300, 300] }
-walk = { file = "art/chirplet_walk.png", frame_w = 29, frame_h = 34, ms = [150, 150, 150, 150] }
-hop = { file = "art/chirplet_hop.png", frame_w = 31, frame_h = 37, ms = [100, 100, 100, 100] }
-sleep = { file = "art/chirplet_sleep.png", frame_w = 28, frame_h = 32, ms = [700, 700, 700, 700] }
-eat = { file = "art/chirplet_eat.png", frame_w = 30, frame_h = 36, ms = [200, 200, 200, 200] }
+idle = { file = "art/chirplet_idle.png", frame_w = 38, frame_h = 43, ms = [300, 300, 300, 300] }
+walk = { file = "art/chirplet_walk.png", frame_w = 35, frame_h = 41, ms = [150, 150, 150, 150] }
+hop = { file = "art/chirplet_hop.png", frame_w = 38, frame_h = 46, ms = [100, 100, 100, 100] }
+sleep = { file = "art/chirplet_sleep.png", frame_w = 34, frame_h = 40, ms = [700, 700, 700, 700] }
+eat = { file = "art/chirplet_eat.png", frame_w = 37, frame_h = 43, ms = [200, 200, 200, 200] }
 
 [creature.shiny_sheets]
-idle = { file = "art/chirplet_shiny_idle.png", frame_w = 31, frame_h = 35, ms = [300, 300, 300, 300] }
-walk = { file = "art/chirplet_shiny_walk.png", frame_w = 29, frame_h = 34, ms = [150, 150, 150, 150] }
-hop = { file = "art/chirplet_shiny_hop.png", frame_w = 31, frame_h = 37, ms = [100, 100, 100, 100] }
-sleep = { file = "art/chirplet_shiny_sleep.png", frame_w = 28, frame_h = 32, ms = [700, 700, 700, 700] }
-eat = { file = "art/chirplet_shiny_eat.png", frame_w = 30, frame_h = 36, ms = [200, 200, 200, 200] }
+idle = { file = "art/chirplet_shiny_idle.png", frame_w = 38, frame_h = 43, ms = [300, 300, 300, 300] }
+walk = { file = "art/chirplet_shiny_walk.png", frame_w = 35, frame_h = 41, ms = [150, 150, 150, 150] }
+hop = { file = "art/chirplet_shiny_hop.png", frame_w = 38, frame_h = 46, ms = [100, 100, 100, 100] }
+sleep = { file = "art/chirplet_shiny_sleep.png", frame_w = 34, frame_h = 40, ms = [700, 700, 700, 700] }
+eat = { file = "art/chirplet_shiny_eat.png", frame_w = 37, frame_h = 43, ms = [200, 200, 200, 200] }
 
 [[creature]]
 id = 14
