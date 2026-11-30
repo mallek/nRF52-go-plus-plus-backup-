@@ -45,6 +45,6 @@ void ppDisplayShutdown();
 // a two-button gesture is using the buttons, so the hold-A factory reset must not fire.
 bool ppUiOwnsButtons();
 
-// True when the screen can stall for a flash save without it showing: the still menu
-// with no button held, or the screen dark. The game's saves wait for it.
-bool ppDisplaySaveQuiet();
+// True when the screen is off (or there is none). A menu action's save waits for it, so the
+// flash write never stalls an animation or a press.
+bool ppDisplayDark();

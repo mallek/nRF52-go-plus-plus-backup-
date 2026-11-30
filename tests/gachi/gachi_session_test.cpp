@@ -464,9 +464,9 @@ static void testSaveFailureKeepsDirty()
   CHECK(!s.dirty);
 }
 
-// A menu action's save waits for a quiet screen, or PP_GACHI_SOON_SAVE_MS at most. A grant
-// waits the 30 minute batch even when the screen is quiet.
-static void testSoonSaveWaitsForQuiet()
+// A menu action's save waits for the screen to go dark, or PP_GACHI_ACTION_SAVE_MS at most. A
+// grant waits the 30 minute batch even when the screen is dark.
+static void testActionSaveWaitsForDark()
 {
   MemStore m; storeInit(m);
   PpGachiStore st = asStore(m);
@@ -478,10 +478,10 @@ static void testSoonSaveWaitsForQuiet()
   const uint32_t t0 = 1000;
   ppSessionMarkDirty(s, t0, true);
   CHECK(s.dirty && s.saveSoon);
-  CHECK(!ppSessionSaveDue(s, t0 + 100, false));  // the card is still animating
-  CHECK(ppSessionSaveDue(s, t0 + 100, true));    // back on the still menu
-  CHECK(!ppSessionSaveDue(s, t0 + PP_GACHI_SOON_SAVE_MS - 1, false));
-  CHECK(ppSessionSaveDue(s, t0 + PP_GACHI_SOON_SAVE_MS, false));  // never stuck behind a busy screen
+  CHECK(!ppSessionSaveDue(s, t0 + 100, false));  // still playing
+  CHECK(ppSessionSaveDue(s, t0 + 100, true));    // the screen went dark
+  CHECK(!ppSessionSaveDue(s, t0 + PP_GACHI_ACTION_SAVE_MS - 1, false));
+  CHECK(ppSessionSaveDue(s, t0 + PP_GACHI_ACTION_SAVE_MS, false));  // never stuck behind a lit screen
 
   // A second action does not push the deadline back.
   ppSessionMarkDirty(s, t0 + 5000, true);
@@ -491,7 +491,7 @@ static void testSoonSaveWaitsForQuiet()
   CHECK(!s.dirty && !s.saveSoon);
   CHECK(!ppSessionSaveDue(s, t0 + 100000, true));
 
-  // A grant alone waits the batch, quiet or not.
+  // A grant alone waits the batch, dark or not.
   ppSessionMarkDirty(s, t0, false);
   CHECK(s.dirty && !s.saveSoon);
   CHECK(!ppSessionSaveDue(s, t0 + 100, true));
@@ -500,7 +500,7 @@ static void testSoonSaveWaitsForQuiet()
   // An action after a grant: soon, timed from the action, the batch still timed from the grant.
   ppSessionMarkDirty(s, t0 + 2000, true);
   CHECK(s.dirtySince == t0 && s.soonSince == t0 + 2000);
-  CHECK(!ppSessionSaveDue(s, t0 + 2000 + PP_GACHI_SOON_SAVE_MS - 1, false));
+  CHECK(!ppSessionSaveDue(s, t0 + 2000 + PP_GACHI_ACTION_SAVE_MS - 1, false));
   CHECK(ppSessionSaveDue(s, t0 + 2000, true));
 
   // millis wraps after 49 days; the deadlines still work across it.
@@ -508,10 +508,10 @@ static void testSoonSaveWaitsForQuiet()
   const uint32_t nearWrap = 0xFFFFFF00u;
   ppSessionMarkDirty(s, nearWrap, true);
   CHECK(!ppSessionSaveDue(s, nearWrap + 0x200u, false));
-  CHECK(ppSessionSaveDue(s, nearWrap + PP_GACHI_SOON_SAVE_MS, false));
+  CHECK(ppSessionSaveDue(s, nearWrap + PP_GACHI_ACTION_SAVE_MS, false));
 }
 
-// A failed soon save does not retry on every quiet loop: it waits a whole grant interval.
+// A failed action save does not retry on every dark loop: it waits a whole grant interval.
 static void testFailedSoonSaveBacksOff()
 {
   MemStore m; storeInit(m);
@@ -558,7 +558,7 @@ int main()
   testPendingArrivalSurvivesASwitch();
   testARecordOfAnotherPackUnderThisIdStartsFresh();
   testSaveFailureKeepsDirty();
-  testSoonSaveWaitsForQuiet();
+  testActionSaveWaitsForDark();
   testFailedSoonSaveBacksOff();
   testSwitchClearsSoonSave();
   if (failures == 0) {

@@ -116,12 +116,12 @@ void ppSessionMarkDirty(PpGachiSession& s, uint32_t now, bool soon)
   }
 }
 
-bool ppSessionSaveDue(const PpGachiSession& s, uint32_t now, bool quiet)
+bool ppSessionSaveDue(const PpGachiSession& s, uint32_t now, bool dark)
 {
   if (!s.dirty) {
     return false;
   }
-  if (s.saveSoon && (quiet || now - s.soonSince >= PP_GACHI_SOON_SAVE_MS)) {
+  if (s.saveSoon && (dark || now - s.soonSince >= PP_GACHI_ACTION_SAVE_MS)) {
     return true;
   }
   return now - s.dirtySince >= PP_GACHI_GRANT_SAVE_MS;

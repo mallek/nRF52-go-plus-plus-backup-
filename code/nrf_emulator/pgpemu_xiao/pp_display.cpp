@@ -780,7 +780,7 @@ static void showArrivalCard(uint32_t now)
 // result card: the walk for Play, the flicker for an evolve. The game result
 // is applied before one starts, so ending it early (a press, or the screen
 // sleeping) can neither lose it nor apply it twice. Its save waits for the
-// still menu after the card, so the flash write never stalls the scene. Only with
+// screen going dark, so the flash write never stalls the scene. Only with
 // Animations on, a pet and the shared canvas; otherwise the card shows alone.
 
 // Starts a moment that shows `card` when it ends. False, with nothing changed,
@@ -873,8 +873,8 @@ static void runGachiAction(uint8_t id, uint32_t now)
       return;
     }
   }
-  // The result is applied; its save waits for the still menu after the card
-  // (ppDisplaySaveQuiet). Everything below only shows it.
+  // The result is applied; its save waits for the screen to go dark
+  // (ppDisplayDark). Everything below only shows it.
   ppGachiResultText(action, result, line1, line2);
   PpGachiCard card = petCard(line1, line2);
   if (hadPet && !st.hasPet) {
@@ -1545,13 +1545,9 @@ bool ppUiOwnsButtons()
          waitForRelease;
 }
 
-bool ppDisplaySaveQuiet()
+bool ppDisplayDark()
 {
-  if (!started || !backlightOn) {
-    return true;
-  }
-  // The menu is drawn once and then still; a card, battle, moment or the home stage animates.
-  return mode == MODE_MENU && !buttonA.down && !buttonB.down;
+  return !started || !backlightOn;
 }
 
 #else
@@ -1566,7 +1562,7 @@ bool ppUiOwnsButtons()
 {
   return false;
 }
-bool ppDisplaySaveQuiet()
+bool ppDisplayDark()
 {
   return true;
 }

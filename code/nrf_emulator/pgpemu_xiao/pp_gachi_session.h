@@ -25,7 +25,7 @@ struct PpGachiSession {
   uint8_t active;              // index into packs; meaningful when packCount > 0
   PpGachiState game;           // the active pack's game
   bool dirty;                  // game has changes the store does not have
-  bool saveSoon;               // a menu action changed it: save at the next quiet screen
+  bool saveSoon;               // a menu action changed it: save when the screen goes dark
   uint32_t dirtySince;         // millis when it became dirty
   uint32_t soonSince;          // millis when saveSoon was set
 };
@@ -39,12 +39,12 @@ bool ppSessionAddPack(PpGachiSession& s, const PpPackSource& src);
 bool ppSessionStart(PpGachiSession& s, const char* wantId, const PpGachiStore& store, uint32_t seed);
 const PpPack& ppSessionPack(const PpGachiSession& s);        // the active pack; a cleared pack when there is none
 bool ppSessionSave(PpGachiSession& s, const PpGachiStore& store);      // writes the game; clears dirty on success
-// Marks the game changed at `now`. soon: a menu action, saved at the next quiet screen (or after
-// PP_GACHI_SOON_SAVE_MS at most). Otherwise (catcher grants) it waits PP_GACHI_GRANT_SAVE_MS.
+// Marks the game changed at `now`. soon: a menu action, saved when the screen goes dark (or after
+// PP_GACHI_ACTION_SAVE_MS at most). Otherwise (catcher grants) it waits PP_GACHI_GRANT_SAVE_MS.
 void ppSessionMarkDirty(PpGachiSession& s, uint32_t now, bool soon);
-// True when a dirty game should be written now. quiet: the screen can stall for a save unseen
-// (a still menu, or the screen dark). A flash save stalls the loop for a moment.
-bool ppSessionSaveDue(const PpGachiSession& s, uint32_t now, bool quiet);
+// True when a dirty game should be written now. dark: the screen is off, so the moment a flash
+// save stalls the loop can neither show nor hold up a press.
+bool ppSessionSaveDue(const PpGachiSession& s, uint32_t now, bool dark);
 // After a failed save: stays dirty, and the retry waits a whole grant interval from `now`.
 void ppSessionSaveFailed(PpGachiSession& s, uint32_t now);
 // Saves the current game (even when not dirty), then loads pack `index`. False, with nothing changed, when

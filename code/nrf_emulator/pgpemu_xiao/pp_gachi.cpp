@@ -28,7 +28,7 @@ static uint32_t hardwareSeed()
   return seed == 0 ? 1u : seed;
 }
 
-// soon: a menu action, saved at the next quiet screen. Otherwise a catcher grant, saved
+// soon: a menu action, saved when the screen goes dark. Otherwise a catcher grant, saved
 // with the 30 minute batch.
 static void markDirty(bool soon)
 {
@@ -163,8 +163,9 @@ static bool saveNow()
 }
 
 // When the game differs from the snapshot taken before an action, asks for a save soon.
-// Not at once: a flash save stalls the screen, so it waits for the menu to be still again
-// (ppGachiUpdate). The change is live in memory meanwhile, and a flush still writes it.
+// Not at once: a flash save stalls the screen and the buttons, so it waits for the screen to
+// go dark (ppGachiUpdate), 10 minutes at most. The change is live in memory meanwhile, and a
+// flush (disconnect, power off, identity switch) still writes it.
 static void saveIfChanged(const uint8_t* before, size_t beforeLen)
 {
   uint8_t after[PP_GACHI_SAVE_MAX];
@@ -234,9 +235,9 @@ PpGachiGrant ppGachiLastGrant()
   return lastGrant;
 }
 
-void ppGachiUpdate(uint32_t now, bool quiet)
+void ppGachiUpdate(uint32_t now, bool dark)
 {
-  if (sessionReady && ppSessionSaveDue(session, now, quiet)) {
+  if (sessionReady && ppSessionSaveDue(session, now, dark)) {
     saveNow();  // a failed write restamps the session itself, so the retry comes after another interval
   }
 }

@@ -17,9 +17,9 @@
 void ppGachiBegin();                          // open the baked packs, load or start fresh the game of the chosen one
 void ppGachiOnEvent(PpFeedbackEvent event);   // from the loop() dispatch in pp_feedback.cpp
 PpGachiGrant ppGachiLastGrant();              // what the most recent ppGachiOnEvent granted
-// every loop(). quiet: the screen can stall for a save unseen. Runs the saves that are due:
-// a menu action's at the next quiet screen (15 s at most), catcher grants every 30 minutes.
-void ppGachiUpdate(uint32_t now, bool quiet);
+// every loop(). dark: the screen is off. Runs the saves that are due: a menu action's when
+// the screen goes dark (10 minutes at most), catcher grants every 30 minutes.
+void ppGachiUpdate(uint32_t now, bool dark);
 void ppGachiFlush();                          // save now if anything is unsaved
 
 bool ppGachiAvailable();                      // at least one pack opened at boot
