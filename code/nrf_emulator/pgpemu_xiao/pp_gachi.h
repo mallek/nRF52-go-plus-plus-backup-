@@ -17,7 +17,9 @@
 void ppGachiBegin();                          // open the baked packs, load or start fresh the game of the chosen one
 void ppGachiOnEvent(PpFeedbackEvent event);   // from the loop() dispatch in pp_feedback.cpp
 PpGachiGrant ppGachiLastGrant();              // what the most recent ppGachiOnEvent granted
-void ppGachiUpdate(uint32_t now);             // every loop(); runs the 30 minute grant save
+// every loop(). quiet: the screen can stall for a save unseen. Runs the saves that are due:
+// a menu action's at the next quiet screen (15 s at most), catcher grants every 30 minutes.
+void ppGachiUpdate(uint32_t now, bool quiet);
 void ppGachiFlush();                          // save now if anything is unsaved
 
 bool ppGachiAvailable();                      // at least one pack opened at boot
@@ -26,12 +28,12 @@ void ppGachiSetEnabled(bool on);              // sets the setting; flushes
 const PpGachiState& ppGachiState();
 
 // With PokeGachi off these change nothing and return PP_GACHI_NO_PET.
-PpGachiResult ppGachiDoFeed();                // each saves at once when it changed anything
+PpGachiResult ppGachiDoFeed();                // each asks for a save soon when it changed anything
 PpGachiResult ppGachiDoPlay();
 PpGachiResult ppGachiDoAdvance();
 bool ppGachiBattleOpponent(uint8_t& dex);     // the oldest waiting opponent; false with no pet or none waiting
 PpGachiPick ppGachiOpponentPick();            // a random pick for the opponent
-void ppGachiBattleFinish(bool won);           // applies the result, saves
+void ppGachiBattleFinish(bool won);           // applies the result, asks for a save soon
 void ppGachiAckArrival();                     // clears arrivalPending, saves
 void ppGachiResetGame();                      // fresh game, saves
 

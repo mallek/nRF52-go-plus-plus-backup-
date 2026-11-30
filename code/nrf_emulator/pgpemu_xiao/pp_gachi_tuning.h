@@ -12,3 +12,5 @@ static constexpr uint8_t PP_GACHI_ROUND_WINS = 2;        // best two of three
 static constexpr uint32_t PP_GACHI_CARD_MS = 2000;
 static constexpr uint32_t PP_GACHI_ROUND_SHOW_MS = 1000;
 static constexpr uint32_t PP_GACHI_GRANT_SAVE_MS = 30UL * 60UL * 1000UL;
+// A menu action's save waits for a quiet screen, but never longer than this.
+static constexpr uint32_t PP_GACHI_SOON_SAVE_MS = 15UL * 1000UL;

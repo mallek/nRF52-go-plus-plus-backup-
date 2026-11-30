@@ -720,8 +720,8 @@ static void enterFlow(Mode from)
 }
 
 // The card's two seconds start when it is shown, not when the action began:
-// the action may have just saved to flash, which can take over a second, and
-// a card timed from before the save would flash by unread.
+// a save to flash (an arrival, a pack switch) can take over a second, and a
+// card timed from before the save would flash by unread.
 static void showCard(const PpGachiCard& card, Mode from, uint32_t now)
 {
   (void)now;
@@ -778,8 +778,9 @@ static void showArrivalCard(uint32_t now)
 //
 // A short full-stage scene on the home layout between a menu action and its
 // result card: the walk for Play, the flicker for an evolve. The game result
-// is applied and saved before one starts, so ending it early (a press, or the
-// screen sleeping) can neither lose it nor apply it twice. Only with
+// is applied before one starts, so ending it early (a press, or the screen
+// sleeping) can neither lose it nor apply it twice. Its save waits for the
+// still menu after the card, so the flash write never stalls the scene. Only with
 // Animations on, a pet and the shared canvas; otherwise the card shows alone.
 
 // Starts a moment that shows `card` when it ends. False, with nothing changed,
@@ -789,7 +790,6 @@ static bool startMoment(bool evolve, uint8_t oldDex, const PpGachiCard& card)
   if (!ppSettings().animations || !ppGachiState().hasPet || ppAnimCanvas() == nullptr) {
     return false;
   }
-  // Timed from after the action's save, which can take over a second.
   uint32_t now = millis();
   // The stage's pet (an evolve just changed it), base and Animations setting.
   syncStage(now);
@@ -873,7 +873,8 @@ static void runGachiAction(uint8_t id, uint32_t now)
       return;
     }
   }
-  // The result is applied and saved. Everything below only shows it.
+  // The result is applied; its save waits for the still menu after the card
+  // (ppDisplaySaveQuiet). Everything below only shows it.
   ppGachiResultText(action, result, line1, line2);
   PpGachiCard card = petCard(line1, line2);
   if (hadPet && !st.hasPet) {
@@ -986,7 +987,7 @@ static void updateMoment(uint32_t now)
 }
 
 // Screen sleep during a moment: the moment is dropped and no card shows, as a
-// card is dropped today; the result was saved before the moment began. The
+// card is dropped today; the result was applied before the moment began. The
 // menu under it closes, so the screen wakes on the home screen.
 static void leaveMomentForSleep()
 {
@@ -1544,6 +1545,15 @@ bool ppUiOwnsButtons()
          waitForRelease;
 }
 
+bool ppDisplaySaveQuiet()
+{
+  if (!started || !backlightOn) {
+    return true;
+  }
+  // The menu is drawn once and then still; a card, battle, moment or the home stage animates.
+  return mode == MODE_MENU && !buttonA.down && !buttonB.down;
+}
+
 #else
 
 void ppDisplayBegin() {}
@@ -1555,6 +1565,10 @@ void ppDisplayShutdown() {}
 bool ppUiOwnsButtons()
 {
   return false;
+}
+bool ppDisplaySaveQuiet()
+{
+  return true;
 }
 
 #endif

@@ -276,7 +276,7 @@ void loop()
 {
   ppRunMainLoopTick(makeAppLoopRefs());
   ppFeedbackUpdate();
-  ppGachiUpdate(millis());
+  ppGachiUpdate(millis(), ppDisplaySaveQuiet());
   ppDisplaySetSleepDeadline(disconnectedSleepArmed, disconnectedSleepAt);
   ppDisplayUpdate();
 }

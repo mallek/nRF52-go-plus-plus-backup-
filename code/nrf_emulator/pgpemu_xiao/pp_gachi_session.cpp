@@ -72,6 +72,7 @@ bool ppSessionStart(PpGachiSession& s, const char* wantId, const PpGachiStore& s
   s.active = pick;
   loadGame(s.packs[pick], store, seed, s.game);
   s.dirty = false;
+  s.saveSoon = false;
   return true;
 }
 
@@ -99,7 +100,38 @@ bool ppSessionSave(PpGachiSession& s, const PpGachiStore& store)
     return false;
   }
   s.dirty = false;
+  s.saveSoon = false;
   return true;
+}
+
+void ppSessionMarkDirty(PpGachiSession& s, uint32_t now, bool soon)
+{
+  if (!s.dirty) {
+    s.dirty = true;
+    s.dirtySince = now;
+  }
+  if (soon && !s.saveSoon) {
+    s.saveSoon = true;
+    s.soonSince = now;
+  }
+}
+
+bool ppSessionSaveDue(const PpGachiSession& s, uint32_t now, bool quiet)
+{
+  if (!s.dirty) {
+    return false;
+  }
+  if (s.saveSoon && (quiet || now - s.soonSince >= PP_GACHI_SOON_SAVE_MS)) {
+    return true;
+  }
+  return now - s.dirtySince >= PP_GACHI_GRANT_SAVE_MS;
+}
+
+void ppSessionSaveFailed(PpGachiSession& s, uint32_t now)
+{
+  s.dirty = true;
+  s.saveSoon = false;
+  s.dirtySince = now;
 }
 
 bool ppSessionSwitch(PpGachiSession& s, uint8_t index, const PpGachiStore& store, uint32_t seed)
@@ -113,6 +145,7 @@ bool ppSessionSwitch(PpGachiSession& s, uint8_t index, const PpGachiStore& store
   loadGame(s.packs[index], store, seed, s.game);
   s.active = index;
   s.dirty = false;
+  s.saveSoon = false;
   return true;
 }
 

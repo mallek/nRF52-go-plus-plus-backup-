@@ -464,6 +464,85 @@ static void testSaveFailureKeepsDirty()
   CHECK(!s.dirty);
 }
 
+// A menu action's save waits for a quiet screen, or PP_GACHI_SOON_SAVE_MS at most. A grant
+// waits the 30 minute batch even when the screen is quiet.
+static void testSoonSaveWaitsForQuiet()
+{
+  MemStore m; storeInit(m);
+  PpGachiStore st = asStore(m);
+  PpGachiSession s;
+  build(s, "standin");
+  CHECK(ppSessionStart(s, "standin", st, kSeed));
+  CHECK(!ppSessionSaveDue(s, 0, true));          // nothing changed
+
+  const uint32_t t0 = 1000;
+  ppSessionMarkDirty(s, t0, true);
+  CHECK(s.dirty && s.saveSoon);
+  CHECK(!ppSessionSaveDue(s, t0 + 100, false));  // the card is still animating
+  CHECK(ppSessionSaveDue(s, t0 + 100, true));    // back on the still menu
+  CHECK(!ppSessionSaveDue(s, t0 + PP_GACHI_SOON_SAVE_MS - 1, false));
+  CHECK(ppSessionSaveDue(s, t0 + PP_GACHI_SOON_SAVE_MS, false));  // never stuck behind a busy screen
+
+  // A second action does not push the deadline back.
+  ppSessionMarkDirty(s, t0 + 5000, true);
+  CHECK(s.soonSince == t0);
+
+  CHECK(ppSessionSave(s, st));
+  CHECK(!s.dirty && !s.saveSoon);
+  CHECK(!ppSessionSaveDue(s, t0 + 100000, true));
+
+  // A grant alone waits the batch, quiet or not.
+  ppSessionMarkDirty(s, t0, false);
+  CHECK(s.dirty && !s.saveSoon);
+  CHECK(!ppSessionSaveDue(s, t0 + 100, true));
+  CHECK(ppSessionSaveDue(s, t0 + PP_GACHI_GRANT_SAVE_MS, false));
+
+  // An action after a grant: soon, timed from the action, the batch still timed from the grant.
+  ppSessionMarkDirty(s, t0 + 2000, true);
+  CHECK(s.dirtySince == t0 && s.soonSince == t0 + 2000);
+  CHECK(!ppSessionSaveDue(s, t0 + 2000 + PP_GACHI_SOON_SAVE_MS - 1, false));
+  CHECK(ppSessionSaveDue(s, t0 + 2000, true));
+
+  // millis wraps after 49 days; the deadlines still work across it.
+  ppSessionSave(s, st);
+  const uint32_t nearWrap = 0xFFFFFF00u;
+  ppSessionMarkDirty(s, nearWrap, true);
+  CHECK(!ppSessionSaveDue(s, nearWrap + 0x200u, false));
+  CHECK(ppSessionSaveDue(s, nearWrap + PP_GACHI_SOON_SAVE_MS, false));
+}
+
+// A failed soon save does not retry on every quiet loop: it waits a whole grant interval.
+static void testFailedSoonSaveBacksOff()
+{
+  MemStore m; storeInit(m);
+  PpGachiStore st = asStore(m);
+  PpGachiSession s;
+  build(s, "standin");
+  CHECK(ppSessionStart(s, "standin", st, kSeed));
+  ppSessionMarkDirty(s, 1000, true);
+  m.failSave = true;
+  CHECK(!ppSessionSave(s, st));
+  ppSessionSaveFailed(s, 1200);
+  CHECK(s.dirty && !s.saveSoon);
+  CHECK(!ppSessionSaveDue(s, 1300, true));
+  CHECK(ppSessionSaveDue(s, 1200 + PP_GACHI_GRANT_SAVE_MS, true));
+}
+
+// Switching saves the game being left, so nothing is left waiting for the new one.
+static void testSwitchClearsSoonSave()
+{
+  MemStore m; storeInit(m);
+  PpGachiStore st = asStore(m);
+  PpGachiSession s;
+  build(s, "standin", "trio");
+  CHECK(ppSessionStart(s, "standin", st, kSeed));
+  spin(s, 1);
+  ppSessionMarkDirty(s, 1000, true);
+  CHECK(ppSessionSwitch(s, 1, st, kSeed));
+  CHECK(!s.dirty && !s.saveSoon);
+  CHECK(!ppSessionSaveDue(s, 1100, true));
+}
+
 int main()
 {
   testStartPicksWantedElseFirst();
@@ -479,6 +558,9 @@ int main()
   testPendingArrivalSurvivesASwitch();
   testARecordOfAnotherPackUnderThisIdStartsFresh();
   testSaveFailureKeepsDirty();
+  testSoonSaveWaitsForQuiet();
+  testFailedSoonSaveBacksOff();
+  testSwitchClearsSoonSave();
   if (failures == 0) {
     std::printf("gachi_session: all passed\n");
     return 0;

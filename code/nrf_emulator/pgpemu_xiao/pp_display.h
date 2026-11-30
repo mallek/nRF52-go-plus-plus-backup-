@@ -44,3 +44,7 @@ void ppDisplayShutdown();
 // True while the menu, a PokeGachi card, battle, play walk or evolve flicker, or
 // a two-button gesture is using the buttons, so the hold-A factory reset must not fire.
 bool ppUiOwnsButtons();
+
+// True when the screen can stall for a flash save without it showing: the still menu
+// with no button held, or the screen dark. The game's saves wait for it.
+bool ppDisplaySaveQuiet();

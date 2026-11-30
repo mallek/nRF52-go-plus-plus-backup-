@@ -17,7 +17,6 @@ namespace {
 
 static PpGachiSession session;
 static bool sessionReady = false;
-static uint32_t dirtySince = 0;
 // What the last catcher event granted; the display reads it to tell a spin whose
 // berry did not fit.
 static PpGachiGrant lastGrant = PP_GACHI_GRANT_NONE;
@@ -29,12 +28,11 @@ static uint32_t hardwareSeed()
   return seed == 0 ? 1u : seed;
 }
 
-static void markDirty()
+// soon: a menu action, saved at the next quiet screen. Otherwise a catcher grant, saved
+// with the 30 minute batch.
+static void markDirty(bool soon)
 {
-  if (!session.dirty) {
-    session.dirty = true;
-    dirtySince = millis();
-  }
+  ppSessionMarkDirty(session, millis(), soon);
 }
 
 // Files for a pack: /g-<pack id>.bin (the save) and /g-<pack id>.new (the save being written).
@@ -159,20 +157,20 @@ static bool saveNow()
     return true;
   }
   Serial.println("Gachi: could not save");
-  // Always restamp: the retry comes one interval after this failure, not at once.
-  session.dirty = true;
-  dirtySince = millis();
+  // The retry comes one interval after this failure, not at once.
+  ppSessionSaveFailed(session, millis());
   return false;
 }
 
-// Saves at once when the game differs from the snapshot taken before an action.
+// When the game differs from the snapshot taken before an action, asks for a save soon.
+// Not at once: a flash save stalls the screen, so it waits for the menu to be still again
+// (ppGachiUpdate). The change is live in memory meanwhile, and a flush still writes it.
 static void saveIfChanged(const uint8_t* before, size_t beforeLen)
 {
   uint8_t after[PP_GACHI_SAVE_MAX];
   size_t n = ppGachiSaveWrite(session.game, ppSessionPack(session).id, after, sizeof(after));
   if (n != beforeLen || memcmp(before, after, n) != 0) {
-    markDirty();
-    saveNow();
+    markDirty(true);
   }
 }
 
@@ -224,7 +222,7 @@ void ppGachiOnEvent(PpFeedbackEvent event)
   }
   lastGrant = grant;
   if (grant != PP_GACHI_GRANT_NONE) {
-    markDirty();
+    markDirty(false);
   }
   if (event == PP_FEEDBACK_DISCONNECTED) {
     ppGachiFlush();
@@ -236,10 +234,10 @@ PpGachiGrant ppGachiLastGrant()
   return lastGrant;
 }
 
-void ppGachiUpdate(uint32_t now)
+void ppGachiUpdate(uint32_t now, bool quiet)
 {
-  if (sessionReady && session.dirty && static_cast<uint32_t>(now - dirtySince) >= PP_GACHI_GRANT_SAVE_MS) {
-    saveNow();  // a failed write restamps dirtySince itself, so the retry comes after another interval
+  if (sessionReady && ppSessionSaveDue(session, now, quiet)) {
+    saveNow();  // a failed write restamps the session itself, so the retry comes after another interval
   }
 }
 
@@ -374,7 +372,7 @@ void ppGachiAckArrival()
     return;
   }
   session.game.arrivalPending = false;
-  markDirty();
+  markDirty(false);
   saveNow();
 }
 
