@@ -786,10 +786,18 @@ void putDex(char* buf, uint8_t v)
 
 void ppGachiStageRect(int16_t w, int16_t h, int16_t& x, int16_t& y, int16_t& sw, int16_t& sh)
 {
+  PpGachiTallLayout tall;
+  if (ppGachiTallHome(w, h, tall)) {
+    x = tall.stage.x;
+    y = tall.stage.y;
+    sw = tall.stage.w;
+    sh = tall.stage.h;
+    return;
+  }
   x = 0;
   y = kStageTop;
   sw = w;
-  sh = static_cast<int16_t>(ppGachiHomeLinesTop(h) - kStageTop);
+  sh = static_cast<int16_t>(ppGachiHomeLinesTop(w, h) - kStageTop);
   if (sh < 0) {
     sh = 0;
   }

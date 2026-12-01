@@ -14,7 +14,8 @@
 // height passed in, so the same code serves a 240x240 and a 172x320 screen.
 // Scenes, symbols and the empty ball are plain shapes drawn by this code.
 
-// The stage on a w x h screen: full width, from under the top line down to ppGachiHomeLinesTop(h).
+// The stage on a w x h screen: full width, from under the top line down to ppGachiHomeLinesTop(w, h);
+// on a tall screen the stage of the tall home layout (pp_gachi_layout.h).
 void ppGachiStageRect(int16_t w, int16_t h, int16_t& x, int16_t& y, int16_t& sw, int16_t& sh);
 
 // Scene, pet (or empty ball) and symbol, drawn at the canvas origin in an sw x sh area.

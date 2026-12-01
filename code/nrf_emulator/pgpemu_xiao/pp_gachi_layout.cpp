@@ -1,0 +1,188 @@
+#include "pp_gachi_layout.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "pp_gachi_tuning.h"
+
+namespace {
+
+static constexpr int16_t kGap = 4;           // between the blocks of the layout
+static constexpr int16_t kTopLineGap = 2;    // between the two lines of the top bar
+static constexpr int16_t kButtonH = 36;      // a finger
+static constexpr int16_t kButtonPad = 8;     // the longest label plus this is the button width
+static constexpr int16_t kStageMinH = 96;    // below this the layout does not fit
+static constexpr int16_t kPipMinPitch = 4;
+
+int16_t lineH(uint8_t size)
+{
+  return static_cast<int16_t>(8 * size);
+}
+
+PpRect rect(int16_t x, int16_t y, int16_t w, int16_t h)
+{
+  PpRect r;
+  r.x = x;
+  r.y = y;
+  r.w = w;
+  r.h = h;
+  return r;
+}
+
+void zone(PpTouchZone& z, const PpRect& r, uint8_t id)
+{
+  z.x = r.x;
+  z.y = r.y;
+  z.w = r.w;
+  z.h = r.h;
+  z.id = id;
+}
+
+// Copies at most `room` characters of s into buf (cap bytes), always terminated.
+void copyCut(char* buf, size_t cap, const char* s, int16_t room)
+{
+  if (cap == 0) {
+    return;
+  }
+  size_t n = strlen(s);
+  if (room >= 0 && n > static_cast<size_t>(room)) {
+    n = static_cast<size_t>(room);
+  }
+  if (n > cap - 1) {
+    n = cap - 1;
+  }
+  memcpy(buf, s, n);
+  buf[n] = '\0';
+}
+
+}  // namespace
+
+int16_t ppGachiTextW(const char* s, uint8_t size)
+{
+  return static_cast<int16_t>(strlen(s) * ppGachiCharW(size));
+}
+
+bool ppGachiLayoutIsTall(int16_t w, int16_t h)
+{
+  return w > 0 && static_cast<int32_t>(h) * 4 >= static_cast<int32_t>(w) * 5;
+}
+
+bool ppGachiTallLayout(int16_t w, int16_t h, int16_t margin, PpGachiTallLayout& out)
+{
+  const int16_t x0 = margin;
+  const int16_t y0 = margin;
+  const int16_t innerW = static_cast<int16_t>(w - 2 * margin);
+  const int16_t bottom = static_cast<int16_t>(h - margin);
+  const int16_t topLine = lineH(PP_GACHI_TALL_TOP_SIZE);
+  const int16_t buttonW = static_cast<int16_t>(ppGachiTextW("FULL 10/10", PP_GACHI_TALL_BUTTON_SIZE) + kButtonPad);
+  const int16_t trackW = static_cast<int16_t>(innerW - buttonW - kGap);
+  const int16_t trackMinW = static_cast<int16_t>(ppGachiTextW("FOOD", PP_GACHI_TALL_TRACK_SIZE) + kGap +
+                                                 PP_GACHI_TRACK_PIPS * kPipMinPitch);
+  if (margin < 0 || trackW < trackMinW) {
+    return false;
+  }
+
+  // Top bar: identity and battery on the first line, the link word on the second.
+  out.topBar = rect(x0, y0, innerW, static_cast<int16_t>(2 * topLine + kTopLineGap));
+  out.battery = rect(static_cast<int16_t>(x0 + innerW - PP_GACHI_BATTERY_ICON_W), y0, PP_GACHI_BATTERY_ICON_W,
+                     PP_GACHI_BATTERY_ICON_H);
+  out.identity = rect(x0, y0, static_cast<int16_t>(innerW - PP_GACHI_BATTERY_ICON_W - kGap), topLine);
+  out.linkWord = rect(x0, static_cast<int16_t>(y0 + topLine + kTopLineGap), innerW, topLine);
+
+  // From the bottom up: the bottom line, the three track rows with their buttons, the name.
+  const int16_t bottomH = lineH(PP_GACHI_TALL_BOTTOM_SIZE);
+  out.bottomLine = rect(x0, static_cast<int16_t>(bottom - bottomH), innerW, bottomH);
+  const int16_t rowsY = static_cast<int16_t>(out.bottomLine.y - kGap - (3 * kButtonH + 2 * kGap));
+  PpRect* tracks[3] = {&out.trackFood, &out.trackJoy, &out.trackXp};
+  PpRect* buttons[3] = {&out.feed, &out.play, &out.battle};
+  for (int16_t i = 0; i < 3; ++i) {
+    int16_t y = static_cast<int16_t>(rowsY + i * (kButtonH + kGap));
+    *tracks[i] = rect(x0, y, trackW, kButtonH);
+    *buttons[i] = rect(static_cast<int16_t>(x0 + innerW - buttonW), y, buttonW, kButtonH);
+  }
+  const int16_t nameH = lineH(PP_GACHI_TALL_NAME_SIZE);
+  out.nameLine = rect(x0, static_cast<int16_t>(rowsY - kGap - nameH), innerW, nameH);
+
+  // The stage takes what is left between the top bar and the name.
+  const int16_t stageY = static_cast<int16_t>(out.topBar.y + out.topBar.h + kGap);
+  out.stage = rect(x0, stageY, innerW, static_cast<int16_t>(out.nameLine.y - kGap - stageY));
+  return out.stage.h >= kStageMinH;
+}
+
+bool ppGachiTallHome(int16_t w, int16_t h, PpGachiTallLayout& out)
+{
+  return ppGachiLayoutIsTall(w, h) && ppGachiTallLayout(w, h, PP_GACHI_TALL_MARGIN, out);
+}
+
+uint8_t ppGachiTallZones(const PpGachiTallLayout& layout, PpTouchZone out[4])
+{
+  zone(out[0], layout.feed, PP_TOUCH_FEED);
+  zone(out[1], layout.play, PP_TOUCH_PLAY);
+  zone(out[2], layout.battle, PP_TOUCH_BATTLE);
+  zone(out[3], layout.stage, PP_TOUCH_PET);
+  return 4;
+}
+
+uint8_t ppGachiTrackPips(uint8_t value, uint8_t need)
+{
+  if (need == 0) {
+    return 0;
+  }
+  if (value >= need) {
+    return PP_GACHI_TRACK_PIPS;
+  }
+  uint16_t pips = static_cast<uint16_t>(value) * PP_GACHI_TRACK_PIPS / need;
+  if (value > 0 && pips == 0) {
+    pips = 1;
+  }
+  if (pips >= PP_GACHI_TRACK_PIPS) {
+    pips = PP_GACHI_TRACK_PIPS - 1;
+  }
+  return static_cast<uint8_t>(pips);
+}
+
+void ppGachiTallButtonLabel(char* buf, size_t cap, PpGachiTouchId id, uint8_t count)
+{
+  char text[16];
+  if (id == PP_TOUCH_FEED) {
+    if (count >= PP_GACHI_BERRY_CAP) {
+      snprintf(text, sizeof(text), "FULL %u/%u", static_cast<unsigned>(count), static_cast<unsigned>(PP_GACHI_BERRY_CAP));
+    } else {
+      snprintf(text, sizeof(text), "FEED %u", static_cast<unsigned>(count));
+    }
+  } else if (id == PP_TOUCH_BATTLE) {
+    if (count >= PP_GACHI_OPPONENT_CAP) {
+      snprintf(text, sizeof(text), "FULL %u/%u", static_cast<unsigned>(count),
+               static_cast<unsigned>(PP_GACHI_OPPONENT_CAP));
+    } else {
+      snprintf(text, sizeof(text), "BATTLE %u", static_cast<unsigned>(count));
+    }
+  } else if (id == PP_TOUCH_PLAY) {
+    snprintf(text, sizeof(text), "PLAY");
+  } else {
+    text[0] = '\0';
+  }
+  copyCut(buf, cap, text, -1);
+}
+
+void ppGachiCountersText(char* buf, size_t cap, unsigned caught, unsigned fled, unsigned spun, int16_t maxChars)
+{
+  static const char* const kFormats[] = {
+      "caught %u  fled %u  spun %u",
+      "caught %u fled %u spun %u",
+      "C %u  F %u  S %u",
+      "C %u F %u S %u",
+  };
+  if (maxChars < 0) {
+    maxChars = 0;
+  }
+  char text[48];
+  for (const char* format : kFormats) {
+    int n = snprintf(text, sizeof(text), format, caught, fled, spun);
+    if (n >= 0 && n <= maxChars) {
+      copyCut(buf, cap, text, maxChars);
+      return;
+    }
+  }
+  copyCut(buf, cap, text, maxChars);   // the last, shortest form, cut
+}

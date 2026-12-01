@@ -1,8 +1,10 @@
 #pragma once
 
+#include "pp_battery_logic.h"
 #include "pp_board.h"
 #include "pp_gachi_battle.h"
 #include "pp_gachi_flow.h"
+#include "pp_gachi_layout.h"
 #include "pp_gachi_logic.h"
 #include "pp_gachi_sprites.h"
 #include "pp_gachi_text.h"
@@ -16,6 +18,9 @@
 // buttons, no board #ifs: the layout comes from the width and height passed
 // in, so the same code serves a 240x240 and a 172x320 screen. Text that does
 // not fit is cut, never wrapped. All on-screen text is 7-bit ASCII.
+// A tall screen (ppGachiLayoutIsTall) gets the home layout of pp_gachi_layout.h,
+// with track rows, the three touch buttons and the battery icon; any other size
+// keeps the CLUE's home layout.
 
 struct PpGachiHomeLines {
   const char* topLeft;         // identity, for example "TRAVIS 1/3"
@@ -24,16 +29,25 @@ struct PpGachiHomeLines {
   const char* pantryOverride;  // nullptr = draw the berries and opponents counts; else this text (the countdown)
   const char* bottom;          // counters, or the last event text
   uint16_t bottomColor;
+  // Tall layout only; the CLUE layout does not read these. Left at their defaults
+  // they draw nothing: no battery icon, the usual button texts.
+  PpBatteryView battery = {false, 0, false};   // the icon is drawn only when present
+  const char* feedLabel = nullptr;             // nullptr = "FEED n" or "FULL 10/10"
+  const char* battleLabel = nullptr;           // nullptr = "BATTLE n" or "FULL 5/5"
 };
 
-// Home face without its stage: clears and draws the top line, then the lines (or the
-// "no pet yet" text). The stage rectangle (ppGachiStageRect) is left untouched for the
+// Home face without its stage: clears and draws the top line (the top bar on a tall
+// screen), then the lines (or the "no pet yet" text). The stage rectangle (ppGachiStageRect) is left untouched for the
 // caller, which draws the stage into it.
 void ppGachiDrawHome(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiState& st, const PpGachiHomeLines& lines, const PpMenuColors& colors);
-// Only the text area under the stage (name, tracks or READY, pantry, bottom). Clears just that band.
+// Only the text area under the stage (name, tracks or READY, pantry, bottom; on a tall
+// screen name, track rows, buttons, bottom line). Clears just that band.
 void ppGachiDrawHomeLines(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiState& st, const PpGachiHomeLines& lines, const PpMenuColors& colors);
-// Y of the band ppGachiDrawHomeLines owns, so the caller can draw the reset bar over it.
-int16_t ppGachiHomeLinesTop(int16_t h);
+// Y of the band ppGachiDrawHomeLines owns (to the bottom edge), so the caller can draw
+// the reset bar over it. On a tall screen the band starts under the stage.
+int16_t ppGachiHomeLinesTop(int16_t w, int16_t h);
+// Bottom of a card's sprite area band (the card text starts below it).
+int16_t ppGachiCardBandBottom(int16_t w, int16_t h);
 // Whole card: the sprite area (frame 0 of the card's animation), then the two lines.
 void ppGachiDrawCard(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiCard& card, const PpMenuColors& colors);
 // Only the sprite area of a card, for redrawing as its animation advances. Clears just that area.

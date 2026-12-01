@@ -1,0 +1,85 @@
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "pp_touch_logic.h"
+
+// The tall PokeGachi home layout (a screen clearly taller than wide, such as the
+// 172x320 of the 1.47): where the top bar, stage, name, track rows, the three
+// touch buttons and the bottom line go. Pure: no Arduino, no drawing. The drawing
+// in pp_gachi_ui.cpp and the touch zones both come from ppGachiTallLayout, so a
+// button and its tap area cannot drift apart. Host tests in tests/layout/.
+//
+// Text is the Adafruit 5x7 font: 6 * size pixels per character, 8 * size per line.
+
+struct PpRect {
+  int16_t x, y, w, h;
+};
+
+// Margin the drawing passes in: the 1.47's safe margin (PP_SAFE_MARGIN_147).
+static constexpr int16_t PP_GACHI_TALL_MARGIN = 6;
+
+// Text sizes the tall drawing uses, so the tests measure what is drawn.
+static constexpr uint8_t PP_GACHI_TALL_TOP_SIZE = 1;      // identity and link word
+static constexpr uint8_t PP_GACHI_TALL_NAME_SIZE = 2;     // pet name line; size 1 when it does not fit
+static constexpr uint8_t PP_GACHI_TALL_TRACK_SIZE = 1;    // FOOD, JOY, XP
+static constexpr uint8_t PP_GACHI_TALL_READY_SIZE = 2;    // READY in place of the tracks
+static constexpr uint8_t PP_GACHI_TALL_BUTTON_SIZE = 1;   // FEED 3, PLAY, BATTLE 1, FULL 10/10
+static constexpr uint8_t PP_GACHI_TALL_BOTTOM_SIZE = 1;   // counters, countdown or warning
+
+static constexpr uint8_t PP_GACHI_TRACK_PIPS = 5;
+// The battery icon: a small bolt, then the body with four segments and its nub.
+static constexpr int16_t PP_GACHI_BATTERY_ICON_W = 24;
+static constexpr int16_t PP_GACHI_BATTERY_ICON_H = 8;
+
+inline int16_t ppGachiCharW(uint8_t size)
+{
+  return static_cast<int16_t>(6 * size);
+}
+
+// Width in pixels of s at a text size.
+int16_t ppGachiTextW(const char* s, uint8_t size);
+
+// True when the screen is clearly taller than wide (h / w >= 5 / 4). False for the
+// CLUE's 240x240 and the 240x200 stage area, which keep their own layout.
+bool ppGachiLayoutIsTall(int16_t w, int16_t h);
+
+struct PpGachiTallLayout {
+  PpRect topBar;      // holds identity, battery and linkWord
+  PpRect identity;    // "TRAVIS 1/3", first line, left
+  PpRect battery;     // the icon, first line, right
+  PpRect linkWord;    // CONNECTED, second line, drawn right-aligned
+  PpRect stage;       // the scene and pet; also the pet's touch zone
+  PpRect nameLine;    // pet name and stage, or the no-pet text
+  PpRect trackFood, trackJoy, trackXp;   // word and five pips, left of their button
+  PpRect feed, play, battle;             // the touch buttons, one per track row
+  PpRect bottomLine;  // counters, or the countdown or warning text in their place
+};
+
+// The layout inside a margin on a w x h screen. False when it does not fit (then
+// nothing in `out` is meaningful).
+bool ppGachiTallLayout(int16_t w, int16_t h, int16_t margin, PpGachiTallLayout& out);
+
+// The home screen's layout on a w x h screen: true and the layout when the screen is
+// tall and the layout fits inside PP_GACHI_TALL_MARGIN; false means the CLUE layout.
+bool ppGachiTallHome(int16_t w, int16_t h, PpGachiTallLayout& out);
+
+enum PpGachiTouchId : uint8_t { PP_TOUCH_FEED = 1, PP_TOUCH_PLAY, PP_TOUCH_BATTLE, PP_TOUCH_PET };
+
+// The home screen's touch zones: Feed, Play, Battle, then the pet. Returns 4.
+uint8_t ppGachiTallZones(const PpGachiTallLayout& layout, PpTouchZone out[4]);
+
+// Filled pips of a track, 0..5: none at 0, at least one for any progress, all five
+// only when the track is full (value >= need). 0 when need is 0.
+uint8_t ppGachiTrackPips(uint8_t value, uint8_t need);
+
+// A button's text: "FEED n" and "BATTLE n" with the pantry count ("FULL 10/10" and
+// "FULL 5/5" at the caps), "PLAY". Cut to the buffer.
+void ppGachiTallButtonLabel(char* buf, size_t cap, PpGachiTouchId id, uint8_t count);
+
+// The counters line in at most maxChars characters: the CLUE's
+// "caught 12  fled 3  spun 8" when it fits, else with single spaces
+// ("caught 120 fled 30 spun 8"), else short ("C 999  F 999  S 999", then
+// "C 999 F 999 S 999"), else cut. Cut to the buffer too.
+void ppGachiCountersText(char* buf, size_t cap, unsigned caught, unsigned fled, unsigned spun, int16_t maxChars);

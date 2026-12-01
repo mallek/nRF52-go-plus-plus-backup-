@@ -20,6 +20,7 @@
 #include "Adafruit_GFX.h"
 #include "pp_gachi_battle.h"
 #include "pp_gachi_flow.h"
+#include "pp_gachi_layout.h"
 #include "pp_gachi_logic.h"
 #include "pack_file.h"
 #include "pp_gachi_pack.h"
@@ -83,6 +84,31 @@ int gFailed = 0;
       gFailed = 1; \
     } \
   } while (0)
+
+// The safe area of a tall screen: a 1-px outline in a colour no screen uses, on the
+// pixels just outside the area (margin - 1 from each edge), so nothing drawn inside
+// is covered and anything that crosses the line shows. Draw it after the screen.
+constexpr uint16_t kSafeOutline = 0xF81F;   // magenta
+
+void drawSafeMargin(Canvas& c, int16_t margin = PP_GACHI_TALL_MARGIN) {
+  c.drawRect(static_cast<int16_t>(margin - 1), static_cast<int16_t>(margin - 1),
+             static_cast<int16_t>(c.width() - 2 * margin + 2), static_cast<int16_t>(c.height() - 2 * margin + 2),
+             kSafeOutline);
+}
+
+// Pixels outside the safe area that are not the background.
+int outsideSafe(const Canvas& c, uint16_t bg, int16_t margin = PP_GACHI_TALL_MARGIN) {
+  int n = 0;
+  for (int16_t y = 0; y < c.height(); ++y) {
+    for (int16_t x = 0; x < c.width(); ++x) {
+      bool inside = x >= margin && y >= margin && x < c.width() - margin && y < c.height() - margin;
+      if (!inside && c.at(x, y) != bg) {
+        ++n;
+      }
+    }
+  }
+  return n;
+}
 
 void save(const Canvas& c, const char* name) {
   std::string path = gOut + "/" + name + ".ppm";
@@ -1209,6 +1235,88 @@ void renderMenus(int16_t w, int16_t h, const char* suffix) {
   renderPackMenus(w, h, suffix);
 }
 
+// The tall home layout with the battery icon and the safe margin drawn: a pet, no pet
+// (disabled buttons), a full pantry with the longest top bar texts, the countdown with a
+// low battery, and READY. Nothing may be drawn outside the safe area.
+void renderTallHomes() {
+  const int16_t w = 172;
+  const int16_t h = 320;
+  PpGachiTallLayout tall;
+  CHECK(ppGachiTallHome(w, h, tall));
+  struct Still {
+    const char* name;
+    PpGachiState st;
+    PpGachiHomeLines lines;
+    PpStageBase base;
+  };
+  std::vector<Still> stills;
+  {
+    Still s{"tall_home_pet_172x320", basePet(4, false), normalLines(), PP_STAGE_IDLE};
+    s.st.nutrition = 4;
+    s.st.happiness = 2;
+    s.st.experience = 3;
+    s.lines.battery = {true, 72, false};
+    stills.push_back(s);
+  }
+  {
+    Still s{"tall_home_nopet_172x320", PpGachiState(), normalLines(), PP_STAGE_EMPTY};
+    ppGachiInit(s.st, 99);
+    s.lines.topRight = "WAITING";
+    s.lines.topRightColor = kColors.dim;
+    s.lines.battery = {true, 45, true};
+    stills.push_back(s);
+  }
+  {
+    Still s{"tall_home_full_172x320", basePet(2, true), normalLines(), PP_STAGE_IDLE};
+    s.st.nutrition = 10;
+    s.st.happiness = 7;
+    s.st.experience = 9;
+    s.st.berries = PP_GACHI_BERRY_CAP;
+    s.st.opponentCount = PP_GACHI_OPPONENT_CAP;
+    s.lines.topLeft = "ABCDEFGHIJ 1/3";
+    s.lines.topRight = "DISCONNECTED";
+    s.lines.topRightColor = kBad;
+    static char counts[40];
+    ppGachiCountersText(counts, sizeof(counts), 999, 999, 999,
+                        static_cast<int16_t>(tall.bottomLine.w / ppGachiCharW(PP_GACHI_TALL_BOTTOM_SIZE)));
+    s.lines.bottom = counts;
+    s.lines.battery = {true, 100, true};
+    stills.push_back(s);
+  }
+  {
+    Still s{"tall_home_countdown_172x320", basePet(4, false), normalLines(), PP_STAGE_ASLEEP};
+    s.st.nutrition = 5;
+    s.st.happiness = 1;
+    s.st.experience = 0;
+    s.lines.topRight = "DISCONNECTED";
+    s.lines.topRightColor = kBad;
+    s.lines.pantryOverride = "sleep in 59:59";
+    s.lines.bottom = "BAG FULL";
+    s.lines.bottomColor = kBad;
+    s.lines.battery = {true, 5, false};
+    stills.push_back(s);
+  }
+  {
+    Still s{"tall_home_ready_172x320", basePet(2, false), normalLines(), PP_STAGE_IDLE};
+    s.st.nutrition = 10;
+    s.st.happiness = 10;
+    s.st.experience = 10;
+    s.lines.battery = {true, 30, false};
+    stills.push_back(s);
+  }
+  for (const Still& s : stills) {
+    Canvas c(w, h);
+    homeWithStage(c, w, h, s.st, s.lines, s.base);
+    int off = outsideSafe(c, kColors.bg);
+    if (off != 0) {
+      std::printf("%s: %d pixel(s) outside the safe area\n", s.name, off);
+    }
+    CHECK(off == 0);
+    drawSafeMargin(c);
+    save(c, s.name);
+  }
+}
+
 // The care 99 pack: the track bars of a creature that needs 99 points per track must stay on the
 // screen and still tell empty, part and full apart.
 void renderCare99(int16_t w, int16_t h, const char* suffix) {
@@ -1297,6 +1405,7 @@ int main(int argc, char** argv) {
   renderCards(172, 320, "_172x320");
   renderBattles(172, 320, "_172x320");
   renderMenus(172, 320, "_172x320");
+  renderTallHomes();
   checkFrameDrawing();
   checkStagePush();
   checkOffsetGfx();

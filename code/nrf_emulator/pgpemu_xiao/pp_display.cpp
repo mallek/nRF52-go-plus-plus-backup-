@@ -186,7 +186,7 @@ static void presentLines(bool gachi)
   if (screenBuffered()) {
     PpScreen& s = ppScreen();
     int16_t h = s.height();
-    int16_t top = gachi ? ppGachiHomeLinesTop(h) : ppStatusLinesTop(h);
+    int16_t top = gachi ? ppGachiHomeLinesTop(s.width(), h) : ppStatusLinesTop(h);
     int16_t bandH = gachi ? static_cast<int16_t>(h - top) : ppStatusLinesHeight(h);
     s.present(0, top, s.width(), bandH);
   }
@@ -442,7 +442,15 @@ static PpGachiHomeLines gachiHomeLines(uint32_t now)
     lines.bottom = lastEvent;
     lines.bottomColor = lastEventColor;
   } else {
-    snprintf(counts, sizeof(counts), "caught %u  fled %u  spun %u", caught, fled, spun);
+    PpScreen& s = ppScreen();
+    PpGachiTallLayout tall;
+    if (ppGachiTallHome(s.width(), s.height(), tall)) {
+      // The tall bottom line is narrower: the counters shorten to fit it.
+      ppGachiCountersText(counts, sizeof(counts), caught, fled, spun,
+                          static_cast<int16_t>(tall.bottomLine.w / ppGachiCharW(PP_GACHI_TALL_BOTTOM_SIZE)));
+    } else {
+      snprintf(counts, sizeof(counts), "caught %u  fled %u  spun %u", caught, fled, spun);
+    }
     lines.bottom = counts;
     lines.bottomColor = kFg;
   }
@@ -540,7 +548,7 @@ static void drawResetHold(uint32_t heldMs, bool first)
   int16_t top = ppStatusLinesTop(s.height());
   int16_t bandH = ppStatusLinesHeight(s.height());
   if (ppGachiEnabled()) {
-    top = ppGachiHomeLinesTop(s.height());
+    top = ppGachiHomeLinesTop(s.width(), s.height());
     bandH = static_cast<int16_t>(s.height() - top);
   }
   ppStatusDrawResetHold(s.gfx(), s.width(), s.height(), top, bandH, heldMs, kResetHoldMs, first, kColors);
@@ -609,7 +617,7 @@ static void tickCard(uint32_t now)
   PpScreen& s = ppScreen();
   int16_t w = s.width();
   int16_t h = s.height();
-  int16_t band = ppGachiHomeLinesTop(h);
+  int16_t band = ppGachiCardBandBottom(w, h);
   if (screenBuffered()) {
     PpOffsetGfx bandGfx(s.gfx(), 0, 0, w, band);
     bandGfx.fillRect(0, 0, w, band, kBg);
