@@ -4,6 +4,7 @@
 #include "pp_anim.h"
 #include "pp_anim_logic.h"
 #include "pp_display.h"
+#include "pp_feedback_battery.h"
 #include "pp_gachi.h"
 #include "pp_gachi_flow.h"
 #include "pp_gachi_sprites.h"
@@ -18,6 +19,7 @@
 #include "pp_screen.h"
 #include "pp_settings.h"
 #include "pp_status_draw.h"
+#include "pp_touch_logic.h"
 
 #if PP_HAS_DISPLAY
 
@@ -97,6 +99,19 @@ static bool waitForRelease = false;
 static PpMenuState menuState = {};
 static bool backlightOn = true;
 static uint32_t backlightUntil = 0;
+#if PP_HAS_TOUCH
+// True while a button press started or extended this lit period: only then do
+// taps act. The firmware also lights the screen by itself (a disconnect, READY,
+// a warning), most likely in a pocket, and taps are ignored then.
+static bool litByButton = false;
+static PpTouchState touchState = {};
+#endif
+#if PP_HAS_BATTERY_GAUGE
+// The battery icon: what the home screen should show (after the first sample,
+// the percent held by ppBatteryStablePercent) and what its last full draw showed.
+static PpBatteryView battery = { false, 0, false };
+static PpBatteryView batteryDrawn = { false, 0, false };
+#endif
 
 static bool connected = false;
 // False until the first connect after boot or factory reset: WAITING vs DISCONNECTED.
@@ -139,6 +154,9 @@ static uint32_t cardPosedAt = 0;
 // The result card a play or evolve moment shows when it ends. The game result
 // it reports was applied and saved before the moment began.
 static PpGachiCard momentCard = {};
+// The mode that card returns to: the menu page the action came from, or the
+// home screen for a tap on its buttons.
+static Mode momentReturn = MODE_MENU;
 
 static void readButton(Button& b, uint32_t now)
 {
@@ -211,19 +229,37 @@ static bool stageCanMove()
 
 static void redrawAfterWake();
 
+// The level a lit screen shows: the Backlight setting on a board that can dim,
+// else full.
+static uint8_t backlightLevel()
+{
+#if PP_HAS_BACKLIGHT_DIM
+  return ppSettingsBacklightLevel(ppSettings());
+#else
+  return 255;
+#endif
+}
+
 // Dark means backlight off AND the panel controller asleep. Nothing is drawn
-// while dark; waking repaints the screen before the light comes on.
+// while dark; waking repaints the screen before the light comes on. Every
+// redraw on wake presents the whole screen, so a buffered screen whose panel
+// lost its memory is complete before the light comes on.
 static void setBacklight(bool on)
 {
   if (on == backlightOn) {
     return;
   }
   backlightOn = on;
+#if PP_HAS_TOUCH
+  // Dark, or lit just now: a button press sets it again after this returns,
+  // so a screen an event lit stays out of reach of taps.
+  litByButton = false;
+#endif
   PpScreen& s = ppScreen();
   if (on) {
     s.wakePanel();
     redrawAfterWake();
-    s.backlight(255);
+    s.backlight(backlightLevel());
   } else {
     s.backlight(0);
     s.sleepPanel();
@@ -237,6 +273,16 @@ static void touchBacklight(uint32_t now, uint32_t forMs = screenSleepMs())
     backlightUntil = until;
   }
   setBacklight(true);
+}
+
+// How long a press keeps the screen lit: briefly on the home screen while
+// disconnected, at least the play time on a card, battle or moment, else the
+// Screen sleep time. A tap counts the same.
+static uint32_t pressLitMs()
+{
+  bool brief = mode == MODE_STATUS && !connected && everConnected;
+  uint32_t lit = (mode == MODE_GACHI || mode == MODE_MOMENT) ? playSleepMs() : screenSleepMs();
+  return brief ? kDisconnectedShowMs : lit;
 }
 
 static bool countdownVisible()
@@ -431,6 +477,9 @@ static PpGachiHomeLines gachiHomeLines(uint32_t now)
   lines.topLeft = top;
   lines.topRight = gachiLinkWord(lines.topRightColor);
   lines.pantryOverride = nullptr;
+#if PP_HAS_BATTERY_GAUGE
+  lines.battery = battery;
+#endif
   if (countdownVisible()) {
     uint32_t secs = sleepSecondsLeft(now);
     snprintf(countdown, sizeof(countdown), "sleep in %02u:%02u",
@@ -480,6 +529,9 @@ static void drawStatusFrame()
     frameDex = st.petDex;
     frameShiny = st.petShiny;
     frameBase = stage.base;
+#if PP_HAS_BATTERY_GAUGE
+    batteryDrawn = lines.battery;
+#endif
     statusDirty = false;
     return;
   }
@@ -488,7 +540,12 @@ static void drawStatusFrame()
            static_cast<unsigned>(ppIdentityActive() + 1),
            static_cast<unsigned>(ppIdentityCount()));
   PpScreen& s = ppScreen();
+#if PP_HAS_BATTERY_GAUGE
+  ppStatusDrawFrame(s.gfx(), s.width(), s.height(), header, ppIdentityName(ppIdentityActive()), kColors, &battery);
+  batteryDrawn = battery;
+#else
   ppStatusDrawFrame(s.gfx(), s.width(), s.height(), header, ppIdentityName(ppIdentityActive()), kColors);
+#endif
   presentAll();
   statusDirty = true;
 }
@@ -646,8 +703,10 @@ static void redrawAfterWake()
     drawStatusFrame();
     return;
   }
-  if (anim.kind != PP_ANIM_NONE) {
-    // The animation draws its own frames and the status screen follows it.
+  if (anim.kind != PP_ANIM_NONE && !screenBuffered()) {
+    // The animation draws its own frames and the status screen follows it. A
+    // buffered screen is drawn whole all the same: its panel may have lost
+    // what it showed.
     return;
   }
   // The screen has just been lit: an idle pet sets off on a walk.
@@ -825,9 +884,10 @@ static void showArrivalCard(uint32_t now)
 // screen going dark, so the flash write never stalls the scene. Only with
 // Animations on, a pet and the shared canvas; otherwise the card shows alone.
 
-// Starts a moment that shows `card` when it ends. False, with nothing changed,
-// when it cannot run; the caller then shows the card at once, as in step 1.
-static bool startMoment(bool evolve, uint8_t oldDex, const PpGachiCard& card)
+// Starts a moment that shows `card` when it ends, then returns to `from`. False,
+// with nothing changed, when it cannot run; the caller then shows the card at
+// once, as in step 1.
+static bool startMoment(bool evolve, uint8_t oldDex, const PpGachiCard& card, Mode from)
 {
   if (!ppSettings().animations || !ppGachiState().hasPet || !stageCanMove()) {
     return false;
@@ -850,6 +910,7 @@ static bool startMoment(bool evolve, uint8_t oldDex, const PpGachiCard& card)
   }
   stageOldDex = evolve ? oldDex : 0;
   momentCard = card;
+  momentReturn = from;
   anim.kind = PP_ANIM_NONE;
   mode = MODE_MOMENT;
   // The menu press that chose the action does nothing in the moment.
@@ -868,8 +929,10 @@ static void endMoment()
   stageOldDex = 0;
 }
 
-// Feed, Play, Battle and Evolve rows of the PokeGachi page.
-static void runGachiAction(uint8_t id, uint32_t now)
+// Feed, Play, Battle and Evolve rows of the PokeGachi page, and the home
+// screen's buttons on a touch screen. `from` is where the result card returns:
+// the page (MODE_MENU) or the home screen (MODE_STATUS).
+static void runGachiAction(uint8_t id, uint32_t now, Mode from)
 {
   if (!ppGachiEnabled()) {
     // The action rows do nothing while PokeGachi is off.
@@ -883,11 +946,11 @@ static void runGachiAction(uint8_t id, uint32_t now)
     if (ppGachiBattleOpponent(opponent)) {
       ppGachiFlowStartBattle(flow, opponent);
       Serial.println("Display: battle");
-      enterFlow(MODE_MENU);
+      enterFlow(from);
       return;
     }
     ppGachiResultText(PP_GACHI_ACT_BATTLE, st.hasPet ? PP_GACHI_NO_OPPONENT : PP_GACHI_NO_PET, line1, line2);
-    showCard(petCard(line1, line2), MODE_MENU, now);
+    showCard(petCard(line1, line2), from, now);
     return;
   }
   bool hadPet = st.hasPet;
@@ -933,13 +996,14 @@ static void runGachiAction(uint8_t id, uint32_t now)
   }
   // Play with a pet shows the walk whether or not it counted; only an evolve
   // shows the flicker. Each falls back to the card alone when it cannot run.
-  if (hadPet && action == PP_GACHI_ACT_PLAY && startMoment(false, 0, card)) {
+  if (hadPet && action == PP_GACHI_ACT_PLAY && startMoment(false, 0, card, from)) {
     return;
   }
-  if (hadPet && action == PP_GACHI_ACT_ADVANCE && result == PP_GACHI_EVOLVED && startMoment(true, dexBefore, card)) {
+  if (hadPet && action == PP_GACHI_ACT_ADVANCE && result == PP_GACHI_EVOLVED &&
+      startMoment(true, dexBefore, card, from)) {
     return;
   }
-  showCard(card, MODE_MENU, now);
+  showCard(card, from, now);
 }
 
 // Leaves the flow for the screen it came from. waitForRelease makes the press
@@ -1010,14 +1074,15 @@ static void updateFlow(uint32_t now)
 }
 
 // One loop of a moment. It ends when its time is up or on any press, then its
-// result card shows and returns to the menu page as in step 1. The press that
-// skips is consumed: the card's waitForRelease keeps it from closing the card.
+// result card shows and returns to where the action came from (the menu page,
+// as in step 1). The press that skips is consumed: the card's waitForRelease
+// keeps it from closing the card.
 static void updateMoment(uint32_t now)
 {
   if (buttonA.pressedEdge || buttonB.pressedEdge || ppStageMomentDone(stage, now)) {
     endMoment();
     Serial.println("Display: moment over");
-    showCard(momentCard, MODE_MENU, now);
+    showCard(momentCard, momentReturn, now);
     return;
   }
   // Catcher events during the moment changed the counters or the link word:
@@ -1132,7 +1197,7 @@ static void applyMenuResult(PpMenuResult result, uint32_t now)
         case PP_MENU_ACTION_GACHI_PLAY:
         case PP_MENU_ACTION_GACHI_BATTLE:
         case PP_MENU_ACTION_GACHI_ADVANCE: {
-          runGachiAction(result.id, now);
+          runGachiAction(result.id, now, MODE_MENU);
           break;
         }
         case PP_MENU_LIST_PACKS: {
@@ -1181,8 +1246,8 @@ static void updateMenu(uint32_t now)
     closeMenu();
     return;
   }
-  // B = next, A = select; both down does nothing. Touch boards add
-  // ppMenuSelectRow() here.
+  // B = next, A = select; both down does nothing. A tap on a row is handled
+  // after this (tapMenu).
   PpMenuInput input;
   if (ppMenuTwoButtonInput(buttonB.pressedEdge, buttonA.pressedEdge, buttonB.down, buttonA.down, input)) {
     applyMenuResult(ppMenuInput(menuState, ppSettingsMenu(), input, now), now);
@@ -1247,6 +1312,159 @@ static void updateCombo(uint32_t now)
   }
 }
 
+#if PP_HAS_TOUCH
+
+// ---- Touch: taps only, on a screen a button lit ---------------------------
+
+// This loop's tap, when one may act: reported on release, with the screen lit
+// and its lit period started by a button. Such a tap keeps the screen lit as a
+// press does; a finger held down does not. The touch chip is not read while
+// the screen is dark, so a touch can never light it.
+static bool pollTap(uint32_t now, PpTouchTap& tap)
+{
+  if (!backlightOn) {
+    ppTouchReset(touchState);
+    return false;
+  }
+  PpTouchSample sample = { false, 0, 0 };
+  sample.down = ppScreen().readTouch(sample.x, sample.y);
+  if (!ppTouchUpdate(touchState, sample, now, tap)) {
+    return false;
+  }
+  bool mayAct = ppTouchMayAct(backlightOn, litByButton);
+  // For bring-up: the point printed should be where the finger was.
+  Serial.print("Display: tap ");
+  Serial.print(tap.x);
+  Serial.print(",");
+  Serial.print(tap.y);
+  Serial.println(mayAct ? "" : " ignored");
+  if (!mayAct) {
+    return false;
+  }
+  touchBacklight(now, pressLitMs());
+  return true;
+}
+
+// The home screen's buttons and pet (PokeGachi on, the tall layout). A button
+// works as choosing its row on the PokeGachi page, and its card comes back
+// here; a button that could only refuse (no pet, or FULL) does nothing. The
+// pet opens the PokeGachi page.
+static void tapHome(const PpTouchTap& tap, uint32_t now)
+{
+  if (!ppGachiEnabled() || anim.kind != PP_ANIM_NONE || holdShown) {
+    return;
+  }
+  PpScreen& s = ppScreen();
+  PpGachiTallLayout layout;
+  if (!ppGachiTallHome(s.width(), s.height(), layout)) {
+    return;
+  }
+  PpTouchZone zones[4];
+  uint8_t n = ppGachiTallZones(layout, zones);
+  if (!ppTouchSameZone(zones, n, tap.x, tap.y, touchState.x1, touchState.y1)) {
+    return;
+  }
+  PpGachiTouchId id = static_cast<PpGachiTouchId>(ppTouchZoneAt(zones, n, tap.x, tap.y));
+  const PpGachiState& st = ppGachiState();
+  uint8_t count = 0;
+  if (id == PP_TOUCH_FEED) {
+    count = st.berries;
+  } else if (id == PP_TOUCH_BATTLE) {
+    count = st.opponentCount;
+  }
+  if (!ppGachiTallButtonLive(id, st.hasPet, count)) {
+    return;
+  }
+  switch (id) {
+    case PP_TOUCH_FEED: {
+      runGachiAction(PP_MENU_ACTION_GACHI_FEED, now, MODE_STATUS);
+      break;
+    }
+    case PP_TOUCH_PLAY: {
+      runGachiAction(PP_MENU_ACTION_GACHI_PLAY, now, MODE_STATUS);
+      break;
+    }
+    case PP_TOUCH_BATTLE: {
+      runGachiAction(PP_MENU_ACTION_GACHI_BATTLE, now, MODE_STATUS);
+      break;
+    }
+    case PP_TOUCH_PET: {
+      openMenu(now, ppMenuPagePokegachi());
+      break;
+    }
+    default: {
+      break;
+    }
+  }
+}
+
+// A tap on a menu row moves the cursor there and selects it, as B to the row
+// then A would. Press and release must be on the same row.
+static void tapMenu(const PpTouchTap& tap, uint32_t now)
+{
+  PpScreen& s = ppScreen();
+  int16_t row = ppMenuRowAt(s.height(), tap.y);
+  if (row < 0 || row != ppMenuRowAt(s.height(), touchState.y1)) {
+    return;
+  }
+  PpMenuView view;
+  ppMenuBuildView(menuState, ppSettingsMenu(), ppMenuRowsThatFit(s.height()), view);
+  if (row >= view.rowCount) {
+    return;
+  }
+  applyMenuResult(ppMenuSelectRow(menuState, ppSettingsMenu(), static_cast<uint8_t>(view.firstRow + row), now),
+                  now);
+}
+
+// A tap on a card, a play chase or an evolve flicker is this loop's A press:
+// it closes or skips it as the button does. On a battle only a tap on a pick
+// counts: the cursor moves there and the pick is thrown, as B then A would;
+// while a round shows the flow ignores it, as it does the buttons.
+static void tapFlow(const PpTouchTap& tap)
+{
+  if (mode == MODE_GACHI && flow.screen == PP_GSCREEN_BATTLE) {
+    if (flow.roundShowing) {
+      return;
+    }
+    PpScreen& s = ppScreen();
+    PpGachiBattleLayout layout;
+    ppGachiBattleLayout(s.width(), s.height(), layout);
+    PpTouchZone zones[PP_GACHI_BATTLE_PICKS];
+    uint8_t n = ppGachiBattleZones(layout, zones);
+    if (!ppTouchSameZone(zones, n, tap.x, tap.y, touchState.x1, touchState.y1)) {
+      return;
+    }
+    flow.battle.cursor = static_cast<uint8_t>(ppTouchZoneAt(zones, n, tap.x, tap.y) - 1);
+  }
+  buttonA.pressedEdge = true;
+}
+
+#endif  // PP_HAS_TOUCH
+
+#if PP_HAS_BATTERY_GAUGE
+
+// The icon from the latest battery sample: none before the first one, the
+// percent held against flicker, and the charging mark while on USB.
+static void updateBattery()
+{
+  const PpBatteryState& b = ppFeedbackBatteryState();
+  if (b.millivolts == 0) {
+    return;
+  }
+  battery.percent = ppBatteryStablePercent(battery.percent, b.percent, !battery.present);
+  battery.present = true;
+  battery.charging = b.charging || b.usbPresent;
+}
+
+// True when the icon on screen is not the one the state wants.
+static bool batteryChanged()
+{
+  return battery.present != batteryDrawn.present || battery.percent != batteryDrawn.percent ||
+         battery.charging != batteryDrawn.charging;
+}
+
+#endif  // PP_HAS_BATTERY_GAUGE
+
 }  // namespace
 
 void ppDisplayBegin()
@@ -1259,14 +1477,22 @@ void ppDisplayBegin()
   }
   started = true;
   ppGachiFlowReset(flow);
+#if PP_HAS_TOUCH
+  ppTouchReset(touchState);
+#endif
   backlightUntil = millis() + screenSleepMs();
   drawHomeScreen();
+#if PP_HAS_BACKLIGHT_DIM
+  // A board that dims lights at its level, and its begin() may leave the light
+  // off (see PpScreen::begin). The first screen is drawn and shown: light it now.
+  ppScreen().backlight(backlightLevel());
+#endif
 #if PP_HAS_DEVICE_ANIMS
   if (ppSettings().animations) {
     startAnim(PP_ANIM_BOOT, millis());
   }
 #endif
-  Serial.println("Display: ST7789 up");
+  Serial.println("Display: up (" PP_BOARD_NAME ")");
 }
 
 void ppDisplayUpdate()
@@ -1275,6 +1501,9 @@ void ppDisplayUpdate()
     return;
   }
   uint32_t now = millis();
+#if PP_HAS_BATTERY_GAUGE
+  updateBattery();
+#endif
   // A reaction belongs to the screen it began on. Once the stage is not
   // showing (menu, card, battle, dark screen, an old animation) it is dropped,
   // before a button press can wake the home screen and show the rest of it.
@@ -1291,9 +1520,10 @@ void ppDisplayUpdate()
 
   if (buttonA.pressedEdge || buttonB.pressedEdge) {
     bool wasDark = !backlightOn;
-    bool brief = mode == MODE_STATUS && !connected && everConnected;
-    uint32_t lit = (mode == MODE_GACHI || mode == MODE_MOMENT) ? playSleepMs() : screenSleepMs();
-    touchBacklight(now, brief ? kDisconnectedShowMs : lit);
+    touchBacklight(now, pressLitMs());
+#if PP_HAS_TOUCH
+    litByButton = true;
+#endif
     if (wasDark) {
       // First press only wakes the screen.
       buttonA.pressedEdge = false;
@@ -1313,8 +1543,24 @@ void ppDisplayUpdate()
     buttonB.pressedEdge = false;
   }
 
+#if PP_HAS_TOUCH
+  PpTouchTap tap = { 0, 0 };
+  // A tap acts only with both buttons up: a button in use owns the screen.
+  bool tapped = pollTap(now, tap) && !buttonA.down && !buttonB.down;
+  if (tapped && (mode == MODE_GACHI || mode == MODE_MOMENT)) {
+    // Read below as this loop's A press.
+    tapFlow(tap);
+    tapped = false;
+  }
+#endif
+
   if (mode == MODE_MENU) {
     updateMenu(now);
+#if PP_HAS_TOUCH
+    if (tapped && mode == MODE_MENU) {
+      tapMenu(tap, now);
+    }
+#endif
     return;
   }
 
@@ -1346,6 +1592,18 @@ void ppDisplayUpdate()
       ppTapCounterTap(quickTaps, now)) {
     openMenu(now, ppMenuPagePokegachi());
   }
+#if PP_HAS_TOUCH
+  if (tapped && mode == MODE_STATUS) {
+    tapHome(tap, now);
+  }
+#endif
+#if PP_HAS_BATTERY_GAUGE
+  // The icon sits in the top bar, which a lines-only redraw leaves alone: a new
+  // level or charging mark redraws the lit home screen.
+  if (mode == MODE_STATUS && backlightOn && anim.kind == PP_ANIM_NONE && !holdShown && batteryChanged()) {
+    drawHomeScreen();
+  }
+#endif
   if (anim.kind != PP_ANIM_NONE && mode == MODE_STATUS) {
     if (ppAnimDone(anim, now)) {
       anim.kind = PP_ANIM_NONE;
@@ -1597,6 +1855,16 @@ bool ppDisplayDark()
   return !started || !backlightOn;
 }
 
+void ppDisplayApplyBacklight()
+{
+#if PP_HAS_BACKLIGHT_DIM
+  // A dark screen takes the new level when it is next lit.
+  if (started && backlightOn) {
+    ppScreen().backlight(backlightLevel());
+  }
+#endif
+}
+
 #else
 
 void ppDisplayBegin() {}
@@ -1613,5 +1881,6 @@ bool ppDisplayDark()
 {
   return true;
 }
+void ppDisplayApplyBacklight() {}
 
 #endif

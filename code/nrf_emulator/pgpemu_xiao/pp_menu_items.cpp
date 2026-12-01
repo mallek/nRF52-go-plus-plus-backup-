@@ -3,6 +3,7 @@
 #include <stdio.h>
 
 #include "pp_board.h"
+#include "pp_display.h"
 #include "pp_gachi.h"
 #include "pp_gachi_sprites.h"
 #include "pp_identity.h"
@@ -111,6 +112,8 @@ static uint8_t getBacklight()
 static void setBacklight(uint8_t n)
 {
   ppSettingsSetBacklight(n);
+  // The lit screen shows the new level at once.
+  ppDisplayApplyBacklight();
 }
 
 static const ChoiceSetting kChoices[] = {

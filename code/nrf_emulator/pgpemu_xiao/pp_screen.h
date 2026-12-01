@@ -32,7 +32,9 @@ struct PpInsets {
 class PpScreen {
  public:
   // Panel up and ready to draw. The backlight is left as the board has always
-  // had it at boot (the CLUE lights it at once). False if there is no panel.
+  // had it at boot (the CLUE lights it at once); a board that can dim may leave
+  // it off, and the display code lights it at its level once the first screen
+  // is shown. False if there is no panel.
   virtual bool begin() = 0;
   virtual int16_t width() const = 0;
   virtual int16_t height() const = 0;

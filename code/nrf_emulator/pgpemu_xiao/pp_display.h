@@ -33,6 +33,14 @@
 //   battle         B = next pick, A = throw; first to two round wins. The menu
 //                  timeout waits; the screen sleep abandons the battle with no
 //                  result.
+//
+// Touch screens (PP_HAS_TOUCH): taps act only on a lit screen whose lit period a
+// button press started, and only with both buttons up; a touch never lights the
+// screen. A tap keeps the screen lit as a press does. Home (PokeGachi on): Feed,
+// Play and Battle run that row of the PokeGachi page and come back home (not
+// with no pet, not when FULL); the pet opens the page. Menu: a tap on a row
+// selects it. Battle: a tap on a pick throws it. A card, play chase or evolve
+// flicker: a tap anywhere closes or skips it, as A does.
 void ppDisplayBegin();
 void ppDisplayUpdate();
 void ppDisplayOnEvent(PpFeedbackEvent event);
@@ -48,3 +56,7 @@ bool ppUiOwnsButtons();
 // True when the screen is off (or there is none). A menu action's save waits for it, so the
 // flash write never stalls an animation or a press.
 bool ppDisplayDark();
+
+// The Backlight setting changed: a lit screen takes the new level at once. Does
+// nothing on a board that cannot dim.
+void ppDisplayApplyBacklight();
