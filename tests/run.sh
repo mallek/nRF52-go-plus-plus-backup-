@@ -9,6 +9,7 @@ declare -A SRC=(
   [anim]="anim_logic_test.cpp:$SK/pp_anim_logic.cpp $SK/pp_feedback_logic.cpp"
   [settings]="settings_logic_test.cpp:$SK/pp_settings_logic.cpp"
   [menu]="menu_logic_test.cpp:$SK/pp_menu_logic.cpp"
+  [touch]="touch_logic_test.cpp:$SK/pp_touch_logic.cpp"
   [feedback]="feedback_logic_test.cpp:$SK/pp_feedback_logic.cpp"
   [logstore]="log_store_test.cpp:$SK/pp_feedback_log_store.cpp"
   [sleep]="sleep_night_test.cpp:$SK/pp_sleep_night.cpp"
@@ -23,7 +24,7 @@ declare -A SRC=(
   [gachipack]="gachi_pack_test.cpp:$SK/pp_gachi_pack.cpp ../support/pack_file.cpp"
 )
 fail=0
-for dir in "${@:-anim settings menu feedback logstore sleep gachilogic gachibattle gachisave gachiflow gachitext gachistage gachipack gachisession gachisprites}"; do
+for dir in "${@:-anim settings menu touch feedback logstore sleep gachilogic gachibattle gachisave gachiflow gachitext gachistage gachipack gachisession gachisprites}"; do
   for d in $dir; do
     entry="${SRC[$d]:-}"
     if [[ -z "$entry" ]]; then echo "unknown test folder: $d"; fail=1; continue; fi
