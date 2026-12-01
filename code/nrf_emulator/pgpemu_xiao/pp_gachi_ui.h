@@ -57,5 +57,9 @@ void ppGachiDrawBattle(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiBat
 // Idle frame 0, its crop centred in a box at the largest whole-number scale that fits;
 // a placeholder when there is no sprite.
 void ppGachiDrawSprite(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t boxW, int16_t boxH, PpArtRole role, uint8_t dex, bool shiny, const PpMenuColors& colors);
+// The battery icon, right-aligned and vertically centred in r: an outline with four
+// segments by charge (red at one, a red outline at none), its nub, and a bolt to its
+// left while charging. PP_GACHI_BATTERY_ICON_W x PP_GACHI_BATTERY_ICON_H at most.
+void ppGachiDrawBatteryIcon(Adafruit_GFX& gfx, const PpRect& r, const PpBatteryView& b, const PpMenuColors& colors);
 
 #endif  // PP_HAS_DISPLAY

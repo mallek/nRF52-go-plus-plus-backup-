@@ -4,6 +4,8 @@
 
 #include <string.h>
 
+#include "pp_gachi_layout.h"
+
 namespace {
 
 // Text size 2 of the built-in font: 12 px per character, 16 px tall.
@@ -22,12 +24,13 @@ static constexpr int16_t kTextInset = 8;
 static constexpr int16_t kArrowW = 16;
 
 // Prints at most maxChars characters of s, so a long text is cut, never wrapped.
-void printCut(Adafruit_GFX& gfx, int16_t x, int16_t y, const char* s, int16_t maxChars, uint16_t color)
+void printCut(Adafruit_GFX& gfx, int16_t x, int16_t y, const char* s, int16_t maxChars, uint16_t color,
+              uint8_t size = kTextSize)
 {
   if (maxChars <= 0) {
     return;
   }
-  gfx.setTextSize(kTextSize);
+  gfx.setTextSize(size);
   gfx.setTextColor(color);
   gfx.setCursor(x, y);
   for (int16_t i = 0; i < maxChars && s[i] != '\0'; ++i) {
@@ -52,7 +55,21 @@ void drawBackArrow(Adafruit_GFX& gfx, int16_t x, int16_t y, uint16_t color)
   gfx.fillTriangle(x + 1, y + 10, x + 6, y + 5, x + 6, y + 15, color);
 }
 
-void drawRow(Adafruit_GFX& gfx, int16_t w, int16_t y, const PpMenuRowView& row, const PpMenuColors& colors)
+// True when the whole row (label, " *" when active, a one character gap and the
+// value) fits between left and right at these sizes.
+bool rowFits(const PpMenuRowView& row, int16_t room, uint8_t labelSize, uint8_t valueSize)
+{
+  int16_t labelW = static_cast<int16_t>((strlen(row.label) + (row.active ? 2 : 0)) * 6 * labelSize);
+  int16_t valueLen = static_cast<int16_t>(strlen(row.value));
+  int16_t valueW = valueLen > 0 ? static_cast<int16_t>(6 * labelSize + valueLen * 6 * valueSize) : 0;
+  return labelW + valueW <= room;
+}
+
+// narrow: a tall screen. A row that does not fit at the row size there shows its
+// value small, and when the label still does not fit, the whole row small, so
+// nothing is cut that could be read. A square screen keeps the row size and cuts.
+void drawRow(Adafruit_GFX& gfx, int16_t w, int16_t y, const PpMenuRowView& row, const PpMenuColors& colors,
+             bool narrow)
 {
   if (row.selected) {
     gfx.fillRect(kSideMargin, y, w - 2 * kSideMargin, kRowH - 4, colors.accent);
@@ -67,16 +84,29 @@ void drawRow(Adafruit_GFX& gfx, int16_t w, int16_t y, const PpMenuRowView& row, 
     left += kArrowW + 6;
   }
 
-  // The value sits against the right edge; the label gets what is left.
-  int16_t valueChars = cutLen(row.value, (right - left) / kCharW);
-  int16_t valueX = right - valueChars * kCharW;
-  int16_t labelRoom = valueChars > 0 ? valueX - kCharW - left : right - left;
-  int16_t labelChars = cutLen(row.label, labelRoom / kCharW);
-  printCut(gfx, left, textY, row.label, labelChars, ink);
-  if (row.active && (labelChars + 2) * kCharW <= labelRoom) {
-    printCut(gfx, left + labelChars * kCharW, textY, " *", 2, ink);
+  uint8_t labelSize = kTextSize;
+  uint8_t valueSize = kTextSize;
+  if (narrow && !rowFits(row, right - left, kTextSize, kTextSize)) {
+    valueSize = 1;
+    if (!rowFits(row, right - left, kTextSize, 1)) {
+      labelSize = 1;
+    }
   }
-  printCut(gfx, valueX, textY, row.value, valueChars, ink);
+  int16_t labelW = static_cast<int16_t>(6 * labelSize);
+  int16_t valueW = static_cast<int16_t>(6 * valueSize);
+  int16_t labelY = y + (kRowH - 4 - 8 * labelSize) / 2;
+  int16_t valueY = y + (kRowH - 4 - 8 * valueSize) / 2;
+
+  // The value sits against the right edge; the label gets what is left.
+  int16_t valueChars = cutLen(row.value, (right - left) / valueW);
+  int16_t valueX = right - valueChars * valueW;
+  int16_t labelRoom = valueChars > 0 ? valueX - labelW - left : right - left;
+  int16_t labelChars = cutLen(row.label, labelRoom / labelW);
+  printCut(gfx, left, labelY, row.label, labelChars, ink, labelSize);
+  if (row.active && (labelChars + 2) * labelW <= labelRoom) {
+    printCut(gfx, left + labelChars * labelW, labelY, " *", 2, ink, labelSize);
+  }
+  printCut(gfx, valueX, valueY, row.value, valueChars, ink, valueSize);
 }
 
 }  // namespace
@@ -102,8 +132,9 @@ void ppMenuDraw(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpMenuView& view,
   int16_t titleChars = cutLen(view.title, maxChars);
   printCut(gfx, (w - titleChars * kCharW) / 2, kTitleY, view.title, titleChars, colors.dim);
 
+  bool narrow = ppGachiLayoutIsTall(w, h);
   for (uint8_t i = 0; i < view.rowCount; ++i) {
-    drawRow(gfx, w, kRowsTop + i * kRowH, view.rows[i], colors);
+    drawRow(gfx, w, kRowsTop + i * kRowH, view.rows[i], colors, narrow);
   }
 
   // Markers when the list continues above or below what is shown.

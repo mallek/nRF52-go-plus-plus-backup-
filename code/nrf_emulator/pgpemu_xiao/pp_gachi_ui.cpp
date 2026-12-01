@@ -232,37 +232,6 @@ void printInRect(Adafruit_GFX& gfx, const PpRect& r, const char* s, uint8_t size
   printCut(gfx, x, y, s, n, size, color);
 }
 
-// Outline, four segments by charge (red when one is left, a red outline when none),
-// the nub on the right; a bolt to its left while charging. Right-aligned in r.
-void drawBatteryIcon(Adafruit_GFX& gfx, const PpRect& r, const PpBatteryView& b, const PpMenuColors& colors)
-{
-  static constexpr int16_t kNubW = 2;
-  static constexpr int16_t kBodyW = 15;
-  static constexpr int16_t kBodyH = 8;
-  // The bolt, 5 x 8, one row per byte, 0x10 is its left column.
-  static const uint8_t kBolt[8] = {0x03, 0x06, 0x0C, 0x1F, 0x06, 0x0C, 0x18, 0x10};
-  int16_t bodyX = static_cast<int16_t>(r.x + r.w - kNubW - kBodyW);
-  int16_t y = static_cast<int16_t>(r.y + (r.h - kBodyH) / 2);
-  uint8_t segments = ppBatteryFillSegments(b.percent);
-  uint16_t edge = segments == 0 ? kRed : colors.fg;   // empty: a red outline
-  gfx.drawRect(bodyX, y, kBodyW, kBodyH, edge);
-  gfx.fillRect(static_cast<int16_t>(bodyX + kBodyW), static_cast<int16_t>(y + 2), kNubW, kBodyH - 4, edge);
-  uint16_t fill = segments <= 1 ? kRed : kGreen;
-  for (uint8_t i = 0; i < segments; ++i) {
-    gfx.fillRect(static_cast<int16_t>(bodyX + 2 + i * 3), static_cast<int16_t>(y + 2), 2, kBodyH - 4, fill);
-  }
-  if (b.charging) {
-    int16_t bx = static_cast<int16_t>(bodyX - 7);
-    for (int16_t row = 0; row < 8; ++row) {
-      for (int16_t col = 0; col < 5; ++col) {
-        if ((kBolt[row] & (0x10 >> col)) != 0) {
-          gfx.drawPixel(static_cast<int16_t>(bx + col), static_cast<int16_t>(y + row), kYellow);
-        }
-      }
-    }
-  }
-}
-
 // A track row: its word, then five pips filled by the share of the stage's need.
 void drawTallTrack(Adafruit_GFX& gfx, const PpRect& r, const char* word, uint8_t value, uint8_t need,
                    const PpMenuColors& colors)
@@ -307,13 +276,11 @@ void drawTallLines(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiTallLay
   gfx.fillRect(0, top, w, static_cast<int16_t>(h - top), colors.bg);
 
   if (!st.hasPet) {
-    // The waiting text, two small lines in the name line.
+    // The waiting text, two small lines around the name line.
     const char* a = ppGachiDexEmpty(st) ? "Catch a Pokemon" : "Your next pet is";
     const char* b = ppGachiDexEmpty(st) ? "to meet your first pet" : "one catch away";
-    PpRect upper = {L.nameLine.x, L.nameLine.y, L.nameLine.w, 8};
-    PpRect lower = {L.nameLine.x, static_cast<int16_t>(L.nameLine.y + L.nameLine.h - 8), L.nameLine.w, 8};
-    printInRect(gfx, upper, a, 1, colors.fg, 1);
-    printInRect(gfx, lower, b, 1, colors.dim, 1);
+    printInRect(gfx, L.waitUpper, a, 1, colors.fg, 1);
+    printInRect(gfx, L.waitLower, b, 1, colors.dim, 1);
   } else {
     char name[40];
     petNameText(st, name, sizeof(name));
@@ -363,7 +330,7 @@ void drawTallHome(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiTallLayo
     printInRect(gfx, L.identity, lines.topLeft, PP_GACHI_TALL_TOP_SIZE, colors.fg, 0);
   }
   if (lines.battery.present) {
-    drawBatteryIcon(gfx, L.battery, lines.battery, colors);
+    ppGachiDrawBatteryIcon(gfx, L.battery, lines.battery, colors);
   }
   if (lines.topRight != nullptr) {
     printInRect(gfx, L.linkWord, lines.topRight, PP_GACHI_TALL_TOP_SIZE, lines.topRightColor, 2);
@@ -372,6 +339,37 @@ void drawTallHome(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiTallLayo
 }
 
 }  // namespace
+
+// Outline, four segments by charge (red when one is left, a red outline when none),
+// the nub on the right; a bolt to its left while charging. Right-aligned in r.
+void ppGachiDrawBatteryIcon(Adafruit_GFX& gfx, const PpRect& r, const PpBatteryView& b, const PpMenuColors& colors)
+{
+  static constexpr int16_t kNubW = 2;
+  static constexpr int16_t kBodyW = 15;
+  static constexpr int16_t kBodyH = 8;
+  // The bolt, 5 x 8, one row per byte, 0x10 is its left column.
+  static const uint8_t kBolt[8] = {0x03, 0x06, 0x0C, 0x1F, 0x06, 0x0C, 0x18, 0x10};
+  int16_t bodyX = static_cast<int16_t>(r.x + r.w - kNubW - kBodyW);
+  int16_t y = static_cast<int16_t>(r.y + (r.h - kBodyH) / 2);
+  uint8_t segments = ppBatteryFillSegments(b.percent);
+  uint16_t edge = segments == 0 ? kRed : colors.fg;   // empty: a red outline
+  gfx.drawRect(bodyX, y, kBodyW, kBodyH, edge);
+  gfx.fillRect(static_cast<int16_t>(bodyX + kBodyW), static_cast<int16_t>(y + 2), kNubW, kBodyH - 4, edge);
+  uint16_t fill = segments <= 1 ? kRed : kGreen;
+  for (uint8_t i = 0; i < segments; ++i) {
+    gfx.fillRect(static_cast<int16_t>(bodyX + 2 + i * 3), static_cast<int16_t>(y + 2), 2, kBodyH - 4, fill);
+  }
+  if (b.charging) {
+    int16_t bx = static_cast<int16_t>(bodyX - 7);
+    for (int16_t row = 0; row < 8; ++row) {
+      for (int16_t col = 0; col < 5; ++col) {
+        if ((kBolt[row] & (0x10 >> col)) != 0) {
+          gfx.drawPixel(static_cast<int16_t>(bx + col), static_cast<int16_t>(y + row), kYellow);
+        }
+      }
+    }
+  }
+}
 
 int16_t ppGachiHomeLinesTop(int16_t w, int16_t h)
 {
@@ -547,6 +545,9 @@ void ppGachiDrawBattle(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiBat
 {
   gfx.fillScreen(colors.bg);
   gfx.setTextWrap(false);
+  // A tall screen keeps the top line and the hints inside its safe margin.
+  bool tall = ppGachiLayoutIsTall(w, h);
+  int16_t topY = tall ? PP_GACHI_TALL_MARGIN : kTopY;
 
   // Top line: "VS NAME" on the left, the score on the right.
   PpCreature opp;
@@ -569,13 +570,13 @@ void ppGachiDrawBattle(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiBat
   // The score shares the title line when both fit at the large size, else it takes a line of its own.
   bool twoLines = (titleLen * kBigChar + scoreN * kSmallChar + kSmallChar > room);
   uint8_t titleSize = (titleLen * kBigChar <= room) ? 2 : 1;
-  printCut(gfx, kMargin, kTopY, title, cutLen(title, room / charW(titleSize)), titleSize, colors.fg);
-  int16_t scoreY = twoLines ? kTopY + 8 * titleSize + 4 : kTopY + 4;
+  printCut(gfx, kMargin, topY, title, cutLen(title, room / charW(titleSize)), titleSize, colors.fg);
+  int16_t scoreY = twoLines ? topY + 8 * titleSize + 4 : topY + 4;
   int16_t scoreX = twoLines ? kMargin : w - kMargin - scoreN * kSmallChar;
   printCut(gfx, scoreX, scoreY, score, scoreN, 1, colors.fg);
 
   // The two sprites side by side.
-  int16_t spriteTop = twoLines ? kTopY + 8 * titleSize + 18 : 26;
+  int16_t spriteTop = twoLines ? topY + 8 * titleSize + 18 : 26;
   int16_t spriteH = h * 38 / 100;
   int16_t colW = (w - 3 * kMargin) / 2;
   int16_t leftX = kMargin;
@@ -588,7 +589,7 @@ void ppGachiDrawBattle(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiBat
   const char* hintR = "B:next";
   int16_t hintChars = static_cast<int16_t>(strlen(hintL) + strlen(hintR) + 1);
   uint8_t hintSize = (hintChars * kBigChar <= w - 2 * kMargin) ? 2 : 1;
-  int16_t hintY = h - 8 * hintSize - 4;
+  int16_t hintY = tall ? h - PP_GACHI_TALL_MARGIN - 8 * hintSize : h - 8 * hintSize - 4;
   printCut(gfx, kMargin, hintY, hintL, cutLen(hintL, (w / 2) / charW(hintSize)), hintSize, colors.dim);
   int16_t hintRn = cutLen(hintR, (w / 2) / charW(hintSize));
   printCut(gfx, w - kMargin - hintRn * charW(hintSize), hintY, hintR, hintRn, hintSize, colors.dim);

@@ -230,6 +230,93 @@ static void testPips()
   CHECK(ppGachiTrackPips(10, 10) == 5);
 }
 
+// The no-pet text: two small lines around the name line, with clear rows between them.
+static void testWaitLines()
+{
+  PpGachiTallLayout L;
+  CHECK(ppGachiTallLayout(kW, kH, kM, L));
+  CHECK(inside(L.waitUpper, kW, kH, kM));
+  CHECK(inside(L.waitLower, kW, kH, kM));
+  CHECK(L.waitUpper.h >= 8 && L.waitLower.h >= 8);
+  // The font's ink is 7 rows of its 8: at least 4 clear rows between the two lines.
+  CHECK(L.waitLower.y >= L.waitUpper.y + 7 + 4);
+  const PpRect others[] = {L.topBar, L.stage, L.trackFood, L.trackJoy, L.trackXp, L.feed, L.play, L.battle, L.bottomLine};
+  for (const PpRect& r : others) {
+    CHECK(!overlap(L.waitUpper, r));
+    CHECK(!overlap(L.waitLower, r));
+  }
+  CHECK(!overlap(L.waitUpper, L.waitLower));
+  CHECK(ppGachiTextW("to meet your first pet", 1) <= L.waitLower.w);
+  CHECK(ppGachiTextW("Your next pet is", 1) <= L.waitUpper.w);
+}
+
+static void testTallTextSize()
+{
+  CHECK(ppTallTextSize("ABCD", 160, 80, 6) == 6);
+  CHECK(ppTallTextSize("ABCDEFG", 160, 80, 6) == 3);
+  CHECK(ppTallTextSize("ABCDEFGHIJ", 160, 80, 6) == 2);
+  CHECK(ppTallTextSize("ABCDEFGHIJ", 160, 80, 4) == 2);
+  CHECK(ppTallTextSize("AB", 160, 20, 6) == 2);       // the height limits it
+  CHECK(ppTallTextSize("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123", 160, 80, 6) == 1);   // too wide even at 1: 1, cut by the caller
+  CHECK(ppTallTextSize("", 160, 80, 4) == 4);
+}
+
+// The tall text status screen (PokeGachi off).
+static void testStatusLayout()
+{
+  PpStatusTallLayout S;
+  CHECK(!ppStatusTallScreen(240, 240, S));
+  CHECK(!ppStatusTallScreen(240, 200, S));
+  CHECK(ppStatusTallScreen(kW, kH, S));
+  CHECK(!ppStatusTallLayout(172, 150, kM, S));
+  CHECK(ppStatusTallLayout(kW, kH, 10, S));
+  CHECK(ppStatusTallLayout(kW, kH, kM, S));
+  const PpRect parts[] = {S.header, S.battery, S.name, S.link, S.sleepWord, S.sleepTime, S.counters, S.event,
+                          S.hintsTop, S.hintsBottom};
+  const int n = static_cast<int>(sizeof(parts) / sizeof(parts[0]));
+  for (int i = 0; i < n; ++i) {
+    CHECK(inside(parts[i], kW, kH, kM));
+    for (int j = i + 1; j < n; ++j) {
+      if (overlap(parts[i], parts[j])) {
+        std::printf("  status overlap %d %d\n", i, j);
+      }
+      CHECK(!overlap(parts[i], parts[j]));
+    }
+  }
+  // The band holds what ppStatusDrawLines redraws, and nothing of the frame.
+  CHECK(inside(S.band, kW, kH, kM));
+  CHECK(contains(S.band, S.link) && contains(S.band, S.sleepWord) && contains(S.band, S.sleepTime));
+  CHECK(contains(S.band, S.counters) && contains(S.band, S.event));
+  CHECK(!overlap(S.band, S.header) && !overlap(S.band, S.battery) && !overlap(S.band, S.name));
+  CHECK(!overlap(S.band, S.hintsTop) && !overlap(S.band, S.hintsBottom));
+  // Heights for the text sizes drawn.
+  CHECK(S.header.h >= 8 * PP_STATUS_TALL_HEADER_SIZE);
+  CHECK(S.link.h >= 8 * PP_STATUS_TALL_LINK_SIZE);
+  CHECK(S.sleepWord.h >= 8 * PP_STATUS_TALL_SLEEP_SIZE && S.sleepTime.h >= 8 * PP_STATUS_TALL_SLEEP_SIZE);
+  CHECK(S.counters.h >= 8 * PP_STATUS_TALL_COUNTERS_SIZE);
+  CHECK(S.event.h >= 8 * PP_STATUS_TALL_EVENT_SIZE);
+  CHECK(S.hintsTop.h >= 8 * PP_STATUS_TALL_HINT_SIZE && S.hintsBottom.h >= 8 * PP_STATUS_TALL_HINT_SIZE);
+  CHECK(S.battery.w >= PP_GACHI_BATTERY_ICON_W && S.battery.h >= PP_GACHI_BATTERY_ICON_H);
+  // The longest texts fit their rects.
+  CHECK(ppGachiTextW("PGP+ CLONE  10/10", PP_STATUS_TALL_HEADER_SIZE) <= S.header.w);
+  CHECK(ppGachiTextW("DISCONNECTED", PP_STATUS_TALL_LINK_SIZE) <= S.link.w);
+  CHECK(ppGachiTextW("sleep in", PP_STATUS_TALL_SLEEP_SIZE) <= S.sleepWord.w);
+  CHECK(ppGachiTextW("59:59", PP_STATUS_TALL_SLEEP_SIZE) <= S.sleepTime.w);
+  CHECK(ppGachiTextW("POKEMON FULL", PP_STATUS_TALL_EVENT_SIZE) <= S.event.w);
+  CHECK(ppTallTextSize("RESET - pair in GO", S.event.w, S.event.h, PP_STATUS_TALL_EVENT_SIZE) == 1);
+  CHECK(ppGachiTextW("RESET - pair in GO", 1) <= S.event.w);
+  char buf[40];
+  ppGachiCountersText(buf, sizeof(buf), 65535, 65535, 65535,
+                      static_cast<int16_t>(S.counters.w / ppGachiCharW(PP_STATUS_TALL_COUNTERS_SIZE)));
+  CHECK(ppGachiTextW(buf, PP_STATUS_TALL_COUNTERS_SIZE) <= S.counters.w);
+  // Two hints share the upper line with a gap; the third is under them.
+  CHECK(ppGachiTextW("A hold: reset", PP_STATUS_TALL_HINT_SIZE) + ppGachiCharW(PP_STATUS_TALL_HINT_SIZE) +
+            ppGachiTextW("B: wake", PP_STATUS_TALL_HINT_SIZE) <= S.hintsTop.w);
+  CHECK(ppGachiTextW("A+B: menu", PP_STATUS_TALL_HINT_SIZE) <= S.hintsBottom.w);
+  // The three hints in one line would not fit: that is why there are two.
+  CHECK(ppGachiTextW("A hold: reset  A+B: menu  B: wake", PP_STATUS_TALL_HINT_SIZE) > S.hintsTop.w);
+}
+
 int main()
 {
   testIsTall();
@@ -240,6 +327,9 @@ int main()
   testStringsFit();
   testCounters();
   testPips();
+  testWaitLines();
+  testTallTextSize();
+  testStatusLayout();
   if (failures == 0) {
     std::printf("layout: all passed\n");
   }

@@ -55,6 +55,7 @@ struct PpGachiTallLayout {
   PpRect trackFood, trackJoy, trackXp;   // word and five pips, left of their button
   PpRect feed, play, battle;             // the touch buttons, one per track row
   PpRect bottomLine;  // counters, or the countdown or warning text in their place
+  PpRect waitUpper, waitLower;   // no pet: the two small lines of the waiting text, around nameLine
 };
 
 // The layout inside a margin on a w x h screen. False when it does not fit (then
@@ -83,3 +84,41 @@ void ppGachiTallButtonLabel(char* buf, size_t cap, PpGachiTouchId id, uint8_t co
 // ("caught 120 fled 30 spun 8"), else short ("C 999  F 999  S 999", then
 // "C 999 F 999 S 999"), else cut. Cut to the buffer too.
 void ppGachiCountersText(char* buf, size_t cap, unsigned caught, unsigned fled, unsigned spun, int16_t maxChars);
+
+// Largest text size from 1 to maxSize at which s is at most roomW wide and one
+// line of it at most roomH tall; 1 when none is (the caller cuts the text then).
+uint8_t ppTallTextSize(const char* s, int16_t roomW, int16_t roomH, uint8_t maxSize);
+
+// ---------------------------------------------------------------- tall text status screen
+
+// The plain text home screen (PokeGachi off) on a tall screen, drawn by
+// pp_status_draw.cpp: the header and battery, the identity name, the lines band
+// (link word, the sleep countdown in two lines, counters, last event) and two hint
+// lines at the bottom, everything inside the margin.
+static constexpr uint8_t PP_STATUS_TALL_HEADER_SIZE = 1;     // "PGP+ CLONE  1/3"
+static constexpr uint8_t PP_STATUS_TALL_NAME_MAX_SIZE = 6;   // the identity name, as large as fits
+static constexpr uint8_t PP_STATUS_TALL_LINK_SIZE = 2;       // WAITING, CONNECTED, DISCONNECTED
+static constexpr uint8_t PP_STATUS_TALL_SLEEP_SIZE = 2;      // "sleep in" over "MM:SS"
+static constexpr uint8_t PP_STATUS_TALL_COUNTERS_SIZE = 1;   // ppGachiCountersText
+static constexpr uint8_t PP_STATUS_TALL_EVENT_SIZE = 2;      // last event; size 1 when it does not fit
+static constexpr uint8_t PP_STATUS_TALL_HINT_SIZE = 1;
+
+struct PpStatusTallLayout {
+  PpRect header;       // first line, left
+  PpRect battery;      // first line, right
+  PpRect name;         // the identity name, centred
+  PpRect band;         // what ppStatusDrawLines redraws (and the reset bar covers)
+  PpRect link;         // link word
+  PpRect sleepWord;    // "sleep in"
+  PpRect sleepTime;    // "MM:SS"
+  PpRect counters;
+  PpRect event;        // last event
+  PpRect hintsTop;     // "A hold: reset" left, "B: wake" right
+  PpRect hintsBottom;  // "A+B: menu" centred
+};
+
+bool ppStatusTallLayout(int16_t w, int16_t h, int16_t margin, PpStatusTallLayout& out);
+
+// True and the layout when the screen is tall and the layout fits inside
+// PP_GACHI_TALL_MARGIN; false means the CLUE's text screen.
+bool ppStatusTallScreen(int16_t w, int16_t h, PpStatusTallLayout& out);

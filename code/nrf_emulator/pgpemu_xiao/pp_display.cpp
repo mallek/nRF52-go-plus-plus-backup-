@@ -186,8 +186,8 @@ static void presentLines(bool gachi)
   if (screenBuffered()) {
     PpScreen& s = ppScreen();
     int16_t h = s.height();
-    int16_t top = gachi ? ppGachiHomeLinesTop(s.width(), h) : ppStatusLinesTop(h);
-    int16_t bandH = gachi ? static_cast<int16_t>(h - top) : ppStatusLinesHeight(h);
+    int16_t top = gachi ? ppGachiHomeLinesTop(s.width(), h) : ppStatusLinesTop(s.width(), h);
+    int16_t bandH = gachi ? static_cast<int16_t>(h - top) : ppStatusLinesHeight(s.width(), h);
     s.present(0, top, s.width(), bandH);
   }
 }
@@ -545,8 +545,8 @@ static void drawResetHold(uint32_t heldMs, bool first)
 {
   PpScreen& s = ppScreen();
   // The text screen's lines band.
-  int16_t top = ppStatusLinesTop(s.height());
-  int16_t bandH = ppStatusLinesHeight(s.height());
+  int16_t top = ppStatusLinesTop(s.width(), s.height());
+  int16_t bandH = ppStatusLinesHeight(s.width(), s.height());
   if (ppGachiEnabled()) {
     top = ppGachiHomeLinesTop(s.width(), s.height());
     bandH = static_cast<int16_t>(s.height() - top);

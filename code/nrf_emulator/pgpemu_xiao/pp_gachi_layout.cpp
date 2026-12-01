@@ -106,6 +106,12 @@ bool ppGachiTallLayout(int16_t w, int16_t h, int16_t margin, PpGachiTallLayout& 
   // The stage takes what is left between the top bar and the name.
   const int16_t stageY = static_cast<int16_t>(out.topBar.y + out.topBar.h + kGap);
   out.stage = rect(x0, stageY, innerW, static_cast<int16_t>(out.nameLine.y - kGap - stageY));
+
+  // The no-pet text: one small line reaching up into the gap over the name line,
+  // the other down into the gap under it, so there are clear rows between them.
+  const int16_t waitH = lineH(1);
+  out.waitUpper = rect(x0, static_cast<int16_t>(out.nameLine.y - kGap / 2), innerW, waitH);
+  out.waitLower = rect(x0, static_cast<int16_t>(out.nameLine.y + out.nameLine.h + kGap / 2 - waitH), innerW, waitH);
   return out.stage.h >= kStageMinH;
 }
 
@@ -185,4 +191,67 @@ void ppGachiCountersText(char* buf, size_t cap, unsigned caught, unsigned fled, 
     }
   }
   copyCut(buf, cap, text, maxChars);   // the last, shortest form, cut
+}
+
+uint8_t ppTallTextSize(const char* s, int16_t roomW, int16_t roomH, uint8_t maxSize)
+{
+  for (uint8_t size = maxSize; size > 1; --size) {
+    if (ppGachiTextW(s, size) <= roomW && lineH(size) <= roomH) {
+      return size;
+    }
+  }
+  return 1;
+}
+
+bool ppStatusTallLayout(int16_t w, int16_t h, int16_t margin, PpStatusTallLayout& out)
+{
+  static constexpr int16_t kNameH = 80;        // the name's area: size 6 with room around it
+  static constexpr int16_t kSleepLineGap = 4;  // between "sleep in" and the time
+  const int16_t x0 = margin;
+  const int16_t y0 = margin;
+  const int16_t innerW = static_cast<int16_t>(w - 2 * margin);
+  const int16_t bottom = static_cast<int16_t>(h - margin);
+  if (margin < 0 || innerW < ppGachiTextW("DISCONNECTED", PP_STATUS_TALL_LINK_SIZE)) {
+    return false;
+  }
+
+  const int16_t headerH = lineH(PP_STATUS_TALL_HEADER_SIZE);
+  out.battery = rect(static_cast<int16_t>(x0 + innerW - PP_GACHI_BATTERY_ICON_W), y0, PP_GACHI_BATTERY_ICON_W,
+                     PP_GACHI_BATTERY_ICON_H);
+  out.header = rect(x0, y0, static_cast<int16_t>(innerW - PP_GACHI_BATTERY_ICON_W - kGap), headerH);
+  out.name = rect(x0, static_cast<int16_t>(y0 + headerH + kGap), innerW, kNameH);
+
+  // From the bottom up: the two hint lines.
+  const int16_t hintH = lineH(PP_STATUS_TALL_HINT_SIZE);
+  out.hintsBottom = rect(x0, static_cast<int16_t>(bottom - hintH), innerW, hintH);
+  out.hintsTop = rect(x0, static_cast<int16_t>(out.hintsBottom.y - kGap - hintH), innerW, hintH);
+
+  // The band between the name and the hints, its five blocks spread evenly in it.
+  const int16_t bandY = static_cast<int16_t>(out.name.y + out.name.h + kGap);
+  out.band = rect(x0, bandY, innerW, static_cast<int16_t>(out.hintsTop.y - kGap - bandY));
+  const int16_t linkH = lineH(PP_STATUS_TALL_LINK_SIZE);
+  const int16_t sleepH = lineH(PP_STATUS_TALL_SLEEP_SIZE);
+  const int16_t countersH = lineH(PP_STATUS_TALL_COUNTERS_SIZE);
+  const int16_t eventH = lineH(PP_STATUS_TALL_EVENT_SIZE);
+  const int16_t content = static_cast<int16_t>(linkH + 2 * sleepH + kSleepLineGap + countersH + eventH);
+  const int16_t gap = static_cast<int16_t>((out.band.h - content) / 5);
+  if (gap < 2) {
+    return false;
+  }
+  int16_t y = static_cast<int16_t>(bandY + gap);
+  out.link = rect(x0, y, innerW, linkH);
+  y = static_cast<int16_t>(y + linkH + gap);
+  out.sleepWord = rect(x0, y, innerW, sleepH);
+  y = static_cast<int16_t>(y + sleepH + kSleepLineGap);
+  out.sleepTime = rect(x0, y, innerW, sleepH);
+  y = static_cast<int16_t>(y + sleepH + gap);
+  out.counters = rect(x0, y, innerW, countersH);
+  y = static_cast<int16_t>(y + countersH + gap);
+  out.event = rect(x0, y, innerW, eventH);
+  return true;
+}
+
+bool ppStatusTallScreen(int16_t w, int16_t h, PpStatusTallLayout& out)
+{
+  return ppGachiLayoutIsTall(w, h) && ppStatusTallLayout(w, h, PP_GACHI_TALL_MARGIN, out);
 }
