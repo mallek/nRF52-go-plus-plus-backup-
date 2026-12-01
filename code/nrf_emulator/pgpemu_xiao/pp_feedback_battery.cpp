@@ -2,6 +2,7 @@
 #include <nrf_gpio.h>
 #include <nrf_soc.h>
 
+#include "pp_battery_logic.h"
 #include "pp_board.h"
 #include "pp_feedback_battery.h"
 #include "pp_feedback_logic.h"
@@ -67,11 +68,7 @@ bool ppFeedbackBatteryUpdate(uint32_t nowMs)
 
   uint16_t mv = readMillivolts();
   // Light smoothing so the gauge does not flicker between segments.
-  if (state.millivolts == 0) {
-    state.millivolts = mv;
-  } else {
-    state.millivolts = static_cast<uint16_t>((state.millivolts * 3u + mv) / 4u);
-  }
+  state.millivolts = ppBatterySmooth(state.millivolts, mv);
   state.percent = ppBatteryPercentFromMillivolts(state.millivolts);
   state.charging = nrf_gpio_pin_read(PP_CHARGE_RAW_PIN) == 0;
   state.usbPresent = readUsbPresent();
