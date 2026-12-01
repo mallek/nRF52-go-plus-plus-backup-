@@ -158,7 +158,7 @@ static void testScreenActionAnimationsOff()
 
 static PpScreenContext ctx(bool lit, bool anim, bool gachi, bool pet, bool refused)
 {
-  PpScreenContext c = { lit, anim, gachi, pet, refused };
+  PpScreenContext c = { lit, anim, gachi, pet, refused, false };
   return c;
 }
 
@@ -294,6 +294,46 @@ static void testPokestopNearbyIgnored()
   CHECK(a.kind == PP_SCREEN_NOTHING);
 }
 
+static PpScreenContext noDevCtx(bool lit, bool gachi, bool anim)
+{
+  PpScreenContext c = { lit, anim, gachi, true, false, true };
+  return c;
+}
+
+static void testNoDeviceAnims()
+{
+  for (int e = 0; e <= PP_FEEDBACK_SPIN_FAILED; ++e) {
+    PpFeedbackEvent ev = static_cast<PpFeedbackEvent>(e);
+    for (int lit = 0; lit < 2; ++lit) {
+      for (int g = 0; g < 2; ++g) {
+        for (int an = 0; an < 2; ++an) {
+          CHECK(ppEventScreenActionFor(ev, noDevCtx(lit != 0, g != 0, an != 0)).kind != PP_SCREEN_ANIM);
+        }
+      }
+    }
+  }
+  // PokeGachi off: READY on a dark screen lights home; the rest do nothing.
+  CHECK(ppEventScreenActionFor(PP_FEEDBACK_READY, noDevCtx(false, false, true)).kind == PP_SCREEN_LIGHT_HOME);
+  CHECK(ppEventScreenActionFor(PP_FEEDBACK_READY, noDevCtx(true, false, true)).kind == PP_SCREEN_NOTHING);
+  PpScreenContext pet = noDevCtx(false, true, true);
+  pet.petOnStage = false;
+  CHECK(ppEventScreenActionFor(PP_FEEDBACK_READY, pet).kind == PP_SCREEN_LIGHT_HOME);
+  pet.petOnStage = true;
+  PpScreenAction ra = ppEventScreenActionFor(PP_FEEDBACK_READY, pet);
+  CHECK(ra.kind == PP_SCREEN_LIGHT_HOME && ra.lightScreen);
+  PpFeedbackEvent three[3] = { PP_FEEDBACK_CAUGHT, PP_FEEDBACK_FLED, PP_FEEDBACK_POKESTOP_SPUN };
+  for (PpFeedbackEvent ev : three) {
+    CHECK(ppEventScreenActionFor(ev, noDevCtx(false, false, true)).kind == PP_SCREEN_NOTHING);
+    CHECK(ppEventScreenActionFor(ev, noDevCtx(false, true, true)).kind == PP_SCREEN_NOTHING);
+    CHECK(ppEventScreenActionFor(ev, noDevCtx(true, false, true)).kind == PP_SCREEN_NOTHING);
+    CHECK(ppEventScreenActionFor(ev, noDevCtx(true, false, false)).kind == PP_SCREEN_NOTHING);
+    PpScreenAction a = ppEventScreenActionFor(ev, noDevCtx(true, true, true));
+    CHECK(a.kind == PP_SCREEN_PET_REACTION);
+  }
+  // Warnings still light a dark screen.
+  CHECK(ppEventScreenActionFor(PP_FEEDBACK_BAG_FULL, noDevCtx(false, false, true)).kind == PP_SCREEN_LIGHT_WARNING);
+}
+
 int main()
 {
   testForMatchesOldWhenGachiOff();
@@ -316,6 +356,7 @@ int main()
   testDarkScreenWake();
   testScreenActionAnimationsOn();
   testScreenActionAnimationsOff();
+  testNoDeviceAnims();
   if (failures == 0) {
     std::printf("anim_logic: all passed\n");
     return 0;

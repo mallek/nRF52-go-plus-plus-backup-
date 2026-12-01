@@ -1496,6 +1496,7 @@ void ppDisplayOnEvent(PpFeedbackEvent event)
   ctx.backlightOn = backlightOn;
   ctx.animationsOn = ppSettings().animations;
   ctx.gachiOn = ppGachiEnabled();
+  ctx.noDeviceAnims = PP_HAS_DEVICE_ANIMS == 0;
   // A pet whose arrival card is still to come is not on the stage yet: the
   // card is that catch's reaction.
   ctx.petOnStage = st.hasPet && !st.arrivalPending;

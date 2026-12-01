@@ -1,0 +1,110 @@
+// Host test for pp_menu_items: the settings menu rows, with and without a Backlight row.
+// Built by tests/run.sh (menuitems) with the preview stubs for the flash-backed units.
+
+#include <cstdio>
+#include <cstring>
+
+#include "menu_stubs.h"
+#include "pp_board.h"
+#include "pp_menu_items.h"
+#include "pp_settings.h"
+
+static int failures = 0;
+
+#define CHECK(cond)                                                    \
+  do {                                                                 \
+    if (!(cond)) {                                                     \
+      std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);      \
+      ++failures;                                                      \
+    }                                                                  \
+  } while (0)
+
+// Labels of the rows the user sees on the top page (hidden rows left out).
+static int topLabels(const PpMenu& m, const char* out[8])
+{
+  int n = 0;
+  const PpMenuPage& p = m.pages[0];
+  for (uint8_t i = 0; i < p.itemCount; ++i) {
+    if (m.provider->hidden != nullptr && m.provider->hidden(0, i)) {
+      continue;
+    }
+    out[n++] = p.items[i].label;
+  }
+  return n;
+}
+
+static void testTodaysMenuWithoutDimming()
+{
+  gStubGachiEnabled = false;
+  const char* l[8];
+  int n = topLabels(ppSettingsMenuFor(false), l);
+  CHECK(n == 4);
+  CHECK(std::strcmp(l[0], "Identity") == 0);
+  CHECK(std::strcmp(l[1], "Animations") == 0);
+  CHECK(std::strcmp(l[2], "Screen sleep") == 0);
+  CHECK(std::strcmp(l[3], "PokeGachi") == 0);
+  CHECK(&ppSettingsMenuFor(PP_HAS_BACKLIGHT_DIM != 0) == &ppSettingsMenu());
+  CHECK(&ppSettingsMenu() == &ppSettingsMenuFor(false));  // the CLUE cannot dim
+  gStubGachiEnabled = true;
+  n = topLabels(ppSettingsMenuFor(false), l);
+  CHECK(n == 4);
+  CHECK(std::strcmp(l[3], "PokeGachi") == 0);
+}
+
+static void testBacklightRow()
+{
+  const PpMenu& m = ppSettingsMenuFor(true);
+  for (int g = 0; g < 2; ++g) {
+    gStubGachiEnabled = (g == 1);
+    const char* l[8];
+    int n = topLabels(m, l);
+    CHECK(n == 5);
+    CHECK(std::strcmp(l[2], "Screen sleep") == 0);
+    CHECK(std::strcmp(l[3], "Backlight") == 0);
+    CHECK(std::strcmp(l[4], "PokeGachi") == 0);
+  }
+  const PpMenuItem& row = m.pages[0].items[3];
+  CHECK(row.kind == PP_MENU_CHOICE);
+  CHECK(m.provider->choiceCount(row.id) == 3);
+  CHECK(std::strcmp(m.provider->choiceText(row.id, 0), "LOW") == 0);
+  CHECK(std::strcmp(m.provider->choiceText(row.id, 1), "MID") == 0);
+  CHECK(std::strcmp(m.provider->choiceText(row.id, 2), "HIGH") == 0);
+  CHECK(m.provider->choiceCurrent(row.id) == 1);
+  m.provider->choiceSet(row.id, 2);
+  CHECK(ppSettings().backlight == 2);
+}
+
+static void testPokegachiRowStillWorksOnBothMenus()
+{
+  for (int dim = 0; dim < 2; ++dim) {
+    const PpMenu& m = ppSettingsMenuFor(dim != 0);
+    uint8_t row = dim != 0 ? 5 : 4;  // Back, Identity, Animations, Screen sleep, [Backlight], PokeGachi
+    gStubGachiEnabled = false;
+    PpMenuState st = {};
+    ppMenuOpen(st, m, 1000);
+    CHECK(ppMenuRowCount(st, m) == row + 1);
+    PpMenuResult r = ppMenuSelectRow(st, m, row, 1000);
+    CHECK(r.outcome == PP_MENU_OUT_ACTION);
+    CHECK(r.id == PP_MENU_ACTION_GACHI_ENABLE);
+    gStubGachiEnabled = true;
+    ppMenuOpen(st, m, 1000);
+    CHECK(ppMenuRowCount(st, m) == row + 1);
+    r = ppMenuSelectRow(st, m, row, 1000);
+    CHECK(r.outcome == PP_MENU_OUT_REDRAW);
+    CHECK(st.depth == 1);
+    CHECK(st.page[1] == ppMenuPagePokegachi());
+  }
+}
+
+int main()
+{
+  testTodaysMenuWithoutDimming();
+  testBacklightRow();
+  testPokegachiRowStillWorksOnBothMenus();
+  if (failures == 0) {
+    std::printf("menu_items: all passed\n");
+    return 0;
+  }
+  std::printf("menu_items: %d failure(s)\n", failures);
+  return 1;
+}

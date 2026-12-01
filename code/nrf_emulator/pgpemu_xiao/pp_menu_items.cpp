@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 
+#include "pp_board.h"
 #include "pp_gachi.h"
 #include "pp_gachi_sprites.h"
 #include "pp_identity.h"
@@ -21,7 +22,8 @@ enum : uint8_t {
   kIdReset,
   kIdSpecies,
   kIdGachiSettings,
-  kIdPack = 30  // clear of the ACTION ids (10 and up) that share the value text switch
+  kIdPack = 30,  // clear of the ACTION ids (10 and up) that share the value text switch
+  kIdBacklight = 31
 };
 
 static constexpr uint8_t kPageIdentity = 1;
@@ -69,6 +71,7 @@ static const char* const kOnOff[] = { "ON", "OFF" };
 static const char* const kOffOn[] = { "OFF", "ON" };
 // Same order as the times in pp_settings_logic.cpp.
 static const char* const kScreenSleep[PP_SCREEN_SLEEP_COUNT] = { "10s", "30s", "1m", "2m" };
+static const char* const kBacklight[PP_BACKLIGHT_COUNT] = { "LOW", "MID", "HIGH" };
 
 static uint8_t getAnimations()
 {
@@ -100,10 +103,21 @@ static void setScreenSleep(uint8_t n)
   ppSettingsSetScreenSleep(n);
 }
 
+static uint8_t getBacklight()
+{
+  return ppSettings().backlight;
+}
+
+static void setBacklight(uint8_t n)
+{
+  ppSettingsSetBacklight(n);
+}
+
 static const ChoiceSetting kChoices[] = {
   { kIdAnimations, 2, kOnOff, getAnimations, setAnimations },
   { kIdEnabled, 2, kOffOn, getEnabled, setEnabled },
   { kIdScreenSleep, PP_SCREEN_SLEEP_COUNT, kScreenSleep, getScreenSleep, setScreenSleep },
+  { kIdBacklight, PP_BACKLIGHT_COUNT, kBacklight, getBacklight, setBacklight },
 };
 
 static const ChoiceSetting* findChoice(uint8_t id)
@@ -309,13 +323,13 @@ static uint8_t listActive(uint8_t listId)
 // Rows that come and go. The settings menu shows one PokeGachi row: a switch
 // while the game is off, a way in while it is on. The PokeGachi page shows
 // Evolve (or Retire) only when the pet is ready for it.
-static bool hidden(uint8_t page, uint8_t item)
+static bool hiddenAt(uint8_t page, uint8_t item, uint8_t topShift)
 {
   if (page == 0) {
-    if (item == kTopItemGachiOff) {
+    if (item == kTopItemGachiOff + topShift) {
       return ppGachiEnabled();
     }
-    if (item == kTopItemGachiOn) {
+    if (item == kTopItemGachiOn + topShift) {
       return !ppGachiEnabled();
     }
     return false;
@@ -329,9 +343,24 @@ static bool hidden(uint8_t page, uint8_t item)
   return false;
 }
 
+// The top page of a board that can dim has one more row (Backlight) before the PokeGachi rows,
+// so those two sit one place later and need their own provider.
+static bool hidden(uint8_t page, uint8_t item)
+{
+  return hiddenAt(page, item, 0);
+}
+
+static bool hiddenDim(uint8_t page, uint8_t item)
+{
+  return hiddenAt(page, item, 1);
+}
+
 static const PpMenuProvider kProvider = { choiceCount, choiceCurrent, choiceText, choiceSet,
                                           valueText,   listCount,     listText,   listActive,
                                           labelText,   hidden };
+static const PpMenuProvider kProviderDim = { choiceCount, choiceCurrent, choiceText, choiceSet,
+                                             valueText,   listCount,     listText,   listActive,
+                                             labelText,   hiddenDim };
 
 static const PpMenuItem kTopItems[] = {
   { "Identity", PP_MENU_SUBMENU, kIdIdentity, kPageIdentity },
@@ -339,6 +368,16 @@ static const PpMenuItem kTopItems[] = {
   { "Screen sleep", PP_MENU_CHOICE, kIdScreenSleep, 0 },
   { "PokeGachi", PP_MENU_ACTION, PP_MENU_ACTION_GACHI_ENABLE, 0 },      // kTopItemGachiOff
   { "PokeGachi", PP_MENU_SUBMENU, kIdPokegachi, kPagePokegachi },       // kTopItemGachiOn
+};
+
+// The same page with a Backlight row after Screen sleep: boards that can dim their backlight.
+static const PpMenuItem kTopItemsDim[] = {
+  { "Identity", PP_MENU_SUBMENU, kIdIdentity, kPageIdentity },
+  { "Animations", PP_MENU_CHOICE, kIdAnimations, 0 },
+  { "Screen sleep", PP_MENU_CHOICE, kIdScreenSleep, 0 },
+  { "Backlight", PP_MENU_CHOICE, kIdBacklight, 0 },
+  { "PokeGachi", PP_MENU_ACTION, PP_MENU_ACTION_GACHI_ENABLE, 0 },      // kTopItemGachiOff + 1
+  { "PokeGachi", PP_MENU_SUBMENU, kIdPokegachi, kPagePokegachi },       // kTopItemGachiOn + 1
 };
 
 static const PpMenuItem kGachiItems[] = {
@@ -381,13 +420,32 @@ static const PpMenuPage kPages[] = {
   { "PACK", nullptr, 0, PP_MENU_LIST_PACKS },
 };
 
+// Page 0 differs between the two menus; every other page is shared by index.
+static const PpMenuPage kPagesDim[] = {
+  { "SETTINGS", kTopItemsDim, sizeof(kTopItemsDim) / sizeof(kTopItemsDim[0]), 0 },
+  { "IDENTITY", nullptr, 0, PP_MENU_ACTION_IDENTITY },
+  { "POKEGACHI", kGachiItems, sizeof(kGachiItems) / sizeof(kGachiItems[0]), 0 },
+  { "POKEDEX", kPokedexItems, sizeof(kPokedexItems) / sizeof(kPokedexItems[0]), 0 },
+  { "SPECIES", nullptr, 0, PP_MENU_LIST_POKEDEX },
+  { "SANCTUARY", nullptr, 0, PP_MENU_LIST_SANCTUARY },
+  { "SETTINGS", kGachiSettingsItems, sizeof(kGachiSettingsItems) / sizeof(kGachiSettingsItems[0]), 0 },
+  { "RESET GAME?", kResetItems, sizeof(kResetItems) / sizeof(kResetItems[0]), 0 },
+  { "PACK", nullptr, 0, PP_MENU_LIST_PACKS },
+};
+
 static const PpMenu kMenu = { kPages, sizeof(kPages) / sizeof(kPages[0]), &kProvider, "A:select", "B:next" };
+static const PpMenu kMenuDim = { kPagesDim, sizeof(kPagesDim) / sizeof(kPagesDim[0]), &kProviderDim, "A:select", "B:next" };
 
 }  // namespace
 
+const PpMenu& ppSettingsMenuFor(bool canDim)
+{
+  return canDim ? kMenuDim : kMenu;
+}
+
 const PpMenu& ppSettingsMenu()
 {
-  return kMenu;
+  return ppSettingsMenuFor(PP_HAS_BACKLIGHT_DIM != 0);
 }
 
 uint8_t ppMenuPagePokegachi()

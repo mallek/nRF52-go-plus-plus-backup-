@@ -29,12 +29,12 @@ static void testDefaults()
 
 static void testRoundTrip()
 {
-  PpSettings s = { false, true, 3, "" };
+  PpSettings s = { false, true, 3, 1, "" };
   uint8_t buf[PP_SETTINGS_MAX_RECORD];
   size_t n = ppSettingsPack(s, buf, sizeof(buf));
-  CHECK(n == 14);  // version, len=11, 3 fields, 8 pack bytes, checksum
+  CHECK(n == 15);  // version, len=12, 4 fields, 8 pack bytes, checksum
   CHECK(buf[0] == PP_SETTINGS_VERSION);
-  CHECK(buf[1] == 11);
+  CHECK(buf[1] == 12);
   PpSettings out = ppSettingsDefaults();
   CHECK(ppSettingsUnpack(buf, n, out));
   CHECK(out.animations == false && out.pokegachi == true);
@@ -57,7 +57,7 @@ static void testPackIdRoundTrips()
   s.screenSleep = 2;
   uint8_t buf[PP_SETTINGS_MAX_RECORD];
   size_t n = ppSettingsPack(s, buf, sizeof(buf));
-  CHECK(n == 14);
+  CHECK(n == 15);
   PpSettings out = ppSettingsDefaults();
   CHECK(ppSettingsUnpack(buf, n, out));
   CHECK(std::strcmp(out.pack, "standin") == 0);
@@ -118,10 +118,10 @@ static void testPackTooSmall()
 
 static void testRejects()
 {
-  PpSettings s = { false, true, 0, "" };
+  PpSettings s = { false, true, 0, 1, "" };
   uint8_t buf[PP_SETTINGS_MAX_RECORD];
   size_t n = ppSettingsPack(s, buf, sizeof(buf));
-  PpSettings out = { false, true, 0, "" };
+  PpSettings out = { false, true, 0, 1, "" };
   CHECK(!ppSettingsUnpack(buf, 0, out));  // empty file
   CHECK(out.animations == true && out.pokegachi == false);
   CHECK(!ppSettingsUnpack(buf, n - 1, out));  // truncated
@@ -139,7 +139,7 @@ static void testOlderShortRecord()
   // A record written when only `animations` existed.
   uint8_t rec[4] = { PP_SETTINGS_VERSION, 1, 0, 0 };
   rec[3] = static_cast<uint8_t>((rec[0] + rec[1] + rec[2]) ^ 0xA5);
-  PpSettings out = { true, true, 0, "" };
+  PpSettings out = { true, true, 0, 1, "" };
   CHECK(ppSettingsUnpack(rec, sizeof(rec), out));
   CHECK(out.animations == false);
   CHECK(out.pokegachi == false);  // default for the missing field
@@ -179,10 +179,70 @@ static void testScreenSleep()
   // default screen sleep.
   uint8_t old[5] = { PP_SETTINGS_VERSION, 2, 0, 1, 0 };
   old[4] = static_cast<uint8_t>((old[0] + old[1] + old[2] + old[3]) ^ 0xA5);
-  PpSettings out2 = { true, false, 3, "" };
+  PpSettings out2 = { true, false, 3, 1, "" };
   CHECK(ppSettingsUnpack(old, sizeof(old), out2));
   CHECK(out2.animations == false && out2.pokegachi == true);
   CHECK(out2.screenSleep == 1);
+}
+
+// A record exactly as today's CLUE build writes it: version 1, payload length 11
+// (three fields then the 8 pack id bytes), checksum. It must keep loading.
+static uint8_t handChecksum(const uint8_t* b, size_t n)
+{
+  uint8_t sum = 0;
+  for (size_t i = 0; i < n; ++i) {
+    sum = static_cast<uint8_t>(sum + b[i]);
+  }
+  return static_cast<uint8_t>(sum ^ 0xA5);
+}
+
+static void testVersionOneRecordFromTheClueBuild()
+{
+  uint8_t rec[14] = { 1, 11, 0, 1, 2, 's', 'h', 'a', 'p', 'e', 's', 0, 0, 0 };
+  rec[13] = handChecksum(rec, 13);
+  PpSettings out = ppSettingsDefaults();
+  CHECK(ppSettingsUnpack(rec, sizeof(rec), out));
+  CHECK(out.animations == false);
+  CHECK(out.pokegachi == true);
+  CHECK(out.screenSleep == 2);
+  CHECK(out.backlight == 1);
+  CHECK(std::strcmp(out.pack, "shapes") == 0);
+}
+
+static void testBacklight()
+{
+  PpSettings d = ppSettingsDefaults();
+  CHECK(d.backlight == 1);
+  CHECK(PP_BACKLIGHT_COUNT == 3);
+  CHECK(ppSettingsBacklightLevel(d) == 130);
+  for (uint8_t b = 0; b < PP_BACKLIGHT_COUNT; ++b) {
+    PpSettings s = ppSettingsDefaults();
+    s.backlight = b;
+    std::strcpy(s.pack, "abc12");
+    uint8_t buf[PP_SETTINGS_MAX_RECORD];
+    size_t n = ppSettingsPack(s, buf, sizeof(buf));
+    CHECK(n == 15);
+    CHECK(buf[1] == 12);
+    PpSettings out = ppSettingsDefaults();
+    CHECK(ppSettingsUnpack(buf, n, out));
+    CHECK(out.backlight == b);
+    CHECK(std::strcmp(out.pack, "abc12") == 0);
+    CHECK(out.screenSleep == 1);
+  }
+  PpSettings s = ppSettingsDefaults();
+  s.backlight = 0;
+  CHECK(ppSettingsBacklightLevel(s) == 40);
+  s.backlight = 2;
+  CHECK(ppSettingsBacklightLevel(s) == 255);
+  s.backlight = 9;
+  CHECK(ppSettingsBacklightLevel(s) == 130);
+  // A saved backlight of 9 is refused: the default stays.
+  uint8_t rec[15] = { PP_SETTINGS_VERSION, 12, 1, 0, 1, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+  rec[14] = handChecksum(rec, 14);
+  PpSettings out = { false, true, 3, 0, "" };
+  CHECK(ppSettingsUnpack(rec, sizeof(rec), out));
+  CHECK(out.backlight == 1);
+  CHECK(out.animations == true);
 }
 
 int main()
@@ -197,6 +257,8 @@ int main()
   testOlderShortRecord();
   testOutOfRangeFieldKeepsDefault();
   testScreenSleep();
+  testVersionOneRecordFromTheClueBuild();
+  testBacklight();
   if (failures == 0) {
     std::printf("settings_logic: all passed\n");
     return 0;
