@@ -913,6 +913,61 @@ void drawMenuScene(int16_t w, int16_t h, const PpMenuState& st, const char* name
   }
 }
 
+// The tap geometry matches the drawing (no files written): every pixel of a menu row's
+// highlight maps back to that row through ppMenuRowAt, and the battle's highlighted pick
+// lies inside that pick's tap zone, on the CLUE's screen and the 1.47's.
+void checkTapGeometry() {
+  struct Size { int16_t w, h; };
+  const Size sizes[] = {{240, 240}, {172, 320}};
+  for (const Size& sz : sizes) {
+    PpMenuState st;
+    ppMenuOpen(st, ppSettingsMenu(), 1000);
+    uint8_t rows = ppMenuRowCount(st, ppSettingsMenu());
+    for (uint8_t r = 0; r < rows; ++r) {
+      st.cursor[st.depth] = r;
+      PpMenuView view;
+      ppMenuBuildView(st, ppSettingsMenu(), ppMenuRowsThatFit(sz.h), view);
+      Canvas c(sz.w, sz.h);
+      ppMenuDraw(c, sz.w, sz.h, view, kColors);
+      int16_t want = static_cast<int16_t>(r - view.firstRow);
+      int lit = 0;
+      for (int16_t y = 0; y < sz.h; ++y) {
+        // Left of the text, inside the highlight.
+        if (c.at(7, y) == kColors.accent) {
+          ++lit;
+          CHECK(ppMenuRowAt(sz.h, y) == want);
+        }
+      }
+      CHECK(lit > 0);
+    }
+    PpGachiBattleLayout bl;
+    ppGachiBattleLayout(sz.w, sz.h, bl);
+    PpTouchZone zones[PP_GACHI_BATTLE_PICKS];
+    CHECK(ppGachiBattleZones(bl, zones) == PP_GACHI_BATTLE_PICKS);
+    for (uint8_t pick = 0; pick < PP_PICK_COUNT; ++pick) {
+      PpGachiBattle b;
+      ppGachiBattleBegin(b, 5);
+      for (uint8_t k = 0; k < pick; ++k) {
+        ppGachiBattleNext(b);
+      }
+      Canvas c(sz.w, sz.h);
+      ppGachiDrawBattle(c, sz.w, sz.h, b, false, 4, false, kColors);
+      int lit = 0;
+      // From just above the pick row down: the sprites above may hold the accent colour.
+      for (int16_t y = static_cast<int16_t>(bl.picks[0].y - 4); y < sz.h; ++y) {
+        for (int16_t x = 0; x < sz.w; ++x) {
+          if (c.at(x, y) == kColors.accent) {
+            ++lit;
+            const PpTouchZone& z = zones[pick];
+            CHECK(z.id == pick + 1 && x >= z.x && y >= z.y && x < z.x + z.w && y < z.y + z.h);
+          }
+        }
+      }
+      CHECK(lit > 0);
+    }
+  }
+}
+
 PpMenuState openGachi() {
   PpMenuState st;
   ppMenuOpenAt(st, ppSettingsMenu(), ppMenuPagePokegachi(), 1000);
@@ -1856,6 +1911,7 @@ int main(int argc, char** argv) {
   renderCards(172, 320, "_172x320");
   renderBattles(172, 320, "_172x320");
   renderMenus(172, 320, "_172x320");
+  checkTapGeometry();
   renderTallHomes();
   checkFrameDrawing();
   checkStagePush();

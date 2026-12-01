@@ -317,6 +317,72 @@ static void testStatusLayout()
   CHECK(ppGachiTextW("A hold: reset  A+B: menu  B: wake", PP_STATUS_TALL_HINT_SIZE) > S.hintsTop.w);
 }
 
+// A button that would only refuse is not live: no pet, or its pantry at the cap.
+static void testButtonLive()
+{
+  CHECK(ppGachiTallButtonLive(PP_TOUCH_PET, false, 0));
+  CHECK(ppGachiTallButtonLive(PP_TOUCH_PET, true, 0));
+  CHECK(!ppGachiTallButtonLive(PP_TOUCH_FEED, false, 3));
+  CHECK(!ppGachiTallButtonLive(PP_TOUCH_PLAY, false, 0));
+  CHECK(!ppGachiTallButtonLive(PP_TOUCH_BATTLE, false, 1));
+  CHECK(ppGachiTallButtonLive(PP_TOUCH_FEED, true, 0));
+  CHECK(ppGachiTallButtonLive(PP_TOUCH_FEED, true, PP_GACHI_BERRY_CAP - 1));
+  CHECK(!ppGachiTallButtonLive(PP_TOUCH_FEED, true, PP_GACHI_BERRY_CAP));
+  CHECK(ppGachiTallButtonLive(PP_TOUCH_PLAY, true, 0));
+  CHECK(ppGachiTallButtonLive(PP_TOUCH_BATTLE, true, PP_GACHI_OPPONENT_CAP - 1));
+  CHECK(!ppGachiTallButtonLive(PP_TOUCH_BATTLE, true, PP_GACHI_OPPONENT_CAP));
+  // Live exactly when the label is not FULL.
+  char buf[16];
+  for (uint8_t n = 0; n <= PP_GACHI_BERRY_CAP; ++n) {
+    ppGachiTallButtonLabel(buf, sizeof(buf), PP_TOUCH_FEED, n);
+    CHECK(ppGachiTallButtonLive(PP_TOUCH_FEED, true, n) == (std::strncmp(buf, "FULL", 4) != 0));
+  }
+  for (uint8_t n = 0; n <= PP_GACHI_OPPONENT_CAP; ++n) {
+    ppGachiTallButtonLabel(buf, sizeof(buf), PP_TOUCH_BATTLE, n);
+    CHECK(ppGachiTallButtonLive(PP_TOUCH_BATTLE, true, n) == (std::strncmp(buf, "FULL", 4) != 0));
+  }
+}
+
+// The battle picks: the numbers the drawing has always used, three cells side by side
+// above the hint line, and a tap on each hits that pick.
+static void testBattleLayout()
+{
+  PpGachiBattleLayout b;
+  // The CLUE: hints at size 2, picks at size 2.
+  ppGachiBattleLayout(240, 240, b);
+  CHECK(b.hintSize == 2 && b.hintY == 240 - 16 - 4);
+  CHECK(b.pickSize == 2);
+  CHECK(b.picks[0].x == 6 && b.picks[0].y == 190 && b.picks[0].w == 76 && b.picks[0].h == 24);
+  CHECK(b.picks[1].x == 82 && b.picks[2].x == 158);
+  // The 1.47: both at size 1, the hints inside the safe margin.
+  ppGachiBattleLayout(kW, kH, b);
+  CHECK(b.hintSize == 1 && b.hintY == kH - kM - 8);
+  CHECK(b.pickSize == 1);
+  CHECK(b.picks[0].x == 6 && b.picks[0].y == 284 && b.picks[0].w == 53 && b.picks[0].h == 16);
+  for (uint8_t i = 0; i < PP_GACHI_BATTLE_PICKS; ++i) {
+    CHECK(inside(b.picks[i], kW, kH, kM));
+    CHECK(b.picks[i].y + b.picks[i].h <= b.hintY);
+    for (uint8_t j = static_cast<uint8_t>(i + 1); j < PP_GACHI_BATTLE_PICKS; ++j) {
+      CHECK(!overlap(b.picks[i], b.picks[j]));
+    }
+  }
+  PpTouchZone z[PP_GACHI_BATTLE_PICKS];
+  CHECK(ppGachiBattleZones(b, z) == PP_GACHI_BATTLE_PICKS);
+  for (uint8_t i = 0; i < PP_GACHI_BATTLE_PICKS; ++i) {
+    CHECK(sameRect(z[i], b.picks[i]));
+    CHECK(z[i].id == i + 1);
+    int16_t cx = static_cast<int16_t>(b.picks[i].x + b.picks[i].w / 2);
+    int16_t cy = static_cast<int16_t>(b.picks[i].y + b.picks[i].h / 2);
+    CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, cx, cy) == i + 1);
+  }
+  // Above the row (the sprites) and the hint line hit nothing.
+  CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, 86, 100) == 0);
+  CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, 86, static_cast<int16_t>(b.hintY + 2)) == 0);
+  // A press on FIRE released on WATER is no tap on either.
+  CHECK(!ppTouchSameZone(z, PP_GACHI_BATTLE_PICKS, 10, 290, 70, 290));
+  CHECK(ppTouchSameZone(z, PP_GACHI_BATTLE_PICKS, 10, 290, 20, 292));
+}
+
 int main()
 {
   testIsTall();
@@ -330,6 +396,8 @@ int main()
   testWaitLines();
   testTallTextSize();
   testStatusLayout();
+  testButtonLive();
+  testBattleLayout();
   if (failures == 0) {
     std::printf("layout: all passed\n");
   }

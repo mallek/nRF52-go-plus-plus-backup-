@@ -584,22 +584,25 @@ void ppGachiDrawBattle(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiBat
   ppGachiDrawSprite(gfx, leftX, spriteTop, colW, spriteH, PP_ART_PET, myDex, myShiny, colors);
   ppGachiDrawSprite(gfx, rightX, spriteTop, colW, spriteH, PP_ART_GUEST, battle.opponentDex, false, colors);
 
-  // Hints at the bottom, the pick names above them.
-  const char* hintL = "A:throw";
-  const char* hintR = "B:next";
-  int16_t hintChars = static_cast<int16_t>(strlen(hintL) + strlen(hintR) + 1);
-  uint8_t hintSize = (hintChars * kBigChar <= w - 2 * kMargin) ? 2 : 1;
-  int16_t hintY = tall ? h - PP_GACHI_TALL_MARGIN - 8 * hintSize : h - 8 * hintSize - 4;
+  // Hints at the bottom, the pick names above them. The places come from
+  // ppGachiBattleLayout, which also gives the picks' tap zones.
+  PpGachiBattleLayout bl;
+  ppGachiBattleLayout(w, h, bl);
+  const char* hintL = PP_GACHI_BATTLE_HINT_LEFT;
+  const char* hintR = PP_GACHI_BATTLE_HINT_RIGHT;
+  uint8_t hintSize = bl.hintSize;
+  int16_t hintY = bl.hintY;
   printCut(gfx, kMargin, hintY, hintL, cutLen(hintL, (w / 2) / charW(hintSize)), hintSize, colors.dim);
   int16_t hintRn = cutLen(hintR, (w / 2) / charW(hintSize));
   printCut(gfx, w - kMargin - hintRn * charW(hintSize), hintY, hintR, hintRn, hintSize, colors.dim);
 
-  int16_t cellW = (w - 2 * kMargin) / 3;
-  uint8_t pickSize = (5 * kBigChar <= cellW - 4) ? 2 : 1;
-  int16_t cellH = 8 * pickSize + 8;
-  int16_t rowY = hintY - cellH - 6;
+  uint8_t pickSize = bl.pickSize;
+  int16_t rowY = bl.picks[0].y;
+  static_assert(PP_PICK_COUNT == PP_GACHI_BATTLE_PICKS, "one cell per pick");
   for (uint8_t i = 0; i < PP_PICK_COUNT; ++i) {
-    int16_t cx = kMargin + i * cellW;
+    int16_t cx = bl.picks[i].x;
+    int16_t cellW = bl.picks[i].w;
+    int16_t cellH = bl.picks[i].h;
     const char* nm = ppGachiPickName(static_cast<PpGachiPick>(i));
     bool on = (battle.cursor == i);
     if (on) {

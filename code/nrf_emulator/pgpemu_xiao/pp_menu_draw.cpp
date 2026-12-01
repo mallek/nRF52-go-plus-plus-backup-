@@ -14,11 +14,11 @@ static constexpr int16_t kCharW = 6 * kTextSize;
 static constexpr int16_t kCharH = 8 * kTextSize;
 
 static constexpr int16_t kTitleY = 6;
-static constexpr int16_t kRowsTop = 34;
-static constexpr int16_t kRowH = 30;
+// The row geometry is shared with ppMenuRowAt (pp_menu_logic.h), which maps a tap
+// back to a row.
+static constexpr int16_t kRowsTop = PP_MENU_ROWS_TOP;
+static constexpr int16_t kRowH = PP_MENU_ROW_H;
 static constexpr int16_t kHintsFromBottom = 18;
-// Space kept under the rows for the "more below" marker and the hint line.
-static constexpr int16_t kBottomReserve = 26;
 static constexpr int16_t kSideMargin = 6;
 static constexpr int16_t kTextInset = 8;
 static constexpr int16_t kArrowW = 16;
@@ -110,18 +110,6 @@ void drawRow(Adafruit_GFX& gfx, int16_t w, int16_t y, const PpMenuRowView& row, 
 }
 
 }  // namespace
-
-uint8_t ppMenuRowsThatFit(int16_t h)
-{
-  int16_t rows = (h - kRowsTop - kBottomReserve) / kRowH;
-  if (rows < 1) {
-    rows = 1;
-  }
-  if (rows > PP_MENU_MAX_VISIBLE) {
-    rows = PP_MENU_MAX_VISIBLE;
-  }
-  return static_cast<uint8_t>(rows);
-}
 
 void ppMenuDraw(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpMenuView& view, const PpMenuColors& colors)
 {

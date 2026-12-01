@@ -171,6 +171,23 @@ void ppGachiTallButtonLabel(char* buf, size_t cap, PpGachiTouchId id, uint8_t co
   copyCut(buf, cap, text, -1);
 }
 
+bool ppGachiTallButtonLive(PpGachiTouchId id, bool hasPet, uint8_t count)
+{
+  if (id == PP_TOUCH_PET) {
+    return true;
+  }
+  if (!hasPet) {
+    return false;
+  }
+  if (id == PP_TOUCH_FEED) {
+    return count < PP_GACHI_BERRY_CAP;
+  }
+  if (id == PP_TOUCH_BATTLE) {
+    return count < PP_GACHI_OPPONENT_CAP;
+  }
+  return id == PP_TOUCH_PLAY;
+}
+
 void ppGachiCountersText(char* buf, size_t cap, unsigned caught, unsigned fled, unsigned spun, int16_t maxChars)
 {
   static const char* const kFormats[] = {
@@ -201,6 +218,34 @@ uint8_t ppTallTextSize(const char* s, int16_t roomW, int16_t roomH, uint8_t maxS
     }
   }
   return 1;
+}
+
+void ppGachiBattleLayout(int16_t w, int16_t h, PpGachiBattleLayout& out)
+{
+  // The PokeGachi drawing's side margin (kMargin in pp_gachi_ui.cpp) and its large
+  // text: 12 px a character at size 2.
+  static constexpr int16_t kSide = 6;
+  static constexpr int16_t kBigChar = 12;
+  int16_t hintChars = static_cast<int16_t>(strlen(PP_GACHI_BATTLE_HINT_LEFT) + strlen(PP_GACHI_BATTLE_HINT_RIGHT) + 1);
+  out.hintSize = (hintChars * kBigChar <= w - 2 * kSide) ? 2 : 1;
+  // A tall screen keeps the hints inside its safe margin.
+  bool tall = ppGachiLayoutIsTall(w, h);
+  out.hintY = static_cast<int16_t>(tall ? h - PP_GACHI_TALL_MARGIN - 8 * out.hintSize : h - 8 * out.hintSize - 4);
+  int16_t cellW = static_cast<int16_t>((w - 2 * kSide) / 3);
+  out.pickSize = (5 * kBigChar <= cellW - 4) ? 2 : 1;
+  int16_t cellH = static_cast<int16_t>(8 * out.pickSize + 8);
+  int16_t rowY = static_cast<int16_t>(out.hintY - cellH - 6);
+  for (uint8_t i = 0; i < PP_GACHI_BATTLE_PICKS; ++i) {
+    out.picks[i] = rect(static_cast<int16_t>(kSide + i * cellW), rowY, cellW, cellH);
+  }
+}
+
+uint8_t ppGachiBattleZones(const PpGachiBattleLayout& layout, PpTouchZone out[PP_GACHI_BATTLE_PICKS])
+{
+  for (uint8_t i = 0; i < PP_GACHI_BATTLE_PICKS; ++i) {
+    zone(out[i], layout.picks[i], static_cast<uint8_t>(i + 1));
+  }
+  return PP_GACHI_BATTLE_PICKS;
 }
 
 bool ppStatusTallLayout(int16_t w, int16_t h, int16_t margin, PpStatusTallLayout& out)

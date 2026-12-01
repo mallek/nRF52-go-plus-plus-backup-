@@ -79,6 +79,11 @@ uint8_t ppGachiTrackPips(uint8_t value, uint8_t need);
 // "FULL 5/5" at the caps), "PLAY". Cut to the buffer.
 void ppGachiTallButtonLabel(char* buf, size_t cap, PpGachiTouchId id, uint8_t count);
 
+// True when a tap on the button does something: never without a pet, and not on a
+// FULL button (the pantry at its cap, the label ppGachiTallButtonLabel gives). The pet
+// zone is not a button and is always live.
+bool ppGachiTallButtonLive(PpGachiTouchId id, bool hasPet, uint8_t count);
+
 // The counters line in at most maxChars characters: the CLUE's
 // "caught 12  fled 3  spun 8" when it fits, else with single spaces
 // ("caught 120 fled 30 spun 8"), else short ("C 999  F 999  S 999", then
@@ -88,6 +93,27 @@ void ppGachiCountersText(char* buf, size_t cap, unsigned caught, unsigned fled, 
 // Largest text size from 1 to maxSize at which s is at most roomW wide and one
 // line of it at most roomH tall; 1 when none is (the caller cuts the text then).
 uint8_t ppTallTextSize(const char* s, int16_t roomW, int16_t roomH, uint8_t maxSize);
+
+// ---------------------------------------------------------------- battle picks
+
+// The battle screen's hint line and its row of three picks (FIRE, WATER, GRASS, left
+// to right) on any w x h screen: ppGachiDrawBattle draws with these numbers, and a tap
+// on a pick throws it, so the cells and their tap areas cannot drift apart.
+static constexpr char PP_GACHI_BATTLE_HINT_LEFT[] = "A:throw";
+static constexpr char PP_GACHI_BATTLE_HINT_RIGHT[] = "B:next";
+static constexpr uint8_t PP_GACHI_BATTLE_PICKS = 3;
+
+struct PpGachiBattleLayout {
+  uint8_t hintSize;   // text size of the hints: 2 when both fit on the line, else 1
+  int16_t hintY;      // top of the hint line
+  uint8_t pickSize;   // text size of the pick names
+  PpRect picks[PP_GACHI_BATTLE_PICKS];   // each pick's cell, also its tap zone
+};
+
+void ppGachiBattleLayout(int16_t w, int16_t h, PpGachiBattleLayout& out);
+
+// The picks' touch zones, id pick + 1 (1 FIRE, 2 WATER, 3 GRASS). Returns 3.
+uint8_t ppGachiBattleZones(const PpGachiBattleLayout& layout, PpTouchZone out[PP_GACHI_BATTLE_PICKS]);
 
 // ---------------------------------------------------------------- tall text status screen
 

@@ -137,3 +137,22 @@ struct PpMenuView {
 // Fills `out` with up to maxRows rows (clamped to 1..PP_MENU_MAX_VISIBLE),
 // scrolled so the cursor row is always included. A closed menu gives 0 rows.
 void ppMenuBuildView(const PpMenuState& st, const PpMenu& menu, uint8_t maxRows, PpMenuView& out);
+
+// ---- row geometry: where the drawing puts the rows ------------------------
+
+// pp_menu_draw.cpp draws row i of the view (rows[i]) from y = PP_MENU_ROWS_TOP +
+// i * PP_MENU_ROW_H, one PP_MENU_ROW_H apart, across the screen. The same numbers
+// map a tap back to a row, so the two cannot drift apart.
+static constexpr int16_t PP_MENU_ROWS_TOP = 34;
+static constexpr int16_t PP_MENU_ROW_H = 30;
+// Space kept under the rows for the "more below" marker and the hint line.
+static constexpr int16_t PP_MENU_BOTTOM_RESERVE = 26;
+
+// How many rows fit on a screen of height h (title and hint line excluded).
+// Pass this as maxRows to ppMenuBuildView.
+uint8_t ppMenuRowsThatFit(int16_t h);
+
+// The view row (index into PpMenuView.rows, so the absolute row is firstRow plus
+// this) drawn at height y on a screen of height h, or -1 above the first row or
+// below the last row that fits. The caller also checks it against rowCount.
+int16_t ppMenuRowAt(int16_t h, int16_t y);
