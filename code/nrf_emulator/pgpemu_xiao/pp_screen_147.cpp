@@ -235,11 +235,6 @@ class PpScreen147 : public PpScreen {
     return lcd.touchRead(x, y);
   }
 
-  PpInsets safeInsets() const override
-  {
-    return PpInsets{ PP_SAFE_MARGIN_147, PP_SAFE_MARGIN_147, PP_SAFE_MARGIN_147, PP_SAFE_MARGIN_147 };
-  }
-
   void drawRGBBitmap(int16_t x, int16_t y, const uint16_t* px, int16_t w, int16_t h) override
   {
     if (!lcdBegun) {

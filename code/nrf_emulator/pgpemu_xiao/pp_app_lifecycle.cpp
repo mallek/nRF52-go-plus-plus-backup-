@@ -33,9 +33,13 @@ static void enterDisconnectedSystemOff(const AppLifecycleRefs& refs)
 
   Serial.println("Disconnected idle timeout reached -> entering System OFF");
   Bluefruit.Advertising.stop();
-  ppBoardArmWake();
+  int32_t secondWakePin = ppBoardArmWake();
   Serial.print("Wake source armed on raw pin (#");
   Serial.print(refs.physicalResetButtonRawPin);
+  if (secondWakePin >= 0) {
+    Serial.print(" and #");
+    Serial.print(secondWakePin);
+  }
   Serial.println(") low sense");
   ppFeedbackShutdown();
   ppDisplayShutdown();
@@ -47,9 +51,7 @@ static void enterDisconnectedSystemOff(const AppLifecycleRefs& refs)
   Serial.print("sd_power_system_off returned status=0x");
   Serial.println(status, HEX);
   nrf_gpio_cfg_input(refs.physicalResetButtonRawPin, NRF_GPIO_PIN_PULLUP);
-#if defined(PP_BOARD_XIAO147)
-  nrf_gpio_cfg_input(ppRawPin(PP_SECOND_BUTTON_ARDUINO_PIN), NRF_GPIO_PIN_PULLUP);
-#endif
+  ppBoardRestoreWakeInputs();
   ppArmDisconnectedSleepTimer(refs, "system off failed");
 }
 
@@ -247,9 +249,7 @@ void ppRunBootSequence(const AppBootRefs& refs)
   Bluefruit.configUuid128Count(40);
   Bluefruit.configAttrTableSize(8192);
   Bluefruit.configPrphConn(517, 100, 4, BLE_GATTC_WRITE_CMD_TX_QUEUE_SIZE_DEFAULT);
-#if defined(PP_BOARD_XIAO147)
-  Bluefruit.autoConnLed(false);  // the blue LED pin is not free on this board
-#endif
+  ppBoardBeforeBleBegin();
   Bluefruit.begin();
   Bluefruit.setName(refs.deviceName);
   Bluefruit.Periph.setConnectCallback(refs.connectCallback);

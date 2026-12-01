@@ -1513,6 +1513,7 @@ void ppDisplayUpdate()
   readButton(buttonA, now);
   readButton(buttonB, now);
 #if PP_HAS_TOUCH
+  // PP_HAS_TOUCH stands in for "bring-up board": only the touch board logs its button presses.
   if (buttonA.pressedEdge) {
     Serial.println("Display: button A");
   }

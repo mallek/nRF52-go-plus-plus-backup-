@@ -201,7 +201,8 @@ now and then, and walks to a new spot. Lighting the screen sets it walking.
   beside it (with 10 berries already banked nothing plays); a Pokemon nearby gives a small jump and a `!`.
 - Disconnecting lights the screen for about 5 s and shows the pet asleep on a
   night meadow with Zzz. Reconnecting, when GO finishes its handshake, lights a
-  dark screen too and the pet wakes with a hop on the day meadow.
+  dark screen too and the pet wakes with a hop on the day meadow (with Animations
+  OFF a reconnect does not light a dark screen).
 - The Feed result card shows the pet eating a berry (for creatures that have
   an eating animation; the others idle); the animation plays on the card.
 - Play is a chase in one of four random scenes for about 5 s, then the result
@@ -235,8 +236,9 @@ cannot be shared is a table with a fetch recipe that you build on your own
 machine.
 
 Build the packs before compiling. `--board` is `clue`, or `xiao147` for the 1.47
-(its flash budget differs). The generated file is per board, so build it again
-when you switch board:
+(its flash budget differs). The generated header is the same for both boards; only
+the size check and the budget it is held to differ, so run it with the board you
+are building for:
 
 ```powershell
 python tools/packs/build_packs.py --board clue --out code/nrf_emulator/pgpemu_xiao/pp_gachi_packs.generated.h packs/critters
@@ -459,7 +461,7 @@ Touch is a shortcut, and works only while the screen is lit:
 
 Touch never wakes the screen; only a button does. Taps count only during a lit
 period that a button press started. The firmware also lights the screen by itself
-(about 5 s after a disconnect, on a reconnect, for a warning), and taps are
+(about 5 s after a disconnect, on a reconnect with Animations on, for a warning), and taps are
 ignored during those, so a pocket cannot act on it. A tap extends the lit time as
 a button press does, but a finger held down does not keep extending it.
 

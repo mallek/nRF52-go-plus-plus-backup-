@@ -43,9 +43,7 @@ struct Effect {
 };
 
 #if PP_LED_STRIP_USED
-#if PP_LED_STRIP_USED
 static Adafruit_NeoPixel ring(kPhysicalCount, kRingPin, NEO_GRB + NEO_KHZ800);
-#endif
 #endif
 
 static PpStatusLight status = PP_STATUS_OFF;

@@ -49,7 +49,9 @@
 // P0.17: the charger ~CHG line, low while charging.
 #define PP_CHARGE_RAW_PIN 17
 #define PP_BATTERY_SAMPLE_MS 10000UL
+// The one knob for the 1.47 safe margin (the tall layout follows it; the shared menu keeps 6 px).
 #define PP_SAFE_MARGIN_147 6
+#define PP_GACHI_TALL_MARGIN PP_SAFE_MARGIN_147
 
 #else
 
@@ -75,10 +77,16 @@
 
 #endif
 
-// System OFF helpers (pp_board_power.cpp). Arm wakes on every button the board has;
+// System OFF helpers (pp_board_power.cpp). Arm wakes on every button the board has and
+// returns the raw pin of the second wake button, or -1 when there is none;
 // Prepare puts board hardware into its lowest-power state before sleeping.
-void ppBoardArmWake();
+int32_t ppBoardArmWake();
 void ppBoardPrepareSystemOff();
+// After sd_power_system_off() returned (it failed): puts back what Prepare and Arm changed
+// so the buttons and the panel work again (empty where the board changes nothing).
+void ppBoardRestoreWakeInputs();
+// Call just before Bluefruit.begin() (empty where the board needs nothing).
+void ppBoardBeforeBleBegin();
 // Bring-up log lines for a board that needs them (empty elsewhere). Call once after
 // Serial is up.
 void ppBoardBringupLog();

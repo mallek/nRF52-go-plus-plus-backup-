@@ -21,14 +21,6 @@ constexpr uint16_t Cyan = 0x07FF;
 constexpr uint16_t Yellow = 0xFFE0;
 }  // namespace PpColor
 
-// Pixels at each edge that touch or a rounded corner can make hard to use.
-struct PpInsets {
-  int16_t left;
-  int16_t top;
-  int16_t right;
-  int16_t bottom;
-};
-
 class PpScreen {
  public:
   // Panel up and ready to draw. The backlight is left as the board has always
@@ -55,7 +47,6 @@ class PpScreen {
   virtual void backlight(uint8_t level) = 0;
   // A finger on the screen, in screen coordinates. Always false without touch.
   virtual bool readTouch(int16_t& x, int16_t& y) = 0;
-  virtual PpInsets safeInsets() const = 0;
   // Puts a w x h RGB565 block on the visible screen at once (no present()),
   // clipped to the screen. It bypasses the buffer: on a buffered screen do not
   // mix it with gfx() drawing and present() over the same area, or present()

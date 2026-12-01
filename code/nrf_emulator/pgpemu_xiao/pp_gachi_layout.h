@@ -5,6 +5,12 @@
 
 #include "pp_touch_logic.h"
 
+// The 1.47 build takes its margin from the board header (PP_SAFE_MARGIN_147), so
+// there is one knob. Host tests and the CLUE build keep the default below.
+#if defined(PP_BOARD_XIAO147) && !defined(PP_GACHI_TALL_MARGIN)
+#include "pp_board.h"
+#endif
+
 // The tall PokeGachi home layout (a screen clearly taller than wide, such as the
 // 172x320 of the 1.47): where the top bar, stage, name, track rows, the three
 // touch buttons and the bottom line go. Pure: no Arduino, no drawing. The drawing
@@ -17,8 +23,10 @@ struct PpRect {
   int16_t x, y, w, h;
 };
 
-// Margin the drawing passes in: the 1.47's safe margin (PP_SAFE_MARGIN_147).
-static constexpr int16_t PP_GACHI_TALL_MARGIN = 6;
+// Margin the drawing passes in: on the 1.47 this is PP_SAFE_MARGIN_147 (pp_board.h).
+#ifndef PP_GACHI_TALL_MARGIN
+#define PP_GACHI_TALL_MARGIN 6
+#endif
 
 // Text sizes the tall drawing uses, so the tests measure what is drawn.
 static constexpr uint8_t PP_GACHI_TALL_TOP_SIZE = 1;      // identity and link word

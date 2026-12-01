@@ -14,10 +14,10 @@ Before you start:
   program, or `arduino-cli monitor -p <port> -c baudrate=115200`).
 - A dummy identity table is enough for every step except step 8, which needs
   your own device material.
-- Powered from battery with no USB, the screen can stay dark for up to 6.5
-  seconds after power-on, because boot waits for a serial connection (up to 5 s)
-  and then pauses 1.5 s. A dark screen for that long right after power-on is not
-  a failure; judge steps 2 onward after about 7 seconds.
+- Powered from battery with no USB, the screen can stay dark for up to about 7
+  seconds after power-on: boot waits for a serial connection (up to 5 s), pauses
+  1.5 s, and the panel start-up adds roughly 0.65 s. A dark screen for that long
+  right after power-on is not a failure; judge steps 2 onward after about 7 seconds.
 - Button B is on an NFC pin. The build switches that pin to an ordinary input,
   and the chip applies that only after one extra reset the first time. If B does
   nothing at all on the first boot, press reset once and try again before you
@@ -29,9 +29,8 @@ Before you start:
 
 Do: plug in USB, open the serial monitor, press reset.
 
-You should see: the boot banner and a line `Feedback: board XIAO147, 0 pixel(s)`
-a couple of seconds after the monitor connects, the line `NFC pins as GPIO (button
-B): yes`, and later `Display: up (XIAO147)`. If the NFC line says `NO`, button B
+You should see: the boot banner, then the line `NFC pins as GPIO (button B): yes`,
+then `Feedback: board XIAO147, 0 pixel(s)`, and later `Display: up (XIAO147)`. If the NFC line says `NO`, button B
 cannot work yet: press reset once and read it again (see the note at the top).
 The board name `XIAO147` is how you know the 1.47 build is running, not the CLUE
 or the bare XIAO build. The build tag line follows the banner.
@@ -41,9 +40,11 @@ running the sketch: check the USB cable (some are power only), double-tap reset 
 make sure the bootloader drive appears, and flash again. A port with no text
 means the monitor is not at 115200 baud, or you connected after the banner
 (press reset again). A board name that is not `XIAO147` means the wrong target
-was built; rebuild with `bash tools/build.sh xiao147 --uf2`. `Display: no panel`
-or `Display: no canvas` instead of `Display: up` points at the panel start-up or
-out-of-memory, not at the later steps.
+was built; rebuild with `bash tools/build.sh xiao147 --uf2`. A line
+`Display: no canvas` (printed in addition to `Display: up`, not instead of it)
+means the full-screen buffer could not be allocated and the screen draws straight
+to the panel, slowly. If `Display: up` never appears, the sketch stopped earlier:
+read the last line printed.
 
 ## 2. Backlight
 
@@ -69,12 +70,14 @@ the 34 column offset, SPI speed). Garbled noise or a white screen is the panel
 start-up. Mirrored text is the orientation setting. A strip of junk on one side,
 or the picture shifted, is the column offset.
 
-Corner clipping: everything is drawn at least 6 pixels in from the edges, set by
-one constant, `PP_SAFE_MARGIN_147` in `code/nrf_emulator/pgpemu_xiao/pp_board.h`
-(6 to start). The panel's own corner rounding is not known yet. If the top-bar
-text or a button corner is clipped by the corners on your board, raise it a few
-pixels, rebuild, and report the value that looks right. This is a tuning, not a
-failure of the step.
+Corner clipping: the home, status, PokeGachi and battle screens are drawn at least
+6 pixels in from the edges, set by one constant, `PP_SAFE_MARGIN_147` in
+`code/nrf_emulator/pgpemu_xiao/pp_board.h` (6 to start; the tall layout follows it,
+so it is the only value to change). The settings menu keeps its own fixed 6 px and
+does not follow it. The panel's own corner rounding is not known yet. If the
+top-bar text or a button corner is clipped by the corners on your board, raise it
+a few pixels, rebuild, and report the value that looks right. This is a tuning,
+not a failure of the step.
 
 ## 4. Buttons
 
@@ -96,10 +99,15 @@ Do: with the screen lit (wake it with a button first), tap a few places: top lef
 top right, bottom left, bottom right, the middle. Then let the screen go dark and
 tap again.
 
-You should see: for each tap on serial, `Display: tap x,y` with the point where
-your finger was (x from 0 at the left to about 171, y from 0 at the top to about
-319). Taps while the screen is dark print the same line ending in ` ignored`, and
-touch never wakes the screen: only a button does.
+You should see: for each tap on a lit screen, a serial line `Display: tap x,y` with
+the point where your finger was (x from 0 at the left to about 171, y from 0 at
+the top to about 319), printed when the finger lifts. A tap the firmware will not
+act on (the screen was lit by something other than a button press, or a button is
+held) prints the same line ending in ` ignored`. While the screen is dark the touch
+chip is not read at all, so a tap prints nothing: touch never wakes the screen,
+only a button does. To tell touch from a button wake: a button press prints
+`Display: button A` or `Display: button B`; a finger prints only `Display: tap`
+lines, and only while the screen is lit.
 
 A failure points at: touch. No lines at all means the touch controller is not
 answering (its address, interrupt or the shared reset line). Lines that appear
@@ -148,7 +156,8 @@ then catch and spin.
 You should see: the screen shows connected, and the text status screen counts
 caught, fled and spun. There are no ball or coin animations on this board by
 design; numbers only. When GO finishes its handshake the screen lights for the
-normal Screen sleep time.
+normal Screen sleep time. With the Animations setting OFF, a reconnect does not
+light a dark screen.
 
 A failure points at: BLE pairing, or the identity table. Pairing that fails
 partway usually means the wrong public address in your device material. If the
@@ -163,12 +172,13 @@ pet. Try Feed, Play and Battle by touch on the home buttons, and by buttons
 You should see: the pet on the stage, wandering; the three tracks (FOOD, JOY,
 XP) and the Feed, Play and Battle buttons with their counts; a full pantry reads
 FULL on its button. Tapping a button does what that row on the page does. A tap
-on a dark screen does nothing.
+on a dark screen does nothing. With Animations OFF a reconnect does not light a
+dark screen, and the pet does not wake with a hop.
 
 A failure points at: PokeGachi. A button that does not react to a tap but works
 from the page is a touch zone (step 5 coordinates). No pet at all, or a missing
-Pack row, points at the packs built into the firmware: rebuild the packs with
-`--board xiao147`.
+Pack row, points at the packs built into the firmware: rebuild the packs
+with `--board xiao147`, which also checks the 1.47 size budget.
 
 ## 10. Sleep and wake
 
@@ -194,7 +204,7 @@ When you report back, include:
 - your board revision (printed on the board) and whether it is on USB or battery
 - the build size line from the end of `bash tools/build.sh xiao147 --uf2`
   (it starts with `Sketch uses`)
-- anything you changed, for example a different `PP_SAFE_MARGIN_147`
+- anything you changed, for example a different `PP_SAFE_MARGIN_147` (the one margin knob)
 
 Nothing in any of this should include your identity table or device material.
 Never send those.

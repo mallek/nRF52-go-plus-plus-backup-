@@ -1,9 +1,11 @@
 #include <Arduino.h>
 #include <nrf_gpio.h>
 
+#include <bluefruit.h>
+
 #include "pp_board.h"
 
-void ppBoardArmWake()
+int32_t ppBoardArmWake()
 {
   nrf_gpio_cfg_sense_input(ppRawPin(PP_RESET_BUTTON_ARDUINO_PIN),
                            NRF_GPIO_PIN_PULLUP,
@@ -12,6 +14,9 @@ void ppBoardArmWake()
   nrf_gpio_cfg_sense_input(ppRawPin(PP_SECOND_BUTTON_ARDUINO_PIN),
                            NRF_GPIO_PIN_PULLUP,
                            NRF_GPIO_PIN_SENSE_LOW);
+  return static_cast<int32_t>(ppRawPin(PP_SECOND_BUTTON_ARDUINO_PIN));
+#else
+  return -1;
 #endif
 }
 
@@ -21,6 +26,22 @@ void ppBoardPrepareSystemOff()
   // D17 is the shared panel and touch reset line: hold it low while asleep.
   pinMode(D17, OUTPUT);
   digitalWrite(D17, LOW);
+#endif
+}
+
+void ppBoardRestoreWakeInputs()
+{
+#if defined(PP_BOARD_XIAO147)
+  nrf_gpio_cfg_input(ppRawPin(PP_SECOND_BUTTON_ARDUINO_PIN), NRF_GPIO_PIN_PULLUP);
+  // Prepare held the shared panel and touch reset line low: release it.
+  digitalWrite(D17, HIGH);
+#endif
+}
+
+void ppBoardBeforeBleBegin()
+{
+#if defined(PP_BOARD_XIAO147)
+  Bluefruit.autoConnLed(false);  // the blue LED pin is not free on this board
 #endif
 }
 
