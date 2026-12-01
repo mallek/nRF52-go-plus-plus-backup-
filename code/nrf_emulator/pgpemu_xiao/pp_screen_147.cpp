@@ -32,6 +32,8 @@ static constexpr int16_t kH = 320;
 static_assert(kW == PP_UI_W && kH == PP_UI_H, "the driver's screen size");
 
 static PPLcd147 lcd;
+// True once the driver's begin() has run: nothing reaches the panel before.
+static bool lcdBegun = false;
 
 // Clips a rectangle to the screen. False when nothing of it is left (or w or h
 // is not positive).
@@ -90,7 +92,7 @@ class PpDirectGfx : public Adafruit_GFX {
 
   void drawPixel(int16_t x, int16_t y, uint16_t color) override
   {
-    if (x < 0 || y < 0 || x >= kW || y >= kH) {
+    if (!lcdBegun || x < 0 || y < 0 || x >= kW || y >= kH) {
       return;
     }
     lcd.fillRect(x, y, 1, 1, color);
@@ -98,6 +100,9 @@ class PpDirectGfx : public Adafruit_GFX {
 
   void fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color) override
   {
+    if (!lcdBegun) {
+      return;
+    }
     if (w < 0) {
       x = static_cast<int16_t>(x + w + 1);
       w = static_cast<int16_t>(-w);
@@ -121,6 +126,9 @@ class PpDirectGfx : public Adafruit_GFX {
 
   void fillScreen(uint16_t color) override
   {
+    if (!lcdBegun) {
+      return;
+    }
     lcd.fillRect(0, 0, kW, kH, color);
   }
 };
@@ -135,7 +143,11 @@ class PpScreen147 : public PpScreen {
   bool begin() override
   {
     lcd.begin();
-    begun_ = true;
+    lcdBegun = true;
+    if (canvas_ != nullptr) {
+      // A repeated begin(): the panel is black again, so is the canvas.
+      canvas_->fillScreen(PpColor::Black);
+    }
     if (canvas_ == nullptr && !noCanvas_) {
       GFXcanvas16* c = new (canvasStore) GFXcanvas16(kW, kH);
       if (c->getBuffer() != nullptr) {
@@ -199,9 +211,15 @@ class PpScreen147 : public PpScreen {
   void wakePanel() override
   {
     // The driver waits out the 120 ms after Sleep In and restarts the
-    // controller (about 270 ms). The panel's memory is not kept; the caller
-    // redraws (and presents) before lighting it.
+    // controller (about 270 ms). Its memory is not kept, so put the last frame
+    // back from the canvas (or black without one); the caller still redraws
+    // and presents the whole screen before lighting it.
     lcd.wake();
+    if (canvas_ != nullptr) {
+      present(0, 0, kW, kH);
+    } else {
+      lcd.fillRect(0, 0, kW, kH, PpColor::Black);
+    }
   }
 
   void backlight(uint8_t level) override
@@ -211,7 +229,7 @@ class PpScreen147 : public PpScreen {
 
   bool readTouch(int16_t& x, int16_t& y) override
   {
-    if (!begun_) {
+    if (!lcdBegun) {
       return false;
     }
     return lcd.touchRead(x, y);
@@ -224,12 +242,18 @@ class PpScreen147 : public PpScreen {
 
   void drawRGBBitmap(int16_t x, int16_t y, const uint16_t* px, int16_t w, int16_t h) override
   {
+    if (!lcdBegun) {
+      return;
+    }
     // The driver drops a rectangle that is partly off screen, so clip here.
     blitClipped(x, y, w, h, px, w);
   }
 
   void fillScreenBlack() override
   {
+    if (!lcdBegun) {
+      return;
+    }
     if (canvas_ != nullptr) {
       canvas_->fillScreen(PpColor::Black);
     }
@@ -239,7 +263,6 @@ class PpScreen147 : public PpScreen {
  private:
   GFXcanvas16* canvas_ = nullptr;
   bool noCanvas_ = false;
-  bool begun_ = false;
 };
 
 static PpScreen147 screen;

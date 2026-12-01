@@ -14,8 +14,17 @@
 //   PP_BOARD_DISPLAY147).
 // - "Used by" below names this firmware's caller.
 // - a comment on the microSD chip select pin says why it is still set high.
-// Nothing else is changed: the register values, timings, SPI, backlight and
-// touch code are his as written. (His files have no long dashes to replace.)
+// - control flow braced to this repo's style (one-line if and for bodies put
+//   in braces; behaviour unchanged).
+// These changes were made on 2026-11-30 (AGPL section 5(a)). Nothing else is
+// changed: the register values, timings, SPI, backlight and touch code are
+// his as written. (His files have no long dashes to replace.)
+//
+// Notes on his comments, kept as he wrote them: the comments below on begin(),
+// wake() and reinit() say they clear the screen to black, but his code does
+// not (initPanel() says "No clear here"); pp_screen_147.cpp clears and
+// repaints the panel itself. "The driver code here is ours" is his wording:
+// "ours" means Jack's.
 //
 // LCD, backlight and touch of the Seeed XIAO 1.47" IPS touch display
 // (nRF52840 Plus). Used by pp_screen_147.cpp only.

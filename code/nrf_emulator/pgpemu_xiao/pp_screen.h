@@ -44,8 +44,10 @@ class PpScreen {
   virtual bool buffered() const = 0;
   // Puts the controller to sleep; the caller drops the light first.
   virtual void sleepPanel() = 0;
-  // Wakes the controller (waiting out the panel's own timings); the caller
-  // then redraws and turns the light on.
+  // Wakes the controller (waiting out the panel's own timings). The panel's
+  // memory may be lost on wake (the CLUE keeps it, the 1.47 does not), so the
+  // caller must redraw and present the whole screen before turning the light
+  // on.
   virtual void wakePanel() = 0;
   // 0 off, 255 full. Boards without dimming treat any level above 0 as on.
   virtual void backlight(uint8_t level) = 0;

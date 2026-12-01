@@ -203,13 +203,21 @@ void PPLcd147::fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t col
 {
   if (x < 0) { w += x; x = 0; }
   if (y < 0) { h += y; y = 0; }
-  if (x + w > PP_UI_W) w = PP_UI_W - x;
-  if (y + h > PP_UI_H) h = PP_UI_H - y;
-  if (w <= 0 || h <= 0 || _asleep) return;
+  if (x + w > PP_UI_W) {
+    w = PP_UI_W - x;
+  }
+  if (y + h > PP_UI_H) {
+    h = PP_UI_H - y;
+  }
+  if (w <= 0 || h <= 0 || _asleep) {
+    return;
+  }
   uint32_t left = static_cast<uint32_t>(w) * static_cast<uint32_t>(h);
   size_t fill = left < kChunkPx ? left : kChunkPx;
   uint16_t c = swap16(colour);
-  for (size_t i = 0; i < fill; ++i) gChunk[i] = c;
+  for (size_t i = 0; i < fill; ++i) {
+    gChunk[i] = c;
+  }
   select();
   window(x, y, w, h);
   while (left) {
@@ -224,13 +232,17 @@ void PPLcd147::blit(int16_t x, int16_t y, int16_t w, int16_t h, const uint16_t* 
 {
   // The layout never draws past the edges; anything that would is dropped
   // rather than clipped.
-  if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > PP_UI_W || y + h > PP_UI_H || _asleep) return;
+  if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > PP_UI_W || y + h > PP_UI_H || _asleep) {
+    return;
+  }
   uint32_t left = static_cast<uint32_t>(w) * static_cast<uint32_t>(h);
   select();
   window(x, y, w, h);
   while (left) {
     size_t n = left < kChunkPx ? left : kChunkPx;
-    for (size_t i = 0; i < n; ++i) gChunk[i] = swap16(px[i]);
+    for (size_t i = 0; i < n; ++i) {
+      gChunk[i] = swap16(px[i]);
+    }
     SPI.transfer(gChunk, nullptr, n * 2);
     px += n;
     left -= n;
@@ -240,7 +252,9 @@ void PPLcd147::blit(int16_t x, int16_t y, int16_t w, int16_t h, const uint16_t* 
 
 void PPLcd147::sleep()
 {
-  if (_asleep) return;
+  if (_asleep) {
+    return;
+  }
   backlight(0);
   select();
   command(DISPOFF);
@@ -252,12 +266,16 @@ void PPLcd147::sleep()
 
 void PPLcd147::wake()
 {
-  if (!_asleep) return;
+  if (!_asleep) {
+    return;
+  }
   // The controller ignores Sleep Out sent less than 120 ms after Sleep In,
   // and stays dark. Wait that out, then start it from scratch rather than
   // trust whatever state it is in.
   uint32_t since = millis() - _sleptAt;
-  if (since < 120) delay(120 - since);
+  if (since < 120) {
+    delay(120 - since);
+  }
   _asleep = false;                     // the caller's redraw must reach the glass
   reinit();
 }
@@ -294,7 +312,9 @@ bool PPLcd147::touchRead(int16_t& x, int16_t& y)
   // The interrupt line is a hint only (Seeed's driver polls as well when it
   // stays high), so the chip is also read every kTouchPollMs.
   uint32_t now = millis();
-  if (digitalRead(kPinTouchInt) != LOW && !_touchDown && (now - _touchPolledAt) < kTouchPollMs) return false;
+  if (digitalRead(kPinTouchInt) != LOW && !_touchDown && (now - _touchPolledAt) < kTouchPollMs) {
+    return false;
+  }
   _touchPolledAt = now;
   uint8_t buf[kTouchLen];
   Wire.beginTransmission(kTouchAddr);
@@ -303,15 +323,21 @@ bool PPLcd147::touchRead(int16_t& x, int16_t& y)
     _touchDown = false;
     return false;
   }
-  for (uint8_t i = 0; i < kTouchLen; ++i) buf[i] = static_cast<uint8_t>(Wire.read());
+  for (uint8_t i = 0; i < kTouchLen; ++i) {
+    buf[i] = static_cast<uint8_t>(Wire.read());
+  }
   if (buf[1] == 0) {
     _touchDown = false;
     return false;
   }
   int16_t rx = static_cast<int16_t>(((buf[2] & 0x0F) << 8) | buf[3]);
   int16_t ry = static_cast<int16_t>(((buf[4] & 0x0F) << 8) | buf[5]);
-  if (rx >= PP_UI_W) rx = PP_UI_W - 1;
-  if (ry >= PP_UI_H) ry = PP_UI_H - 1;
+  if (rx >= PP_UI_W) {
+    rx = PP_UI_W - 1;
+  }
+  if (ry >= PP_UI_H) {
+    ry = PP_UI_H - 1;
+  }
   x = static_cast<int16_t>(PP_UI_W - 1 - rx);
   y = ry;
   _touchDown = true;
