@@ -118,6 +118,17 @@ void save(const Canvas& c, const char* name) {
   }
 }
 
+// A tall screen's still: nothing drawn outside the safe area (CHECK), then the outline, then saved.
+void saveTall(Canvas& c, const std::string& name) {
+  int off = outsideSafe(c, kColors.bg);
+  if (off != 0) {
+    std::printf("%s: %d pixel(s) outside the safe area\n", name.c_str(), off);
+  }
+  CHECK(off == 0);
+  drawSafeMargin(c);
+  save(c, name.c_str());
+}
+
 PpGachiState basePet(uint8_t dex, bool shiny) {
   PpGachiState st;
   ppGachiInit(st, 1234);
@@ -270,6 +281,7 @@ struct StageRun {
   uint32_t lengthMs = 3000;
   std::function<void(PpStage&, uint32_t)> setup;   // called once at kStart
   std::function<void(PpStage&, uint32_t)> event;   // called every step before the pose
+  bool safe = false;   // a tall screen's frames: nothing outside the safe area, the outline drawn
 };
 
 // Draws the home face once, then asks the real stage for a pose every 50 ms and
@@ -292,7 +304,19 @@ size_t recordStage(const std::string& name, const StageRun& run) {
     bool changed = ppStagePose(st, timings, t, pose);
     if (changed) {
       drawStage(screen, run.w, run.h, pose, run.game.petDex, run.game.petShiny, run.oldDex);
-      seq.frame(screen);
+      if (run.safe) {
+        Canvas shown = screen;
+        int off = outsideSafe(shown, kColors.bg);
+        if (off != 0) {
+          std::printf("%s frame %u: %d pixel(s) outside the safe area\n", name.c_str(),
+                      static_cast<unsigned>(seq.frames()), off);
+        }
+        CHECK(off == 0);
+        drawSafeMargin(shown);
+        seq.frame(shown);
+      } else {
+        seq.frame(screen);
+      }
     } else {
       seq.hold();
     }
@@ -874,12 +898,19 @@ void renderBattles(int16_t w, int16_t h, const char* suffix) {
 // Null-safe, so the standin checks fail cleanly (not crash) when a smaller pack is previewed.
 bool same(const char* a, const char* b) { return a != nullptr && b != nullptr && std::strcmp(a, b) == 0; }
 
-void drawMenuScene(int16_t w, int16_t h, const PpMenuState& st, const char* name) {
+void drawMenuScene(int16_t w, int16_t h, const PpMenuState& st, const char* name, const PpMenu& m = ppSettingsMenu(),
+                   bool safe = false);
+
+void drawMenuScene(int16_t w, int16_t h, const PpMenuState& st, const char* name, const PpMenu& m, bool safe) {
   PpMenuView view;
-  ppMenuBuildView(st, ppSettingsMenu(), ppMenuRowsThatFit(h), view);
+  ppMenuBuildView(st, m, ppMenuRowsThatFit(h), view);
   Canvas c(w, h);
   ppMenuDraw(c, w, h, view, kColors);
-  save(c, name);
+  if (safe) {
+    saveTall(c, name);
+  } else {
+    save(c, name);
+  }
 }
 
 PpMenuState openGachi() {
@@ -895,8 +926,7 @@ void nextTo(PpMenuState& st, uint8_t row) {
 }
 
 // Finds the row with this label on the current page and puts the cursor on it.
-bool toRow(PpMenuState& st, const char* label) {
-  const PpMenu& m = ppSettingsMenu();
+bool toRow(PpMenuState& st, const char* label, const PpMenu& m = ppSettingsMenu()) {
   uint8_t rows = ppMenuRowCount(st, m);
   for (uint8_t i = 0; i < rows; ++i) {
     PpMenuView v{};   // zeroed: rows past rowCount read as null, which same() refuses
@@ -911,11 +941,11 @@ bool toRow(PpMenuState& st, const char* label) {
   return false;
 }
 
-bool enter(PpMenuState& st, const char* label) {
-  if (!toRow(st, label)) {
+bool enter(PpMenuState& st, const char* label, const PpMenu& m = ppSettingsMenu()) {
+  if (!toRow(st, label, m)) {
     return false;
   }
-  return ppMenuInput(st, ppSettingsMenu(), PP_MENU_IN_SELECT, 1000).outcome == PP_MENU_OUT_REDRAW;
+  return ppMenuInput(st, m, PP_MENU_IN_SELECT, 1000).outcome == PP_MENU_OUT_REDRAW;
 }
 
 // The rows of the PokeGachi page and the top page, read through a view.
@@ -1359,7 +1389,7 @@ void renderStatus() {
     Canvas c(w, h);
     ppStatusDrawFrame(c, w, h, "PGP+ CLONE  1/3", "ABCDEFG", kColors);
     ppStatusDrawLines(c, w, h, 1, false, 0, 12, 3, 457, "", kColors.dim, kColors);
-    ppStatusDrawResetHold(c, w, h, 120, 104, held, 5000, true, kColors);
+    ppStatusDrawResetHold(c, w, h, ppStatusLinesTop(w, h), ppStatusLinesHeight(w, h), held, 5000, true, kColors);
     save(c, ("status_reset_" + std::to_string(held)).c_str());
   }
   for (const char* n : {"ABCD", "ABCDEFGHIJ"}) {
@@ -1369,11 +1399,432 @@ void renderStatus() {
   }
 }
 
+// ---------------------------------------------------------------- the 1.47 set
+
+// Every 1.47 screen at 172x320 through the real drawing code, with the safe margin
+// drawn and checked: t147_*.ppm and gif_t147_*/. Drawn with the pack main was given
+// for it (render.sh's fourth argument, else the preview's pack), so the critters
+// pack can be looked at while the rest of the preview keeps the stand-in.
+constexpr int16_t kTw = 172;
+constexpr int16_t kTh = 320;
+
+PpGachiHomeLines tallLines(const char* link, uint16_t linkColor, const PpBatteryView& battery) {
+  PpGachiHomeLines l = normalLines();
+  l.topRight = link;
+  l.topRightColor = linkColor;
+  l.battery = battery;
+  return l;
+}
+
+const PpBatteryView kBattery = {true, 80, false};
+
+// A pet whose three tracks show these pip counts (0..5) for its stage's need.
+PpGachiState petWithPips(uint8_t dex, uint8_t food, uint8_t joy, uint8_t xp) {
+  PpGachiState st = basePet(dex, false);
+  uint8_t need = ppGachiNeed(st, ppGachiActivePack());
+  auto valueFor = [need](uint8_t pips) {
+    for (uint16_t v = 0; v <= need; ++v) {
+      if (ppGachiTrackPips(static_cast<uint8_t>(v), need) == pips) {
+        return static_cast<uint8_t>(v);
+      }
+    }
+    return static_cast<uint8_t>(0);
+  };
+  st.nutrition = valueFor(food);
+  st.happiness = valueFor(joy);
+  st.experience = valueFor(xp);
+  CHECK(ppGachiTrackPips(st.nutrition, need) == food);
+  CHECK(ppGachiTrackPips(st.happiness, need) == joy);
+  CHECK(ppGachiTrackPips(st.experience, need) == xp);
+  return st;
+}
+
+void tallHome(const char* name, const PpGachiState& st, const PpGachiHomeLines& lines, PpStageBase base) {
+  Canvas c(kTw, kTh);
+  homeWithStage(c, kTw, kTh, st, lines, base);
+  saveTall(c, name);
+}
+
+void renderT147Homes(uint8_t dexA, uint8_t dexShiny, uint8_t dexFinal) {
+  {
+    PpGachiState st = petWithPips(dexA, 2, 1, 3);
+    tallHome("t147_home_waiting", st, tallLines("WAITING", kColors.dim, kBattery), PP_STAGE_IDLE);
+    tallHome("t147_home_connected", st, tallLines("CONNECTED", kGood, kBattery), PP_STAGE_IDLE);
+    PpGachiHomeLines l = tallLines("DISCONNECTED", kBad, kBattery);
+    l.pantryOverride = "sleep in 04:32";
+    tallHome("t147_home_disconnected_countdown", st, l, PP_STAGE_ASLEEP);
+    l.pantryOverride = nullptr;
+    l.bottom = "POKEMON FULL";
+    l.bottomColor = kBad;
+    tallHome("t147_home_warning", st, l, PP_STAGE_ASLEEP);
+  }
+  {
+    PpGachiState st;
+    ppGachiInit(st, 99);
+    tallHome("t147_home_nopet_first", st, tallLines("CONNECTED", kGood, kBattery), PP_STAGE_EMPTY);
+    ppGachiDexMark(st, dexA, false);
+    tallHome("t147_home_nopet_next", st, tallLines("CONNECTED", kGood, kBattery), PP_STAGE_EMPTY);
+  }
+  {
+    PpGachiState st = petWithPips(dexA, 4, 3, 2);
+    st.berries = PP_GACHI_BERRY_CAP;
+    st.opponentCount = PP_GACHI_OPPONENT_CAP;
+    tallHome("t147_home_full", st, tallLines("CONNECTED", kGood, kBattery), PP_STAGE_IDLE);
+  }
+  // Every track level: 0, 1, 2 pips, then 3, 4, 5.
+  tallHome("t147_home_tracks_012", petWithPips(dexA, 0, 1, 2), tallLines("CONNECTED", kGood, kBattery), PP_STAGE_IDLE);
+  tallHome("t147_home_tracks_345", petWithPips(dexA, 3, 4, 5), tallLines("CONNECTED", kGood, kBattery), PP_STAGE_IDLE);
+  tallHome("t147_home_ready", petWithPips(dexA, 5, 5, 5), tallLines("CONNECTED", kGood, kBattery), PP_STAGE_IDLE);
+  {
+    PpGachiState st = basePet(dexShiny, true);
+    st.nutrition = 1;
+    tallHome("t147_home_shiny", st, tallLines("CONNECTED", kGood, kBattery), PP_STAGE_IDLE);
+  }
+  {
+    // The longest name in the pack at its final stage.
+    PpGachiState st = basePet(dexFinal, true);
+    tallHome("t147_home_final_shiny", st, tallLines("CONNECTED", kGood, kBattery), PP_STAGE_IDLE);
+  }
+  {
+    PpGachiState st = petWithPips(dexA, 2, 2, 2);
+    tallHome("t147_home_battery_10", st, tallLines("CONNECTED", kGood, {true, 10, false}), PP_STAGE_IDLE);
+    tallHome("t147_home_battery_5", st, tallLines("CONNECTED", kGood, {true, 5, false}), PP_STAGE_IDLE);
+    tallHome("t147_home_charging", st, tallLines("CONNECTED", kGood, {true, 60, true}), PP_STAGE_IDLE);
+  }
+  {
+    // The reset bar over the home's lines band.
+    PpGachiState st = petWithPips(dexA, 2, 1, 3);
+    Canvas c(kTw, kTh);
+    homeWithStage(c, kTw, kTh, st, tallLines("CONNECTED", kGood, kBattery), PP_STAGE_IDLE);
+    int16_t top = ppGachiHomeLinesTop(kTw, kTh);
+    ppStatusDrawResetHold(c, kTw, kTh, top, static_cast<int16_t>(kTh - top), 2500, 5000, true, kColors);
+    saveTall(c, "t147_home_reset_2500");
+  }
+}
+
+void renderT147Moments(uint8_t dexA, uint8_t dexB) {
+  auto tall = [dexA](StageRun r) {
+    r.w = kTw;
+    r.h = kTh;
+    r.safe = true;
+    PpGachiState g = basePet(dexA, false);
+    g.nutrition = r.game.nutrition;
+    g.happiness = r.game.happiness;
+    g.experience = r.game.experience;
+    r.game = g;
+    r.lines.battery = kBattery;
+    return r;
+  };
+  recordStage("t147_home_idle", tall(petRun(PP_STAGE_IDLE)));
+  recordStage("t147_react_happy", tall(reactionRun(PP_REACT_HAPPY, PP_STAGE_IDLE)));
+  recordStage("t147_react_flop", tall(reactionRun(PP_REACT_FLOP, PP_STAGE_IDLE)));
+  recordStage("t147_react_berry", tall(reactionRun(PP_REACT_BERRY, PP_STAGE_IDLE)));
+  recordStage("t147_react_berry_full", tall(reactionRun(PP_REACT_BERRY_FULL, PP_STAGE_IDLE)));
+  recordStage("t147_react_alert", tall(reactionRun(PP_REACT_ALERT, PP_STAGE_IDLE)));
+  {
+    StageRun r = reactionRun(PP_REACT_WAKE, PP_STAGE_ASLEEP);
+    r.lines = normalLines();
+    recordStage("t147_react_wake", tall(r));
+  }
+  {
+    StageRun r = petRun(PP_STAGE_IDLE);
+    r.lengthMs = PP_STAGE_PLAY_MS + 300;
+    r.setup = [](PpStage& st, uint32_t now) {
+      ppStageSetBase(st, PP_STAGE_IDLE, now);
+      ppStageStartPlay(st, PP_SCENE_MEADOW, now);
+    };
+    recordStage("t147_play_meadow", tall(r));
+  }
+  {
+    StageRun r = tall(petRun(PP_STAGE_IDLE));
+    r.game = basePet(dexB, false);
+    r.lines.battery = kBattery;
+    r.oldDex = dexA;
+    r.lengthMs = PP_STAGE_EVOLVE_MS + 300;
+    r.setup = [](PpStage& st, uint32_t now) {
+      ppStageSetBase(st, PP_STAGE_IDLE, now);
+      ppStageStartEvolve(st, now);
+    };
+    recordStage("t147_evolve", r);
+  }
+}
+
+void tallCard(const char* name, const PpGachiCard& card) {
+  Canvas c(kTw, kTh);
+  ppGachiDrawCard(c, kTw, kTh, card, kColors);
+  saveTall(c, name);
+}
+
+void renderT147Cards(uint8_t dexA, uint8_t dexShiny, uint8_t dexFinal) {
+  PpGachiCard card = {};
+  card.dex = dexA;
+  card.spriteAnim = PP_SANIM_EAT;
+  card.berry = true;
+  ppGachiResultText(PP_GACHI_ACT_FEED, PP_GACHI_OK, card.line1, card.line2);
+  tallCard("t147_card_feed", card);
+  card = {};
+  card.dex = dexA;
+  ppGachiResultText(PP_GACHI_ACT_PLAY, PP_GACHI_OK, card.line1, card.line2);
+  tallCard("t147_card_play", card);
+  ppGachiResultText(PP_GACHI_ACT_PLAY, PP_GACHI_PLAY_FULL, card.line1, card.line2);
+  tallCard("t147_card_play_full", card);
+  card.line1 = "You won!";
+  card.line2 = "Experience up";
+  tallCard("t147_card_battle_won", card);
+  card.line1 = "You lost";
+  card.line2 = "Try again";
+  tallCard("t147_card_battle_lost", card);
+  card = {};
+  card.dex = dexShiny;
+  card.shiny = true;
+  static char shinyLine[32];
+  PpCreature sp;
+  std::snprintf(shinyLine, sizeof(shinyLine), "A shiny %s", ppGachiCreature(dexShiny, sp) ? sp.name : "?");
+  card.line1 = shinyLine;
+  card.line2 = "is your new pet!";
+  card.isArrival = true;
+  tallCard("t147_card_arrival", card);
+  card = {};
+  card.dex = dexFinal;
+  ppGachiResultText(PP_GACHI_ACT_ADVANCE, PP_GACHI_RETIRED, card.line1, card.line2);
+  tallCard("t147_card_retire", card);
+  ppGachiResultText(PP_GACHI_ACT_ADVANCE, PP_GACHI_EVOLVED, card.line1, card.line2);
+  tallCard("t147_card_evolved", card);
+  card = {};
+  card.emptyBall = true;
+  ppGachiResultText(PP_GACHI_ACT_BATTLE, PP_GACHI_NO_OPPONENT, card.line1, card.line2);
+  tallCard("t147_card_no_opponent", card);
+}
+
+void renderT147Battles(uint8_t dexA, uint8_t dexOpp) {
+  auto draw = [dexA](const char* name, const PpGachiBattle& b, bool round) {
+    Canvas c(kTw, kTh);
+    ppGachiDrawBattle(c, kTw, kTh, b, round, dexA, false, kColors);
+    saveTall(c, name);
+  };
+  PpGachiBattle b;
+  ppGachiBattleBegin(b, dexOpp);
+  b.cursor = 1;
+  draw("t147_battle_pick", b, false);
+  b.myPick = PP_PICK_GRASS;
+  b.theirPick = PP_PICK_GRASS;
+  b.lastRound = PP_ROUND_TIE;
+  draw("t147_battle_round", b, true);
+  b.myWins = 2;
+  b.theirWins = 1;
+  b.myPick = PP_PICK_WATER;
+  b.theirPick = PP_PICK_FIRE;
+  b.lastRound = PP_ROUND_WIN;
+  draw("t147_battle_win", b, true);
+  b.myWins = 1;
+  b.theirWins = 2;
+  b.myPick = PP_PICK_FIRE;
+  b.theirPick = PP_PICK_WATER;
+  b.lastRound = PP_ROUND_LOSE;
+  draw("t147_battle_lose", b, true);
+}
+
+void renderT147Menus(uint8_t dexA) {
+  const PpMenu& dim = ppSettingsMenuFor(true);
+  gStubGachiEnabled = true;
+  gStubGachiAvailable = true;
+  gStubPackCount = 2;
+  stubSetPack(0, ppGachiActivePack().name, 3, ppGachiActivePack().creatureCount);
+  stubSetPack(1, "SHAPES", 0, 6);
+  ppGachiInit(gStubGachi, 5);
+  gStubGachi.hasPet = true;
+  gStubGachi.petDex = dexA;
+  gStubGachi.berries = 3;
+  gStubGachi.opponentCount = 1;
+  ppGachiDexMark(gStubGachi, 1, false);
+  ppGachiDexMark(gStubGachi, 2, true);
+  ppGachiDexMark(gStubGachi, dexA, false);
+  gStubGachi.sanctuaryCount = 3;
+  gStubGachi.sanctuary[0] = {1, false, 3};
+  gStubGachi.sanctuary[1] = {2, true, 12};
+  gStubGachi.sanctuary[2] = {3, false, 140};
+
+  PpMenuState top;
+  ppMenuOpen(top, dim, 1000);
+  CHECK(toRow(top, "Backlight", dim));
+  drawMenuScene(kTw, kTh, top, "t147_menu_top_backlight", dim, true);
+
+  PpMenuState st;
+  ppMenuOpenAt(st, dim, ppMenuPagePokegachi(), 1000);
+  drawMenuScene(kTw, kTh, st, "t147_menu_gachi", dim, true);
+  gStubGachi.nutrition = gStubGachi.happiness = gStubGachi.experience = 10;
+  ppMenuOpenAt(st, dim, ppMenuPagePokegachi(), 1000);
+  drawMenuScene(kTw, kTh, st, "t147_menu_gachi_ready", dim, true);
+  gStubGachi.nutrition = gStubGachi.happiness = gStubGachi.experience = 1;
+
+  ppMenuOpenAt(st, dim, ppMenuPagePokegachi(), 1000);
+  CHECK(enter(st, "Pokedex", dim));
+  drawMenuScene(kTw, kTh, st, "t147_menu_pokedex", dim, true);
+  CHECK(enter(st, "Species", dim));
+  drawMenuScene(kTw, kTh, st, "t147_menu_species", dim, true);
+
+  ppMenuOpenAt(st, dim, ppMenuPagePokegachi(), 1000);
+  CHECK(enter(st, "Pokedex", dim));
+  CHECK(enter(st, "Sanctuary", dim));
+  drawMenuScene(kTw, kTh, st, "t147_menu_sanctuary", dim, true);
+
+  ppMenuOpenAt(st, dim, ppMenuPagePokegachi(), 1000);
+  CHECK(enter(st, "Settings", dim));
+  drawMenuScene(kTw, kTh, st, "t147_menu_gachi_settings", dim, true);
+  PpMenuState pack = st;
+  CHECK(enter(pack, "Pack", dim));
+  drawMenuScene(kTw, kTh, pack, "t147_menu_pack", dim, true);
+  CHECK(enter(st, "Reset game", dim));
+  drawMenuScene(kTw, kTh, st, "t147_menu_reset", dim, true);
+
+  // The longest pack rows.
+  stubSetPack(0, "ABCDEFGHIJ", 255, 255);
+  stubSetPack(1, "WWWWWWWWWW", 255, 255);
+  ppMenuOpenAt(st, dim, ppMenuPagePokegachi(), 1000);
+  CHECK(enter(st, "Settings", dim));
+  CHECK(enter(st, "Pack", dim));
+  drawMenuScene(kTw, kTh, st, "t147_menu_pack_long", dim, true);
+
+  ppGachiInit(gStubGachi, 5);
+  ppMenuOpenAt(st, dim, ppMenuPagePokegachi(), 1000);
+  drawMenuScene(kTw, kTh, st, "t147_menu_gachi_nopet", dim, true);
+  gStubPackCount = 1;
+  stubSetPack(0, "SHAPES", 2, 6);
+}
+
+void renderT147Status() {
+  const int16_t w = kTw;
+  const int16_t h = kTh;
+  const char* header = "PGP+ CLONE  1/3";
+  auto frame = [&](Canvas& c, const char* name, const PpBatteryView& battery) {
+    ppStatusDrawFrame(c, w, h, header, name, kColors, &battery);
+  };
+  {
+    Canvas c(w, h);
+    frame(c, "ABCDEFG", kBattery);
+    ppStatusDrawLines(c, w, h, PP_STATUS_WAITING, false, 0, 0, 0, 0, "", kColors.dim, kColors);
+    saveTall(c, "t147_status_waiting");
+  }
+  {
+    Canvas c(w, h);
+    frame(c, "ABCD", kBattery);
+    ppStatusDrawLines(c, w, h, PP_STATUS_CONNECTED, false, 0, 12, 3, 457, "caught!", kGood, kColors);
+    saveTall(c, "t147_status_connected");
+  }
+  {
+    Canvas c(w, h);
+    frame(c, "ABCDEFGHIJ", kBattery);
+    ppStatusDrawLines(c, w, h, PP_STATUS_DISCONNECTED, false, 0, 120, 30, 8, "spun", kColors.fg, kColors);
+    saveTall(c, "t147_status_disconnected");
+  }
+  {
+    Canvas c(w, h);
+    frame(c, "ABCDEFG", kBattery);
+    ppStatusDrawLines(c, w, h, PP_STATUS_DISCONNECTED, true, 272, 999, 999, 999, "fled", kColors.fg, kColors);
+    Canvas redraw = c;
+    saveTall(c, "t147_status_countdown");
+    // The countdown redraws itself alone each second.
+    ppStatusDrawCountdown(redraw, w, h, 3599, kColors);
+    saveTall(redraw, "t147_status_countdown_redraw");
+  }
+  {
+    Canvas c(w, h);
+    frame(c, "ABCDEFG", kBattery);
+    ppStatusDrawLines(c, w, h, PP_STATUS_CONNECTED, false, 0, 65535, 65535, 65535, "POKEMON FULL", kBad, kColors);
+    saveTall(c, "t147_status_warning");
+  }
+  {
+    Canvas c(w, h);
+    frame(c, "ABCDEFG", kBattery);
+    ppStatusDrawLines(c, w, h, PP_STATUS_WAITING, false, 0, 0, 0, 0, "RESET - pair in GO", kBad, kColors);
+    saveTall(c, "t147_status_warning_long");
+  }
+  for (uint32_t held : {0u, 2500u, 5000u}) {
+    Canvas c(w, h);
+    frame(c, "ABCDEFG", kBattery);
+    ppStatusDrawLines(c, w, h, PP_STATUS_CONNECTED, false, 0, 12, 3, 457, "", kColors.dim, kColors);
+    ppStatusDrawResetHold(c, w, h, ppStatusLinesTop(w, h), ppStatusLinesHeight(w, h), held, 5000, true, kColors);
+    saveTall(c, "t147_status_reset_" + std::to_string(held));
+  }
+  for (const char* n : {"ABCD", "ABCDEFGHIJ"}) {
+    Canvas c(w, h);
+    ppStatusDrawSwitching(c, w, h, n, kColors);
+    saveTall(c, "t147_status_switching_" + std::to_string(std::strlen(n)));
+  }
+  {
+    Canvas c(w, h);
+    frame(c, "ABCDEFG", {true, 10, false});
+    ppStatusDrawLines(c, w, h, PP_STATUS_CONNECTED, false, 0, 12, 3, 457, "", kColors.dim, kColors);
+    saveTall(c, "t147_status_battery_10");
+  }
+  {
+    Canvas c(w, h);
+    frame(c, "ABCDEFG", {true, 45, true});
+    ppStatusDrawLines(c, w, h, PP_STATUS_CONNECTED, false, 0, 12, 3, 457, "", kColors.dim, kColors);
+    saveTall(c, "t147_status_charging");
+  }
+  {
+    // No battery view: no icon.
+    Canvas c(w, h);
+    ppStatusDrawFrame(c, w, h, header, "ABCDEFG", kColors);
+    ppStatusDrawLines(c, w, h, PP_STATUS_CONNECTED, false, 0, 12, 3, 457, "", kColors.dim, kColors);
+    saveTall(c, "t147_status_no_battery");
+  }
+  // The band the display presents after a lines redraw holds every lines pixel.
+  {
+    Canvas a(w, h);
+    frame(a, "ABCDEFG", kBattery);
+    Canvas b = a;
+    ppStatusDrawLines(b, w, h, PP_STATUS_DISCONNECTED, true, 272, 999, 999, 999, "POKEMON FULL", kBad, kColors);
+    int16_t top = ppStatusLinesTop(w, h);
+    int16_t bottom = static_cast<int16_t>(top + ppStatusLinesHeight(w, h));
+    int outside = 0;
+    for (int16_t y = 0; y < h; ++y) {
+      for (int16_t x = 0; x < w; ++x) {
+        if ((y < top || y >= bottom) && a.at(x, y) != b.at(x, y)) {
+          ++outside;
+        }
+      }
+    }
+    CHECK(outside == 0);
+  }
+}
+
+// The creatures the 1.47 set shows: a first form with a later one, a shiny, and the
+// final form with the longest name (shown at its final stage).
+void renderT147() {
+  const PpPack& pack = ppGachiActivePack();
+  uint8_t dexA = 1;
+  uint8_t dexB = pack.creatureCount >= 2 ? 2 : 1;
+  // Creature 10 of the critters pack (SEEDBUD) has shiny art.
+  uint8_t dexShiny = pack.creatureCount >= 10 ? 10 : (pack.creatureCount >= 2 ? 2 : 1);
+  uint8_t dexFinal = 1;
+  size_t longest = 0;
+  for (uint8_t id = 1; id <= pack.creatureCount; ++id) {
+    PpCreature sp;
+    if (!ppGachiCreature(id, sp)) {
+      continue;
+    }
+    size_t len = std::strlen(sp.name);
+    if (sp.stage == sp.stages && len > longest) {
+      longest = len;
+      dexFinal = id;
+    }
+  }
+  std::printf("1.47 set: pack %s, pet %u, evolves to %u, shiny %u, final %u\n", pack.name, dexA, dexB, dexShiny, dexFinal);
+  renderT147Homes(dexA, dexShiny, dexFinal);
+  renderT147Moments(dexA, dexB);
+  renderT147Cards(dexA, dexShiny, dexFinal);
+  renderT147Battles(dexA, pack.creatureCount >= 9 ? 9 : dexB);
+  renderT147Menus(dexA);
+  renderT147Status();
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc < 2 || argc > 5) {
-    std::printf("usage: preview <out dir> [pack file [care 99 pack file [255 creature pack file]]]\n");
+  if (argc < 2 || argc > 6) {
+    std::printf("usage: preview <out dir> [pack file [care 99 pack file [255 creature pack file [1.47 set pack file]]]]\n");
     return 2;
   }
   gOut = argv[1];
@@ -1422,6 +1873,24 @@ int main(int argc, char** argv) {
       renderCare99(172, 320, "_172x320");
       ppGachiSetActivePack(&standin);
     }
+  }
+  {
+    // The 1.47 set, with its own pack when one is given.
+    static PpPack tallPack;
+    const PpPack* use = &standin;
+    if (argc > 5) {
+      PpPackError tallErr = ppPackOpen(testPackSource(4, argv[5]), tallPack);
+      if (tallErr != PP_PACK_OK) {
+        std::printf("cannot open the 1.47 set pack %s (error %d)\n", argv[5], static_cast<int>(tallErr));
+      }
+      CHECK(tallErr == PP_PACK_OK);
+      if (tallErr == PP_PACK_OK) {
+        use = &tallPack;
+      }
+    }
+    ppGachiSetActivePack(use);
+    renderT147();
+    ppGachiSetActivePack(&standin);
   }
   if (gOffStage != 0) {
     std::printf("FAIL: %d pixel(s) drawn outside the stage\n", gOffStage);

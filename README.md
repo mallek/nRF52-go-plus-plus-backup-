@@ -256,7 +256,10 @@ How to make a pack, with the limits and licence notes: [packs/README.md](packs/R
 The preview tool renders the real drawing code (no board needed) to PNG
 stills and animated GIFs of every pet scene and reaction. It renders
 tests/packs/standin.pgpk, or the .pgpk given as a third argument (for example
-build/packs/<id>.pgpk). From WSL, with
+build/packs/<id>.pgpk). The t147_ stills and gif_t147_ folders are every 1.47
+screen at 172x320 with its safe margin drawn in magenta; a fourth argument
+gives them their own pack (for example the critters pack) while the rest keeps
+the third. From WSL, with
 the Adafruit GFX library folder and an output folder that git ignores:
 
 ```bash
