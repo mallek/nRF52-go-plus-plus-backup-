@@ -53,7 +53,9 @@ class PpScreen {
   virtual bool readTouch(int16_t& x, int16_t& y) = 0;
   virtual PpInsets safeInsets() const = 0;
   // Puts a w x h RGB565 block on the visible screen at once (no present()),
-  // clipped to the screen.
+  // clipped to the screen. It bypasses the buffer: on a buffered screen do not
+  // mix it with gfx() drawing and present() over the same area, or present()
+  // puts the buffer's older pixels back over it.
   virtual void drawRGBBitmap(int16_t x, int16_t y, const uint16_t* px, int16_t w, int16_t h) = 0;
   // The whole screen black, visible at once.
   virtual void fillScreenBlack() = 0;

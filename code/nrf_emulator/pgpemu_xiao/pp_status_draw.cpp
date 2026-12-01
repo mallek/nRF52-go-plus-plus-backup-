@@ -53,6 +53,18 @@ static uint8_t nameSize(const char* name)
 
 }  // namespace
 
+int16_t ppStatusLinesTop(int16_t h)
+{
+  (void)h;
+  return 120;
+}
+
+int16_t ppStatusLinesHeight(int16_t h)
+{
+  (void)h;
+  return 104;
+}
+
 void ppStatusDrawFrame(Adafruit_GFX& g, int16_t w, int16_t h, const char* header, const char* name,
                        const PpMenuColors& c)
 {
@@ -81,7 +93,7 @@ void ppStatusDrawLines(Adafruit_GFX& g, int16_t w, int16_t h, int link, bool cou
                        uint16_t lastEventColor, const PpMenuColors& c)
 {
   (void)h;
-  g.fillRect(0, 120, w, 104, c.bg);
+  g.fillRect(0, ppStatusLinesTop(h), w, ppStatusLinesHeight(h), c.bg);
   // With the countdown showing, the counters move down a little.
   int16_t shift = countdown ? 6 : 0;
   if (link == PP_STATUS_CONNECTED) {

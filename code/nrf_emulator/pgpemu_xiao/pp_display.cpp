@@ -179,20 +179,16 @@ static void presentAll()
   }
 }
 
-// The text screen's lines band starts halfway down.
-static int16_t statusLinesTop()
-{
-  return static_cast<int16_t>(ppScreen().height() / 2);
-}
-
-// Shows the full-width band of gfx() from `top` to the bottom edge: the text
-// screen's lines band, or (gachi) the pet face's lines band.
-static void presentBelow(bool gachi)
+// Shows the band of gfx() the home lines live in: the text screen's lines
+// band, or (gachi) the pet face's band from its lines to the bottom edge.
+static void presentLines(bool gachi)
 {
   if (screenBuffered()) {
     PpScreen& s = ppScreen();
-    int16_t top = gachi ? ppGachiHomeLinesTop(s.height()) : statusLinesTop();
-    s.present(0, top, s.width(), static_cast<int16_t>(s.height() - top));
+    int16_t h = s.height();
+    int16_t top = gachi ? ppGachiHomeLinesTop(h) : ppStatusLinesTop(h);
+    int16_t bandH = gachi ? static_cast<int16_t>(h - top) : ppStatusLinesHeight(h);
+    s.present(0, top, s.width(), bandH);
   }
 }
 
@@ -495,7 +491,7 @@ static void drawCountdown(uint32_t now)
   uint32_t secs = sleepSecondsLeft(now);
   PpScreen& s = ppScreen();
   ppStatusDrawCountdown(s.gfx(), s.width(), s.height(), secs, kColors);
-  presentBelow(false);
+  presentLines(false);
   countdownShown = secs;
 }
 
@@ -510,7 +506,7 @@ static void drawStatusLines()
     }
     PpGachiHomeLines lines = gachiHomeLines(millis());
     ppGachiDrawHomeLines(s.gfx(), s.width(), s.height(), ppGachiState(), lines, kColors);
-    presentBelow(true);
+    presentLines(true);
     statusDirty = false;
     return;
   }
@@ -519,7 +515,7 @@ static void drawStatusLines()
   uint32_t secs = countdown ? sleepSecondsLeft(millis()) : 0;
   ppStatusDrawLines(s.gfx(), s.width(), s.height(), link, countdown, secs, caught, fled, spun, lastEvent,
                     lastEventColor, kColors);
-  presentBelow(false);
+  presentLines(false);
   if (countdown) {
     countdownShown = secs;
   }
@@ -540,9 +536,9 @@ static void drawHomeScreen()
 static void drawResetHold(uint32_t heldMs, bool first)
 {
   PpScreen& s = ppScreen();
-  // The text screen's lines band, which stops above the hints row.
-  int16_t top = statusLinesTop();
-  int16_t bandH = static_cast<int16_t>(s.height() - top - 16);
+  // The text screen's lines band.
+  int16_t top = ppStatusLinesTop(s.height());
+  int16_t bandH = ppStatusLinesHeight(s.height());
   if (ppGachiEnabled()) {
     top = ppGachiHomeLinesTop(s.height());
     bandH = static_cast<int16_t>(s.height() - top);

@@ -5,6 +5,8 @@
 #include <Adafruit_ST7789.h>
 #include <SPI.h>
 
+static_assert(PP_HAS_SCREEN_BUFFER == 0, "the CLUE screen draws on the panel: PP_HAS_SCREEN_BUFFER must be 0");
+
 // The CLUE's 240x240 ST7789 on SPI1. gfx() is the panel itself, so every draw
 // shows at once and present() does nothing.
 

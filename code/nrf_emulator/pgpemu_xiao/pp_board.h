@@ -16,7 +16,7 @@
 #define PP_HAS_TOUCH 0
 #define PP_HAS_BACKLIGHT_DIM 0
 #define PP_HAS_DEVICE_ANIMS 1
-// The screen draws into an off-screen buffer that present() shows.
+// The screen may draw into an off-screen buffer that present() shows.
 #define PP_HAS_SCREEN_BUFFER 0
 #define PP_HAS_BATTERY_GAUGE 0
 #define PP_LED_PIN PIN_NEOPIXEL

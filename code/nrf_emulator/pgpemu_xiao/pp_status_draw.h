@@ -17,6 +17,12 @@
 
 enum PpStatusLink : uint8_t { PP_STATUS_WAITING = 0, PP_STATUS_CONNECTED = 1, PP_STATUS_DISCONNECTED = 2 };
 
+// The band ppStatusDrawLines owns on a screen h tall: its top row and its height.
+// The reset bar covers the same band, and the caller presents it after a draw.
+// The only place the band's rows are set.
+int16_t ppStatusLinesTop(int16_t h);
+int16_t ppStatusLinesHeight(int16_t h);
+
 // Clears the screen and draws the header line, the identity name and the hints.
 // header is the whole top line, for example "PGP+ CLONE  1/3".
 void ppStatusDrawFrame(Adafruit_GFX& g, int16_t w, int16_t h, const char* header, const char* name,
