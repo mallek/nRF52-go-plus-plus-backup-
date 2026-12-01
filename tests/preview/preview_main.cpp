@@ -953,12 +953,15 @@ void checkTapGeometry() {
       Canvas c(sz.w, sz.h);
       ppGachiDrawBattle(c, sz.w, sz.h, b, false, 4, false, kColors);
       int lit = 0;
-      // From just above the pick row down: the sprites above may hold the accent colour.
-      for (int16_t y = static_cast<int16_t>(bl.picks[0].y - 4); y < sz.h; ++y) {
+      // From just above the tap zones down: the sprites above may hold the accent colour.
+      // The highlight is the drawn cell, and the cell lies in that pick's zone.
+      for (int16_t y = static_cast<int16_t>(bl.zones[0].y - 4); y < sz.h; ++y) {
         for (int16_t x = 0; x < sz.w; ++x) {
           if (c.at(x, y) == kColors.accent) {
             ++lit;
+            const PpRect& cell = bl.picks[pick];
             const PpTouchZone& z = zones[pick];
+            CHECK(x >= cell.x && y >= cell.y && x < cell.x + cell.w && y < cell.y + cell.h);
             CHECK(z.id == pick + 1 && x >= z.x && y >= z.y && x < z.x + z.w && y < z.y + z.h);
           }
         }

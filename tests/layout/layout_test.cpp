@@ -355,21 +355,42 @@ static void testBattleLayout()
       CHECK(!overlap(b.picks[i], b.picks[j]));
     }
   }
+  // The tap zones: a finger tall (the cell is 16), from 6 px above the cell (only 30 px
+  // are left below its top) to the safe margin, each the cell's third of the width.
+  for (uint8_t i = 0; i < PP_GACHI_BATTLE_PICKS; ++i) {
+    const PpRect& zr = b.zones[i];
+    CHECK(zr.h >= 36);
+    CHECK(zr.y == 278 && zr.y + zr.h == kH - kM);
+    CHECK(zr.x == b.picks[i].x && zr.w == b.picks[i].w);
+    CHECK(contains(zr, b.picks[i]));
+    CHECK(inside(zr, kW, kH, kM));
+    for (uint8_t j = static_cast<uint8_t>(i + 1); j < PP_GACHI_BATTLE_PICKS; ++j) {
+      CHECK(!overlap(zr, b.zones[j]));
+    }
+  }
   PpTouchZone z[PP_GACHI_BATTLE_PICKS];
   CHECK(ppGachiBattleZones(b, z) == PP_GACHI_BATTLE_PICKS);
   for (uint8_t i = 0; i < PP_GACHI_BATTLE_PICKS; ++i) {
-    CHECK(sameRect(z[i], b.picks[i]));
+    CHECK(sameRect(z[i], b.zones[i]));
     CHECK(z[i].id == i + 1);
     int16_t cx = static_cast<int16_t>(b.picks[i].x + b.picks[i].w / 2);
     int16_t cy = static_cast<int16_t>(b.picks[i].y + b.picks[i].h / 2);
     CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, cx, cy) == i + 1);
+    // Just above the cell and on the hint line under it still count.
+    CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, cx, static_cast<int16_t>(b.picks[i].y - 3)) == i + 1);
+    CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, cx, static_cast<int16_t>(b.hintY + 2)) == i + 1);
   }
-  // Above the row (the sprites) and the hint line hit nothing.
+  // The sprites above, the strip over the zones and the margin below hit nothing.
   CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, 86, 100) == 0);
-  CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, 86, static_cast<int16_t>(b.hintY + 2)) == 0);
+  CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, 86, 277) == 0);
+  CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, 86, static_cast<int16_t>(kH - kM)) == 0);
   // A press on FIRE released on WATER is no tap on either.
   CHECK(!ppTouchSameZone(z, PP_GACHI_BATTLE_PICKS, 10, 290, 70, 290));
-  CHECK(ppTouchSameZone(z, PP_GACHI_BATTLE_PICKS, 10, 290, 20, 292));
+  CHECK(ppTouchSameZone(z, PP_GACHI_BATTLE_PICKS, 10, 290, 20, 300));
+  // The CLUE (no touch, but the numbers still hold): already a finger tall below the cell.
+  ppGachiBattleLayout(240, 240, b);
+  CHECK(b.zones[0].y == b.picks[0].y && b.zones[0].y + b.zones[0].h == 240 && b.zones[0].h >= 36);
+  CHECK(contains(b.zones[2], b.picks[2]));
 }
 
 int main()

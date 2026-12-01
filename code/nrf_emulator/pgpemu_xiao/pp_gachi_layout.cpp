@@ -229,15 +229,23 @@ void ppGachiBattleLayout(int16_t w, int16_t h, PpGachiBattleLayout& out)
   out.pickSize = (5 * kBigChar <= cellW - 4) ? 2 : 1;
   int16_t cellH = static_cast<int16_t>(8 * out.pickSize + 8);
   int16_t rowY = static_cast<int16_t>(out.hintY - cellH - 6);
+  // The tap zones: down to the bottom edge (the safe margin on a tall screen),
+  // starting higher than the cell when that leaves less than a finger.
+  int16_t zoneBottom = static_cast<int16_t>(tall ? h - PP_GACHI_TALL_MARGIN : h);
+  int16_t zoneTop = rowY;
+  if (zoneBottom - zoneTop < kButtonH) {
+    zoneTop = static_cast<int16_t>(zoneBottom - kButtonH);
+  }
   for (uint8_t i = 0; i < PP_GACHI_BATTLE_PICKS; ++i) {
     out.picks[i] = rect(static_cast<int16_t>(kSide + i * cellW), rowY, cellW, cellH);
+    out.zones[i] = rect(out.picks[i].x, zoneTop, cellW, static_cast<int16_t>(zoneBottom - zoneTop));
   }
 }
 
 uint8_t ppGachiBattleZones(const PpGachiBattleLayout& layout, PpTouchZone out[PP_GACHI_BATTLE_PICKS])
 {
   for (uint8_t i = 0; i < PP_GACHI_BATTLE_PICKS; ++i) {
-    zone(out[i], layout.picks[i], static_cast<uint8_t>(i + 1));
+    zone(out[i], layout.zones[i], static_cast<uint8_t>(i + 1));
   }
   return PP_GACHI_BATTLE_PICKS;
 }

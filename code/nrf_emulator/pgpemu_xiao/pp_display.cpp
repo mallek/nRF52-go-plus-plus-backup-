@@ -706,7 +706,8 @@ static void redrawAfterWake()
   if (anim.kind != PP_ANIM_NONE && !screenBuffered()) {
     // The animation draws its own frames and the status screen follows it. A
     // buffered screen is drawn whole all the same: its panel may have lost
-    // what it showed.
+    // what it showed. This is for a future buffered board with device
+    // animations; no board has both today.
     return;
   }
   // The screen has just been lit: an idle pet sets off on a walk.
@@ -1316,10 +1317,11 @@ static void updateCombo(uint32_t now)
 
 // ---- Touch: taps only, on a screen a button lit ---------------------------
 
-// This loop's tap, when one may act: reported on release, with the screen lit
-// and its lit period started by a button. Such a tap keeps the screen lit as a
-// press does; a finger held down does not. The touch chip is not read while
-// the screen is dark, so a touch can never light it.
+// This loop's tap, when one may act: reported on release, with the screen lit,
+// its lit period started by a button, and both buttons up (a button in use owns
+// the screen). Only such a tap keeps the screen lit as a press does; a finger
+// held down does not. The touch chip is not read while the screen is dark, so
+// a touch can never light it.
 static bool pollTap(uint32_t now, PpTouchTap& tap)
 {
   if (!backlightOn) {
@@ -1331,7 +1333,7 @@ static bool pollTap(uint32_t now, PpTouchTap& tap)
   if (!ppTouchUpdate(touchState, sample, now, tap)) {
     return false;
   }
-  bool mayAct = ppTouchMayAct(backlightOn, litByButton);
+  bool mayAct = ppTouchMayAct(backlightOn, litByButton) && !buttonA.down && !buttonB.down;
   // For bring-up: the point printed should be where the finger was.
   Serial.print("Display: tap ");
   Serial.print(tap.x);
@@ -1538,8 +1540,7 @@ void ppDisplayUpdate()
 
 #if PP_HAS_TOUCH
   PpTouchTap tap = { 0, 0 };
-  // A tap acts only with both buttons up: a button in use owns the screen.
-  bool tapped = pollTap(now, tap) && !buttonA.down && !buttonB.down;
+  bool tapped = pollTap(now, tap);
   if (tapped && (mode == MODE_GACHI || mode == MODE_MOMENT)) {
     // Read below as this loop's A press.
     tapFlow(tap);
