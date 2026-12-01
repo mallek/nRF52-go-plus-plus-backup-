@@ -76,6 +76,31 @@ def test_main_over_budget_writes_no_header():
         build_packs.BOARD_PACK_BUDGET["clue"] = old
 
 
+def test_main_accepts_xiao147_and_reports_its_budget():
+    budget = build_packs.BOARD_PACK_BUDGET["xiao147"]
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "x.h")
+        rc, text = run_main(["--board", "xiao147", "--out", out, "--build-dir", os.path.join(tmp, "b"),
+                             "--cache", os.path.join(tmp, "cache"), STANDIN])
+        assert rc == 0, text
+        assert (" of %d bytes on board xiao147" % budget) in text
+        assert os.path.isfile(out)
+
+
+def test_xiao147_over_budget_errors():
+    old = build_packs.BOARD_PACK_BUDGET["xiao147"]
+    build_packs.BOARD_PACK_BUDGET["xiao147"] = 100
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "x.h")
+            rc, text = run_main(["--board", "xiao147", "--out", out, "--build-dir", os.path.join(tmp, "b"), STANDIN])
+            assert rc == 1
+            assert "error: packs do not fit: board xiao147 has 100 bytes for packs" in text
+            assert not os.path.exists(out)
+    finally:
+        build_packs.BOARD_PACK_BUDGET["xiao147"] = old
+
+
 def test_main_refuses_five_packs_duplicate_ids_and_unknown_board():
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "x.h")
@@ -86,6 +111,8 @@ def test_main_refuses_five_packs_duplicate_ids_and_unknown_board():
         assert rc == 1 and "pack id trio is used twice" in text
         rc, text = run_main(["--board", "nope"] + base + [TRIO])
         assert rc == 1 and "unknown board nope" in text
+        rc, text = run_main(["--board", "nonsense"] + base + [TRIO])
+        assert rc == 1 and "unknown board nonsense" in text
         assert not os.path.exists(out)
 
 
