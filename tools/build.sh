@@ -63,10 +63,22 @@ if [ ! -f "$SKETCH/pp_gachi_packs.generated.h" ]; then
 fi
 
 mkdir -p "$OUT"
-arduino-cli compile --fqbn "$FQBN" --build-path "$OUT" \
-  --build-property "compiler.c.extra_flags=$FLAGS" \
-  --build-property "compiler.cpp.extra_flags=$FLAGS" \
-  "$SKETCH" | tee "$OUT/compile.log"
+# The log lives next to the build folder, not in it: arduino-cli clears the
+# build path while it starts, which deleted a log opened inside it.
+LOG="$ROOT/build/$TARGET.compile.log"
+STATUS_FILE="$ROOT/build/$TARGET.compile.status"
+rm -f "$LOG" "$STATUS_FILE"
+# Keep arduino-cli's exit status across the tee (sh has no pipefail).
+{ arduino-cli compile --fqbn "$FQBN" --build-path "$OUT" \
+    --build-property "compiler.c.extra_flags=$FLAGS" \
+    --build-property "compiler.cpp.extra_flags=$FLAGS" \
+    "$SKETCH" 2>&1; echo $? > "$STATUS_FILE"; } | tee "$LOG"
+BUILD_STATUS=$(cat "$STATUS_FILE")
+rm -f "$STATUS_FILE"
+if [ "$BUILD_STATUS" != "0" ]; then
+  echo "arduino-cli compile failed (exit $BUILD_STATUS)" >&2
+  exit 1
+fi
 
 if [ "$MAKE_UF2" = "1" ]; then
   DATA=$(arduino-cli config get directories.data)
@@ -78,11 +90,21 @@ if [ "$MAKE_UF2" = "1" ]; then
     echo "uf2conv.py not found for $VENDOR under $DATA" >&2
     exit 1
   fi
-  PY=python3
-  command -v python3 >/dev/null 2>&1 || PY=python
-  "$PY" "$UF2CONV" -f 0xADA52840 -c -o "$OUT/pgpemu_xiao.uf2" "$OUT/pgpemu_xiao.ino.hex"
+  # Pick an interpreter that really runs: on Windows python3 can be the Store
+  # stub, which exists on PATH but only prints "Python was not found".
+  if python3 -c "" >/dev/null 2>&1; then
+    PY="python3"
+  elif python -c "" >/dev/null 2>&1; then
+    PY="python"
+  elif py -3 -c "" >/dev/null 2>&1; then
+    PY="py -3"
+  else
+    echo "No working Python found (tried python3, python, py -3); needed for --uf2." >&2
+    exit 1
+  fi
+  $PY "$UF2CONV" -f 0xADA52840 -c -o "$OUT/pgpemu_xiao.uf2" "$OUT/pgpemu_xiao.ino.hex"
   echo "UF2: $OUT/pgpemu_xiao.uf2"
 fi
 
 echo "== $TARGET =="
-grep -E "^(Sketch uses|Global variables)" "$OUT/compile.log" || true
+grep -E "^(Sketch uses|Global variables)" "$LOG" || true

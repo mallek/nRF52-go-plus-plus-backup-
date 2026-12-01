@@ -268,6 +268,7 @@ void setup()
   ppSettingsBegin();
   ppGachiBegin();
   ppRunBootSequence(makeAppBootRefs());
+  ppBoardBringupLog();
   ppFeedbackBegin();
   ppDisplayBegin();
 }

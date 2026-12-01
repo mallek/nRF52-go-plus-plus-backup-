@@ -79,6 +79,9 @@
 // Prepare puts board hardware into its lowest-power state before sleeping.
 void ppBoardArmWake();
 void ppBoardPrepareSystemOff();
+// Bring-up log lines for a board that needs them (empty elsewhere). Call once after
+// Serial is up.
+void ppBoardBringupLog();
 
 // Raw nRF pin number (P0.xx = xx, P1.xx = 32 + xx) for the nrf_gpio_* calls.
 inline uint32_t ppRawPin(uint32_t arduinoPin)

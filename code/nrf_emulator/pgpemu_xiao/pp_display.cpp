@@ -1512,6 +1512,14 @@ void ppDisplayUpdate()
   }
   readButton(buttonA, now);
   readButton(buttonB, now);
+#if PP_HAS_TOUCH
+  if (buttonA.pressedEdge) {
+    Serial.println("Display: button A");
+  }
+  if (buttonB.pressedEdge) {
+    Serial.println("Display: button B");
+  }
+#endif
 
   if (buttonA.pressedEdge || buttonB.pressedEdge) {
     bool wasDark = !backlightOn;

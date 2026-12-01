@@ -23,3 +23,15 @@ void ppBoardPrepareSystemOff()
   digitalWrite(D17, LOW);
 #endif
 }
+
+void ppBoardBringupLog()
+{
+#if defined(PP_BOARD_XIAO147)
+  // PROTECT set means the NFC pins are still NFC antenna pins.
+  if ((NRF_UICR->NFCPINS & UICR_NFCPINS_PROTECT_Msk) == 0) {
+    Serial.println("NFC pins as GPIO (button B): yes");
+  } else {
+    Serial.println("NFC pins as GPIO (button B): NO - button B (P0.10) cannot work, see docs");
+  }
+#endif
+}

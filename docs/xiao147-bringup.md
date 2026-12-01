@@ -21,15 +21,18 @@ Before you start:
 - Button B is on an NFC pin. The build switches that pin to an ordinary input,
   and the chip applies that only after one extra reset the first time. If B does
   nothing at all on the first boot, press reset once and try again before you
-  call step 4 failed. The firmware prints nothing about this: B is simply dead
-  until that reset happens (A works either way).
+  call step 4 failed. The firmware reports it at boot (step 1): a line `NFC pins
+  as GPIO (button B): yes` or `NO - button B (P0.10) cannot work, see docs`. On NO,
+  B is dead until that reset happens (A works either way).
 
 ## 1. Serial banner
 
 Do: plug in USB, open the serial monitor, press reset.
 
 You should see: the boot banner and a line `Feedback: board XIAO147, 0 pixel(s)`
-a couple of seconds after the monitor connects, and later `Display: up (XIAO147)`.
+a couple of seconds after the monitor connects, the line `NFC pins as GPIO (button
+B): yes`, and later `Display: up (XIAO147)`. If the NFC line says `NO`, button B
+cannot work yet: press reset once and read it again (see the note at the top).
 The board name `XIAO147` is how you know the 1.47 build is running, not the CLUE
 or the bare XIAO build. The build tag line follows the banner.
 
@@ -77,9 +80,9 @@ failure of the step.
 
 Do: press A, then B, each with the screen dark and lit.
 
-You should see: each press wakes the screen. On serial, A prints `Physical reset
-button press start on raw pin (...)` when pressed. B prints nothing on serial; for
-B, the screen waking is the proof.
+You should see: each press wakes the screen. On serial, every press prints one
+line, `Display: button A` or `Display: button B`, even the press that only wakes
+a dark screen. A also prints `Physical reset button press start on raw pin (...)`.
 
 A failure points at: buttons. If A works and B does not, see the NFC-pin note
 above (press reset once, retry); if B is still dead, the NFC-pin setting did not
