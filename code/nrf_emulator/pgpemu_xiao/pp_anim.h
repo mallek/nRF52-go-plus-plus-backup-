@@ -3,9 +3,11 @@
 #include "pp_board.h"
 #include "pp_anim_logic.h"
 
-#if PP_HAS_DISPLAY
+#if PP_HAS_DEVICE_ANIMS
 
-#include <Adafruit_ST7789.h>
+#include <Adafruit_GFX.h>
+
+#include "pp_screen.h"
 
 // Animation area: full width, from under the header row to the bottom edge.
 static constexpr int16_t kAnimW = 240;
@@ -19,7 +21,7 @@ static constexpr int16_t kAnimY = 40;
 GFXcanvas16* ppAnimCanvas();
 
 // Draws one frame of `kind` at `progress` (0..1000) off-screen and pushes it to
-// the panel. Returns false if the frame buffer could not be allocated.
-bool ppAnimDrawFrame(Adafruit_ST7789& tft, PpAnimKind kind, uint16_t progress);
+// the screen. Returns false if the frame buffer could not be allocated.
+bool ppAnimDrawFrame(PpScreen& screen, PpAnimKind kind, uint16_t progress);
 
 #endif

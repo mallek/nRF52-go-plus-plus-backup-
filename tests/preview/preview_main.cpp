@@ -28,6 +28,7 @@
 #include "pp_gachi_stage_draw.h"
 #include "pp_gachi_text.h"
 #include "pp_gachi_ui.h"
+#include "pp_gfx_offset.h"
 #include "pp_menu_draw.h"
 #include "pp_menu_items.h"
 #include "pp_menu_logic.h"
@@ -506,6 +507,117 @@ void checkStagePush() {
   CHECK(!ppGachiStagePush(screen, canvas, 0, 0, 100, 201));
   CHECK(!ppGachiStagePush(screen, canvas, 0, 0, 0, 10));
   CHECK(screen.calls == 0);
+}
+
+// How many pixels of `c` hold `color`, and whether every non-zero pixel lies in the
+// rectangle [x0, x0 + w) x [y0, y0 + h).
+int countColor(const Canvas& c, uint16_t color) {
+  int n = 0;
+  for (int16_t y = 0; y < c.height(); ++y) {
+    for (int16_t x = 0; x < c.width(); ++x) {
+      if (c.at(x, y) == color) {
+        ++n;
+      }
+    }
+  }
+  return n;
+}
+
+bool onlyInside(const Canvas& c, int16_t x0, int16_t y0, int16_t w, int16_t h) {
+  for (int16_t y = 0; y < c.height(); ++y) {
+    for (int16_t x = 0; x < c.width(); ++x) {
+      bool inside = x >= x0 && y >= y0 && x < x0 + w && y < y0 + h;
+      if (!inside && c.at(x, y) != 0) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// PpOffsetGfx, the window the pet stage draws through on a buffered screen: pixels land
+// at the offset, and nothing outside the w x h window reaches the base.
+void checkOffsetGfx() {
+  const uint16_t A = 0x1111;
+  {
+    // Window 30x16 at (10, 20) of a 64x64 base.
+    Canvas base(64, 64);
+    PpOffsetGfx g(base, 10, 20, 30, 16);
+    CHECK(g.width() == 30 && g.height() == 16);
+    g.drawPixel(0, 0, A);
+    g.drawPixel(29, 15, A);
+    CHECK(base.at(10, 20) == A && base.at(39, 35) == A);
+    g.drawPixel(30, 0, A);
+    g.drawPixel(0, 16, A);
+    g.drawPixel(-1, 0, A);
+    g.drawPixel(0, -1, A);
+    CHECK(countColor(base, A) == 2);
+  }
+  {
+    // fillRect over the top-left and the bottom-right corners: only the inside lands.
+    Canvas base(64, 64);
+    PpOffsetGfx g(base, 10, 20, 30, 16);
+    g.fillRect(-5, -5, 10, 10, A);
+    CHECK(countColor(base, A) == 25);
+    CHECK(base.at(10, 20) == A && base.at(14, 24) == A && base.at(15, 20) == 0 && base.at(10, 25) == 0);
+    g.fillRect(25, 10, 10, 10, A);
+    CHECK(countColor(base, A) == 25 + 5 * 6);
+    CHECK(base.at(39, 35) == A);
+    CHECK(onlyInside(base, 10, 20, 30, 16));
+  }
+  {
+    // Lines and text crossing the edges.
+    Canvas base(64, 64);
+    PpOffsetGfx g(base, 10, 20, 30, 16);
+    g.drawFastHLine(-3, 2, 40, A);
+    CHECK(countColor(base, A) == 30);
+    CHECK(base.at(10, 22) == A && base.at(39, 22) == A);
+    g.drawFastVLine(4, -3, 40, A);
+    CHECK(countColor(base, A) == 30 + 16 - 1);
+    g.drawLine(-10, -10, 50, 50, A);
+    g.fillCircle(28, 14, 6, A);
+    g.setTextSize(2);
+    g.setTextColor(A);
+    g.setCursor(24, 8);
+    g.print("W");
+    CHECK(onlyInside(base, 10, 20, 30, 16));
+  }
+  {
+    // drawRGBBitmap partly outside, on the right and bottom edges and on the top-left
+    // corner, called on the window and through an Adafruit_GFX reference to it.
+    uint16_t bmp[16];
+    for (uint16_t i = 0; i < 16; ++i) {
+      bmp[i] = static_cast<uint16_t>(i + 1);
+    }
+    Canvas base(64, 64);
+    PpOffsetGfx g(base, 10, 20, 30, 16);
+    g.drawRGBBitmap(28, 14, static_cast<const uint16_t*>(bmp), 4, 4);
+    CHECK(base.at(38, 34) == 1 && base.at(39, 34) == 2 && base.at(38, 35) == 5 && base.at(39, 35) == 6);
+    g.drawRGBBitmap(-2, -2, bmp, 4, 4);
+    CHECK(base.at(10, 20) == 11 && base.at(11, 20) == 12 && base.at(10, 21) == 15 && base.at(11, 21) == 16);
+    CHECK(onlyInside(base, 10, 20, 30, 16));
+    int lit = 0;
+    for (uint16_t v = 1; v <= 16; ++v) {
+      lit += countColor(base, v);
+    }
+    CHECK(lit == 8);
+    Canvas base2(64, 64);
+    PpOffsetGfx g2(base2, 10, 20, 30, 16);
+    Adafruit_GFX& ref = g2;
+    ref.drawRGBBitmap(28, 14, bmp, 4, 4);
+    CHECK(base2.at(38, 34) == 1 && base2.at(39, 35) == 6);
+    CHECK(onlyInside(base2, 38, 34, 2, 2));
+  }
+  {
+    // A negative offset: the window starts left of and above the base.
+    Canvas base(64, 64);
+    PpOffsetGfx g(base, -10, -10, 30, 30);
+    g.fillRect(0, 0, 30, 30, A);
+    CHECK(countColor(base, A) == 20 * 20);
+    CHECK(base.at(0, 0) == A && base.at(19, 19) == A && base.at(20, 0) == 0 && base.at(0, 20) == 0);
+    g.drawPixel(15, 12, 0x2222);
+    CHECK(base.at(5, 2) == 0x2222);
+  }
 }
 
 // Every scene behind the idle pet, and the placeholder for a species with no sprite.
@@ -1187,6 +1299,7 @@ int main(int argc, char** argv) {
   renderMenus(172, 320, "_172x320");
   checkFrameDrawing();
   checkStagePush();
+  checkOffsetGfx();
   renderStageStills();
   renderStageGifs();
   renderCardGifs();

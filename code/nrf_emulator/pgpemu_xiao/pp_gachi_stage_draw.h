@@ -29,9 +29,9 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
 // Pushes the top-left sw x sh area of `canvas` to the screen at (x, y). One call when sw
 // is the canvas width, else one call per row, each starting at its row in the canvas
 // buffer. No heap. False (nothing drawn) when the canvas has no buffer or the area does
-// not fit in it. A template so the panel's own fast drawRGBBitmap is used (Adafruit_SPITFT
-// hides the slow Adafruit_GFX one rather than overriding it): pass the panel itself, for
-// example the Adafruit_ST7789, not an Adafruit_GFX reference to it.
+// not fit in it. A template so the screen's own fast drawRGBBitmap is used (Adafruit_SPITFT
+// hides the slow Adafruit_GFX one rather than overriding it): pass the PpScreen, whose
+// drawRGBBitmap is the panel's push, not an Adafruit_GFX reference.
 template <typename Screen>
 bool ppGachiStagePush(Screen& screen, GFXcanvas16& canvas, int16_t x, int16_t y, int16_t sw, int16_t sh)
 {

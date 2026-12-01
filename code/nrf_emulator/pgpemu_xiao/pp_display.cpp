@@ -15,14 +15,15 @@
 #include "pp_menu_draw.h"
 #include "pp_menu_items.h"
 #include "pp_menu_logic.h"
+#include "pp_screen.h"
 #include "pp_settings.h"
 #include "pp_status_draw.h"
 
 #if PP_HAS_DISPLAY
 
 #include <Adafruit_GFX.h>
-#include <Adafruit_ST7789.h>
-#include <SPI.h>
+
+#include "pp_gfx_offset.h"
 
 // Battery: the screen stays dark on catch and spin and the panel controller
 // sleeps while the backlight is off. Both ideas are from Jack's Plus+ emulator,
@@ -59,24 +60,18 @@ static constexpr uint32_t kDisconnectedShowMs = 5000;
 static constexpr uint32_t kHeldKeepMs = 2000;
 // A warning (box full, no balls) on a dark screen lights it this long.
 static constexpr uint32_t kWarningShowMs = 8000;
-// The ST7789 ignores Sleep Out sent sooner than this after Sleep In.
-static constexpr uint32_t kPanelSleepGapMs = 120;
-// Wait after Sleep Out before the next command.
-static constexpr uint32_t kPanelWakeSettleMs = 5;
 // Must match PHYSICAL_RESET_BUTTON_HOLD_MS in the sketch; only drives the bar.
 static constexpr uint32_t kResetHoldMs = 5000;
 static constexpr uint32_t kResetHoldShowAfterMs = 700;
 static constexpr uint32_t kResetHoldDrawMs = 100;
 
-static constexpr uint16_t kBg = ST77XX_BLACK;
-static constexpr uint16_t kFg = ST77XX_WHITE;
+static constexpr uint16_t kBg = PpColor::Black;
+static constexpr uint16_t kFg = PpColor::White;
 static constexpr uint16_t kDim = 0x7BEF;     // grey
 static constexpr uint16_t kAccent = 0xFD20;  // orange
-static constexpr uint16_t kGood = ST77XX_GREEN;
-static constexpr uint16_t kBad = ST77XX_RED;
+static constexpr uint16_t kGood = PpColor::Green;
+static constexpr uint16_t kBad = PpColor::Red;
 static const PpMenuColors kColors = { kBg, kFg, kDim, kAccent };
-
-static Adafruit_ST7789 tft(&SPI1, PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
 
 struct Button {
   uint8_t pin;
@@ -102,7 +97,6 @@ static bool waitForRelease = false;
 static PpMenuState menuState = {};
 static bool backlightOn = true;
 static uint32_t backlightUntil = 0;
-static uint32_t panelSleptAt = 0;
 
 static bool connected = false;
 // False until the first connect after boot or factory reset: WAITING vs DISCONNECTED.
@@ -160,6 +154,65 @@ static void readButton(Button& b, uint32_t now)
   }
 }
 
+// True when gfx() is an off-screen buffer. A board whose screen never is
+// (PP_HAS_SCREEN_BUFFER 0) drops the buffered paths and every present() at
+// compile time.
+static bool screenBuffered()
+{
+  return PP_HAS_SCREEN_BUFFER && ppScreen().buffered();
+}
+
+// Shows a rectangle of gfx(). Nothing to do when gfx() is the panel.
+static void presentRect(int16_t x, int16_t y, int16_t w, int16_t h)
+{
+  if (screenBuffered()) {
+    ppScreen().present(x, y, w, h);
+  }
+}
+
+// Shows the whole of gfx().
+static void presentAll()
+{
+  if (screenBuffered()) {
+    PpScreen& s = ppScreen();
+    s.present(0, 0, s.width(), s.height());
+  }
+}
+
+// The text screen's lines band starts halfway down.
+static int16_t statusLinesTop()
+{
+  return static_cast<int16_t>(ppScreen().height() / 2);
+}
+
+// Shows the full-width band of gfx() from `top` to the bottom edge: the text
+// screen's lines band, or (gachi) the pet face's lines band.
+static void presentBelow(bool gachi)
+{
+  if (screenBuffered()) {
+    PpScreen& s = ppScreen();
+    int16_t top = gachi ? ppGachiHomeLinesTop(s.height()) : statusLinesTop();
+    s.present(0, top, s.width(), static_cast<int16_t>(s.height() - top));
+  }
+}
+
+// The shared off-screen canvas, where the board has the device animations.
+static GFXcanvas16* sharedCanvas()
+{
+#if PP_HAS_DEVICE_ANIMS
+  return ppAnimCanvas();
+#else
+  return nullptr;
+#endif
+}
+
+// True when the stage and a card's sprite can move: a buffered screen draws
+// them in place, an unbuffered one needs the shared canvas.
+static bool stageCanMove()
+{
+  return screenBuffered() || sharedCanvas() != nullptr;
+}
+
 static void redrawAfterWake();
 
 // Dark means backlight off AND the panel controller asleep. Nothing is drawn
@@ -170,19 +223,14 @@ static void setBacklight(bool on)
     return;
   }
   backlightOn = on;
+  PpScreen& s = ppScreen();
   if (on) {
-    uint32_t since = millis() - panelSleptAt;
-    if (since < kPanelSleepGapMs) {
-      delay(kPanelSleepGapMs - since);
-    }
-    tft.enableSleep(false);
-    delay(kPanelWakeSettleMs);
+    s.wakePanel();
     redrawAfterWake();
-    digitalWrite(PIN_TFT_LITE, HIGH);
+    s.backlight(255);
   } else {
-    digitalWrite(PIN_TFT_LITE, LOW);
-    tft.enableSleep(true);
-    panelSleptAt = millis();
+    s.backlight(0);
+    s.sleepPanel();
   }
 }
 
@@ -288,34 +336,44 @@ static bool stageOnScreen()
   return started && mode == MODE_STATUS && backlightOn && anim.kind == PP_ANIM_NONE && ppGachiEnabled();
 }
 
-// Draws the stage at `pose` into the shared canvas and pushes it to the stage
-// rectangle. Without a canvas: the still pet (or the empty ball) on a plain
+// Draws the stage at `pose` in the stage rectangle: on a buffered screen
+// straight into gfx() at the stage's own origin, else into the shared canvas
+// and pushed. Without either: the still pet (or the empty ball) on a plain
 // background, and false.
 static bool drawStage(const PpStagePose& pose)
 {
+  PpScreen& s = ppScreen();
   int16_t x = 0;
   int16_t y = 0;
   int16_t sw = 0;
   int16_t sh = 0;
-  ppGachiStageRect(tft.width(), tft.height(), x, y, sw, sh);
+  ppGachiStageRect(s.width(), s.height(), x, y, sw, sh);
   if (sw <= 0 || sh <= 0) {
     return false;
   }
   const PpGachiState& st = ppGachiState();
-  GFXcanvas16* canvas = ppAnimCanvas();
+  if (screenBuffered()) {
+    PpOffsetGfx stageGfx(s.gfx(), x, y, sw, sh);
+    ppGachiStageDraw(stageGfx, sw, sh, pose, st.petDex, st.petShiny, stageOldDex, kColors);
+    s.present(x, y, sw, sh);
+    return true;
+  }
+  GFXcanvas16* canvas = sharedCanvas();
   if (canvas != nullptr) {
     ppGachiStageDraw(*canvas, sw, sh, pose, st.petDex, st.petShiny, stageOldDex, kColors);
-    if (ppGachiStagePush(tft, *canvas, x, y, sw, sh)) {
+    if (ppGachiStagePush(s, *canvas, x, y, sw, sh)) {
       return true;
     }
   }
-  tft.fillRect(x, y, sw, sh, kBg);
+  Adafruit_GFX& g = s.gfx();
+  g.fillRect(x, y, sw, sh, kBg);
   if (st.hasPet) {
-    ppGachiDrawSprite(tft, x, y, sw, sh, PP_ART_PET, st.petDex, st.petShiny, kColors);
+    ppGachiDrawSprite(g, x, y, sw, sh, PP_ART_PET, st.petDex, st.petShiny, kColors);
   } else {
     int16_t r = static_cast<int16_t>((sw < sh ? sw : sh) * 28 / 100);
-    ppGachiDrawEmptyBall(tft, static_cast<int16_t>(x + sw / 2), static_cast<int16_t>(y + sh - sh * 18 / 100), r);
+    ppGachiDrawEmptyBall(g, static_cast<int16_t>(x + sw / 2), static_cast<int16_t>(y + sh - sh * 18 / 100), r);
   }
+  presentRect(x, y, sw, sh);
   return false;
 }
 
@@ -326,7 +384,7 @@ static void tickStage(uint32_t now)
   if (static_cast<uint32_t>(now - stagePosedAt) < kStageFrameMs) {
     return;
   }
-  if (ppAnimCanvas() == nullptr) {
+  if (!stageCanMove()) {
     // No canvas: the still drawn with the home screen stays.
     return;
   }
@@ -403,13 +461,15 @@ static void drawStatusFrame()
     uint32_t now = millis();
     PpGachiHomeLines lines = gachiHomeLines(now);
     const PpGachiState& st = ppGachiState();
-    ppGachiDrawHome(tft, tft.width(), tft.height(), st, lines, kColors);
+    PpScreen& s = ppScreen();
+    ppGachiDrawHome(s.gfx(), s.width(), s.height(), st, lines, kColors);
     // The stage at its pose now. With Animations off this is the only time it
     // is drawn; with them on the tick takes over from this pose.
     syncStage(now);
     PpStagePose pose;
     ppStagePose(stage, stageTimings, now, pose);
     drawStage(pose);
+    presentAll();
     stagePosedAt = now;
     frameLink = lines.topRight;
     frameHasPet = st.hasPet;
@@ -423,7 +483,9 @@ static void drawStatusFrame()
   snprintf(header, sizeof(header), "PGP+ CLONE  %u/%u",
            static_cast<unsigned>(ppIdentityActive() + 1),
            static_cast<unsigned>(ppIdentityCount()));
-  ppStatusDrawFrame(tft, tft.width(), tft.height(), header, ppIdentityName(ppIdentityActive()), kColors);
+  PpScreen& s = ppScreen();
+  ppStatusDrawFrame(s.gfx(), s.width(), s.height(), header, ppIdentityName(ppIdentityActive()), kColors);
+  presentAll();
   statusDirty = true;
 }
 
@@ -431,12 +493,15 @@ static void drawStatusFrame()
 static void drawCountdown(uint32_t now)
 {
   uint32_t secs = sleepSecondsLeft(now);
-  ppStatusDrawCountdown(tft, tft.width(), tft.height(), secs, kColors);
+  PpScreen& s = ppScreen();
+  ppStatusDrawCountdown(s.gfx(), s.width(), s.height(), secs, kColors);
+  presentBelow(false);
   countdownShown = secs;
 }
 
 static void drawStatusLines()
 {
+  PpScreen& s = ppScreen();
   if (ppGachiEnabled()) {
     if (gachiFrameStale()) {
       // A connect, a disconnect or a new pet changed what sits above the band.
@@ -444,15 +509,17 @@ static void drawStatusLines()
       return;
     }
     PpGachiHomeLines lines = gachiHomeLines(millis());
-    ppGachiDrawHomeLines(tft, tft.width(), tft.height(), ppGachiState(), lines, kColors);
+    ppGachiDrawHomeLines(s.gfx(), s.width(), s.height(), ppGachiState(), lines, kColors);
+    presentBelow(true);
     statusDirty = false;
     return;
   }
   bool countdown = countdownVisible();
   int link = connected ? PP_STATUS_CONNECTED : (everConnected ? PP_STATUS_DISCONNECTED : PP_STATUS_WAITING);
   uint32_t secs = countdown ? sleepSecondsLeft(millis()) : 0;
-  ppStatusDrawLines(tft, tft.width(), tft.height(), link, countdown, secs, caught, fled, spun, lastEvent,
+  ppStatusDrawLines(s.gfx(), s.width(), s.height(), link, countdown, secs, caught, fled, spun, lastEvent,
                     lastEventColor, kColors);
+  presentBelow(false);
   if (countdown) {
     countdownShown = secs;
   }
@@ -472,31 +539,40 @@ static void drawHomeScreen()
 // lines, which on the pet face is the band under the sprite.
 static void drawResetHold(uint32_t heldMs, bool first)
 {
-  int16_t top = 120;
-  int16_t bandH = 104;
+  PpScreen& s = ppScreen();
+  // The text screen's lines band, which stops above the hints row.
+  int16_t top = statusLinesTop();
+  int16_t bandH = static_cast<int16_t>(s.height() - top - 16);
   if (ppGachiEnabled()) {
-    top = ppGachiHomeLinesTop(tft.height());
-    bandH = static_cast<int16_t>(tft.height() - top);
+    top = ppGachiHomeLinesTop(s.height());
+    bandH = static_cast<int16_t>(s.height() - top);
   }
-  ppStatusDrawResetHold(tft, tft.width(), tft.height(), top, bandH, heldMs, kResetHoldMs, first, kColors);
+  ppStatusDrawResetHold(s.gfx(), s.width(), s.height(), top, bandH, heldMs, kResetHoldMs, first, kColors);
+  presentRect(0, top, s.width(), bandH);
 }
 
 static void drawMenu()
 {
+  PpScreen& s = ppScreen();
   PpMenuView view;
-  ppMenuBuildView(menuState, ppSettingsMenu(), ppMenuRowsThatFit(tft.height()), view);
-  ppMenuDraw(tft, tft.width(), tft.height(), view, kColors);
+  ppMenuBuildView(menuState, ppSettingsMenu(), ppMenuRowsThatFit(s.height()), view);
+  ppMenuDraw(s.gfx(), s.width(), s.height(), view, kColors);
+  presentAll();
 }
 
 static void drawFlow()
 {
+  PpScreen& s = ppScreen();
   if (flow.screen == PP_GSCREEN_CARD) {
     // The whole card, with frame 0 of its sprite's animation.
-    ppGachiDrawCard(tft, tft.width(), tft.height(), flow.card, kColors);
+    ppGachiDrawCard(s.gfx(), s.width(), s.height(), flow.card, kColors);
     cardFrameShown = 0;
+    presentAll();
   } else if (flow.screen == PP_GSCREEN_BATTLE) {
     const PpGachiState& st = ppGachiState();
-    ppGachiDrawBattle(tft, tft.width(), tft.height(), flow.battle, flow.roundShowing, st.petDex, st.petShiny, kColors);
+    ppGachiDrawBattle(s.gfx(), s.width(), s.height(), flow.battle, flow.roundShowing, st.petDex, st.petShiny,
+                      kColors);
+    presentAll();
   }
 }
 
@@ -511,8 +587,7 @@ static void tickCard(uint32_t now)
   if (static_cast<uint32_t>(now - cardPosedAt) < kStageFrameMs) {
     return;
   }
-  GFXcanvas16* canvas = ppAnimCanvas();
-  if (canvas == nullptr) {
+  if (!stageCanMove()) {
     // No canvas: the card keeps the frame it was drawn with.
     return;
   }
@@ -533,12 +608,23 @@ static void tickCard(uint32_t now)
   cardFrameShown = frame;
   // The card's sprite area lies in the upper band the stage also uses, and the
   // card is plain background there apart from it; its text starts below the
-  // band. So the band is drawn whole in the canvas and pushed in one go.
-  int16_t w = tft.width();
-  int16_t band = ppGachiHomeLinesTop(tft.height());
+  // band. So the band is drawn whole (in place on a buffered screen, else in
+  // the canvas) and shown in one go.
+  PpScreen& s = ppScreen();
+  int16_t w = s.width();
+  int16_t h = s.height();
+  int16_t band = ppGachiHomeLinesTop(h);
+  if (screenBuffered()) {
+    PpOffsetGfx bandGfx(s.gfx(), 0, 0, w, band);
+    bandGfx.fillRect(0, 0, w, band, kBg);
+    ppGachiDrawCardSprite(bandGfx, w, h, flow.card, frame, kColors);
+    s.present(0, 0, w, band);
+    return;
+  }
+  GFXcanvas16* canvas = sharedCanvas();
   canvas->fillRect(0, 0, w, band, kBg);
-  ppGachiDrawCardSprite(*canvas, w, tft.height(), flow.card, frame, kColors);
-  ppGachiStagePush(tft, *canvas, 0, 0, w, band);
+  ppGachiDrawCardSprite(*canvas, w, h, flow.card, frame, kColors);
+  ppGachiStagePush(s, *canvas, 0, 0, w, band);
 }
 
 static void redrawAfterWake()
@@ -567,14 +653,35 @@ static void redrawAfterWake()
 
 static void startAnim(PpAnimKind kind, uint32_t now)
 {
+#if PP_HAS_DEVICE_ANIMS
   if (ppGachiEnabled()) {
     // The device animations fill the screen from kAnimY down. Clear the band
     // above them, or a strip of the pet's stage shows over the animation.
-    tft.fillRect(0, 0, tft.width(), kAnimY, kBg);
+    PpScreen& s = ppScreen();
+    int16_t w = s.width();
+    s.gfx().fillRect(0, 0, w, kAnimY, kBg);
+    presentRect(0, 0, w, kAnimY);
   }
   ppAnimStart(anim, kind, now);
   animFrameAt = now - kAnimFrameMs;
   touchBacklight(now, ppAnimDurationMs(kind) + kAfterAnimHoldMs);
+#else
+  // No device animations: the screen lights and the home screen shows the event.
+  (void)kind;
+  touchBacklight(now, screenSleepMs());
+  statusDirty = true;
+#endif
+}
+
+// One frame of the playing device animation. False when it cannot be drawn.
+static bool drawAnimFrame(uint32_t now)
+{
+#if PP_HAS_DEVICE_ANIMS
+  return ppAnimDrawFrame(ppScreen(), anim.kind, ppAnimProgress(anim, now));
+#else
+  (void)now;
+  return false;
+#endif
 }
 
 // A pet reaction from a catcher event. It plays only on the home screen; with
@@ -627,7 +734,9 @@ static void switchIdentity(uint8_t index)
   if (index >= ppIdentityCount()) {
     return;
   }
-  ppStatusDrawSwitching(tft, tft.width(), tft.height(), ppIdentityName(index), kColors);
+  PpScreen& s = ppScreen();
+  ppStatusDrawSwitching(s.gfx(), s.width(), s.height(), ppIdentityName(index), kColors);
+  presentAll();
   delay(800);
   // The switch reboots; unsaved PokeGachi grants are written first.
   ppGachiFlush();
@@ -716,7 +825,7 @@ static void showArrivalCard(uint32_t now)
 // when it cannot run; the caller then shows the card at once, as in step 1.
 static bool startMoment(bool evolve, uint8_t oldDex, const PpGachiCard& card)
 {
-  if (!ppSettings().animations || !ppGachiState().hasPet || ppAnimCanvas() == nullptr) {
+  if (!ppSettings().animations || !ppGachiState().hasPet || !stageCanMove()) {
     return false;
   }
   uint32_t now = millis();
@@ -1140,18 +1249,19 @@ void ppDisplayBegin()
 {
   pinMode(buttonA.pin, INPUT_PULLUP);
   pinMode(buttonB.pin, INPUT_PULLUP);
-  pinMode(PIN_TFT_LITE, OUTPUT);
-  digitalWrite(PIN_TFT_LITE, HIGH);
-  tft.init(240, 240);
-  tft.setRotation(1);
-  tft.setTextWrap(false);
+  if (!ppScreen().begin()) {
+    Serial.println("Display: no panel");
+    return;
+  }
   started = true;
   ppGachiFlowReset(flow);
   backlightUntil = millis() + screenSleepMs();
   drawHomeScreen();
+#if PP_HAS_DEVICE_ANIMS
   if (ppSettings().animations) {
     startAnim(PP_ANIM_BOOT, millis());
   }
+#endif
   Serial.println("Display: ST7789 up");
 }
 
@@ -1245,7 +1355,7 @@ void ppDisplayUpdate()
       }
     } else if (now - animFrameAt >= kAnimFrameMs) {
       animFrameAt = now;
-      if (!ppAnimDrawFrame(tft, anim.kind, ppAnimProgress(anim, now))) {
+      if (!drawAnimFrame(now)) {
         anim.kind = PP_ANIM_NONE;
         drawStatusFrame();
       }
@@ -1315,7 +1425,7 @@ void ppDisplayOnEvent(PpFeedbackEvent event)
       ++spun;
       lastEvent = "spun";
       lastEventWarns = false;
-      lastEventColor = ST77XX_CYAN;
+      lastEventColor = PpColor::Cyan;
       break;
     }
     case PP_FEEDBACK_POKEMON_FULL: {
@@ -1329,13 +1439,13 @@ void ppDisplayOnEvent(PpFeedbackEvent event)
       everConnected = true;
       lastEvent = "ready!";
       lastEventWarns = false;
-      lastEventColor = ST77XX_YELLOW;
+      lastEventColor = PpColor::Yellow;
       break;
     }
     case PP_FEEDBACK_BAG_FULL: {
       lastEvent = "BAG FULL";
       lastEventWarns = true;
-      lastEventColor = ST77XX_CYAN;
+      lastEventColor = PpColor::Cyan;
       break;
     }
     // The next two never light a dark screen; the text is there to check the
@@ -1441,9 +1551,11 @@ void ppDisplayOnFactoryReset()
   holdActive = false;
   uint32_t now = millis();
   touchBacklight(now);
+#if PP_HAS_DEVICE_ANIMS
   if (mode == MODE_STATUS) {
     startAnim(PP_ANIM_RESET, now);
   }
+#endif
 }
 
 void ppDisplaySetSleepDeadline(bool armed, uint32_t atMs)
@@ -1460,9 +1572,10 @@ void ppDisplayShutdown()
   if (!started) {
     return;
   }
-  tft.fillScreen(kBg);
-  digitalWrite(PIN_TFT_LITE, LOW);
-  tft.enableSleep(true);
+  PpScreen& s = ppScreen();
+  s.fillScreenBlack();
+  s.backlight(0);
+  s.sleepPanel();
 }
 
 bool ppUiOwnsButtons()
