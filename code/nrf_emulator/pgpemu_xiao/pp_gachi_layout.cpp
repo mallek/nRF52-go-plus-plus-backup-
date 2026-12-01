@@ -171,21 +171,15 @@ void ppGachiTallButtonLabel(char* buf, size_t cap, PpGachiTouchId id, uint8_t co
   copyCut(buf, cap, text, -1);
 }
 
-bool ppGachiTallButtonLive(PpGachiTouchId id, bool hasPet, uint8_t count)
+bool ppGachiTallButtonLive(PpGachiTouchId id, bool hasPet)
 {
   if (id == PP_TOUCH_PET) {
     return true;
   }
-  if (!hasPet) {
-    return false;
+  if (id == PP_TOUCH_FEED || id == PP_TOUCH_PLAY || id == PP_TOUCH_BATTLE) {
+    return hasPet;
   }
-  if (id == PP_TOUCH_FEED) {
-    return count < PP_GACHI_BERRY_CAP;
-  }
-  if (id == PP_TOUCH_BATTLE) {
-    return count < PP_GACHI_OPPONENT_CAP;
-  }
-  return id == PP_TOUCH_PLAY;
+  return false;
 }
 
 void ppGachiCountersText(char* buf, size_t cap, unsigned caught, unsigned fled, unsigned spun, int16_t maxChars)

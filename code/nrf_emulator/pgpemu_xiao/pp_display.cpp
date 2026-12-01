@@ -1346,9 +1346,9 @@ static bool pollTap(uint32_t now, PpTouchTap& tap)
 }
 
 // The home screen's buttons and pet (PokeGachi on, the tall layout). A button
-// works as choosing its row on the PokeGachi page, and its card comes back
-// here; a button that could only refuse (no pet, or FULL) does nothing. The
-// pet opens the PokeGachi page.
+// works as choosing its row on the PokeGachi page, FULL or empty pantry alike,
+// and its card comes back here; with no pet the buttons are disabled and do
+// nothing. The pet opens the PokeGachi page.
 static void tapHome(const PpTouchTap& tap, uint32_t now)
 {
   if (!ppGachiEnabled() || anim.kind != PP_ANIM_NONE || holdShown) {
@@ -1365,14 +1365,7 @@ static void tapHome(const PpTouchTap& tap, uint32_t now)
     return;
   }
   PpGachiTouchId id = static_cast<PpGachiTouchId>(ppTouchZoneAt(zones, n, tap.x, tap.y));
-  const PpGachiState& st = ppGachiState();
-  uint8_t count = 0;
-  if (id == PP_TOUCH_FEED) {
-    count = st.berries;
-  } else if (id == PP_TOUCH_BATTLE) {
-    count = st.opponentCount;
-  }
-  if (!ppGachiTallButtonLive(id, st.hasPet, count)) {
+  if (!ppGachiTallButtonLive(id, ppGachiState().hasPet)) {
     return;
   }
   switch (id) {

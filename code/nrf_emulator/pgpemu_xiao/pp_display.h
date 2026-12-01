@@ -37,8 +37,8 @@
 // Touch screens (PP_HAS_TOUCH): taps act only on a lit screen whose lit period a
 // button press started, and only with both buttons up; a touch never lights the
 // screen. A tap keeps the screen lit as a press does. Home (PokeGachi on): Feed,
-// Play and Battle run that row of the PokeGachi page and come back home (not
-// with no pet, not when FULL); the pet opens the page. Menu: a tap on a row
+// Play and Battle run that row of the PokeGachi page and come back home (also
+// when FULL; not with no pet); the pet opens the page. Menu: a tap on a row
 // selects it. Battle: a tap on a pick throws it. A card, play chase or evolve
 // flicker: a tap anywhere closes or skips it, as A does.
 void ppDisplayBegin();

@@ -305,9 +305,12 @@ void drawTallLines(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiTallLay
   ppGachiTallButtonLabel(feed, sizeof(feed), PP_TOUCH_FEED, st.berries);
   ppGachiTallButtonLabel(play, sizeof(play), PP_TOUCH_PLAY, 0);
   ppGachiTallButtonLabel(battle, sizeof(battle), PP_TOUCH_BATTLE, st.opponentCount);
-  drawTallButton(gfx, L.feed, lines.feedLabel != nullptr ? lines.feedLabel : feed, st.hasPet, colors);
-  drawTallButton(gfx, L.play, play, st.hasPet, colors);
-  drawTallButton(gfx, L.battle, lines.battleLabel != nullptr ? lines.battleLabel : battle, st.hasPet, colors);
+  // Enabled exactly when a tap on it acts (ppGachiTallButtonLive), FULL included.
+  drawTallButton(gfx, L.feed, lines.feedLabel != nullptr ? lines.feedLabel : feed,
+                 ppGachiTallButtonLive(PP_TOUCH_FEED, st.hasPet), colors);
+  drawTallButton(gfx, L.play, play, ppGachiTallButtonLive(PP_TOUCH_PLAY, st.hasPet), colors);
+  drawTallButton(gfx, L.battle, lines.battleLabel != nullptr ? lines.battleLabel : battle,
+                 ppGachiTallButtonLive(PP_TOUCH_BATTLE, st.hasPet), colors);
 
   // One bottom line: the countdown when there is one, else the counters or the warning.
   if (lines.pantryOverride != nullptr) {

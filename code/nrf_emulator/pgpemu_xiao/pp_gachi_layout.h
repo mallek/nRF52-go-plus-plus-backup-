@@ -79,10 +79,11 @@ uint8_t ppGachiTrackPips(uint8_t value, uint8_t need);
 // "FULL 5/5" at the caps), "PLAY". Cut to the buffer.
 void ppGachiTallButtonLabel(char* buf, size_t cap, PpGachiTouchId id, uint8_t count);
 
-// True when a tap on the button does something: never without a pet, and not on a
-// FULL button (the pantry at its cap, the label ppGachiTallButtonLabel gives). The pet
-// zone is not a button and is always live.
-bool ppGachiTallButtonLive(PpGachiTouchId id, bool hasPet, uint8_t count);
+// True when a button is drawn enabled and a tap on it acts: whenever there is a pet.
+// A FULL button (the pantry at its cap) stays live: Feed and Battle use what is in
+// it. With an empty pantry the action runs and shows its refusal card, as the menu
+// row does. The pet zone is not a button and is always live.
+bool ppGachiTallButtonLive(PpGachiTouchId id, bool hasPet);
 
 // The counters line in at most maxChars characters: the CLUE's
 // "caught 12  fled 3  spun 8" when it fits, else with single spaces

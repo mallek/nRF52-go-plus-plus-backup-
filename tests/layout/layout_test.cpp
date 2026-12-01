@@ -317,30 +317,19 @@ static void testStatusLayout()
   CHECK(ppGachiTextW("A hold: reset  A+B: menu  B: wake", PP_STATUS_TALL_HINT_SIZE) > S.hintsTop.w);
 }
 
-// A button that would only refuse is not live: no pet, or its pantry at the cap.
+// The buttons are live (drawn enabled, tappable) exactly when there is a pet; a FULL
+// pantry does not change that. The pet zone always is.
 static void testButtonLive()
 {
-  CHECK(ppGachiTallButtonLive(PP_TOUCH_PET, false, 0));
-  CHECK(ppGachiTallButtonLive(PP_TOUCH_PET, true, 0));
-  CHECK(!ppGachiTallButtonLive(PP_TOUCH_FEED, false, 3));
-  CHECK(!ppGachiTallButtonLive(PP_TOUCH_PLAY, false, 0));
-  CHECK(!ppGachiTallButtonLive(PP_TOUCH_BATTLE, false, 1));
-  CHECK(ppGachiTallButtonLive(PP_TOUCH_FEED, true, 0));
-  CHECK(ppGachiTallButtonLive(PP_TOUCH_FEED, true, PP_GACHI_BERRY_CAP - 1));
-  CHECK(!ppGachiTallButtonLive(PP_TOUCH_FEED, true, PP_GACHI_BERRY_CAP));
-  CHECK(ppGachiTallButtonLive(PP_TOUCH_PLAY, true, 0));
-  CHECK(ppGachiTallButtonLive(PP_TOUCH_BATTLE, true, PP_GACHI_OPPONENT_CAP - 1));
-  CHECK(!ppGachiTallButtonLive(PP_TOUCH_BATTLE, true, PP_GACHI_OPPONENT_CAP));
-  // Live exactly when the label is not FULL.
-  char buf[16];
-  for (uint8_t n = 0; n <= PP_GACHI_BERRY_CAP; ++n) {
-    ppGachiTallButtonLabel(buf, sizeof(buf), PP_TOUCH_FEED, n);
-    CHECK(ppGachiTallButtonLive(PP_TOUCH_FEED, true, n) == (std::strncmp(buf, "FULL", 4) != 0));
-  }
-  for (uint8_t n = 0; n <= PP_GACHI_OPPONENT_CAP; ++n) {
-    ppGachiTallButtonLabel(buf, sizeof(buf), PP_TOUCH_BATTLE, n);
-    CHECK(ppGachiTallButtonLive(PP_TOUCH_BATTLE, true, n) == (std::strncmp(buf, "FULL", 4) != 0));
-  }
+  CHECK(ppGachiTallButtonLive(PP_TOUCH_PET, false));
+  CHECK(ppGachiTallButtonLive(PP_TOUCH_PET, true));
+  CHECK(!ppGachiTallButtonLive(PP_TOUCH_FEED, false));
+  CHECK(!ppGachiTallButtonLive(PP_TOUCH_PLAY, false));
+  CHECK(!ppGachiTallButtonLive(PP_TOUCH_BATTLE, false));
+  CHECK(ppGachiTallButtonLive(PP_TOUCH_FEED, true));
+  CHECK(ppGachiTallButtonLive(PP_TOUCH_PLAY, true));
+  CHECK(ppGachiTallButtonLive(PP_TOUCH_BATTLE, true));
+  CHECK(!ppGachiTallButtonLive(static_cast<PpGachiTouchId>(0), true));   // no zone
 }
 
 // The battle picks: the numbers the drawing has always used, three cells side by side
