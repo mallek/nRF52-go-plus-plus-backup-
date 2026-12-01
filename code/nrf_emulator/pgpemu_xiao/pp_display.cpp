@@ -16,6 +16,7 @@
 #include "pp_menu_items.h"
 #include "pp_menu_logic.h"
 #include "pp_settings.h"
+#include "pp_status_draw.h"
 
 #if PP_HAS_DISPLAY
 
@@ -192,43 +193,6 @@ static void touchBacklight(uint32_t now, uint32_t forMs = screenSleepMs())
     backlightUntil = until;
   }
   setBacklight(true);
-}
-
-static void centerText(const char* text, int16_t y, uint8_t size, uint16_t color)
-{
-  tft.setTextSize(size);
-  tft.setTextColor(color, kBg);
-  int16_t w = static_cast<int16_t>(strlen(text) * 6 * size);
-  tft.setCursor((240 - w) / 2, y);
-  tft.print(text);
-}
-
-static void leftText(const char* text, int16_t y, uint8_t size, uint16_t color)
-{
-  tft.setTextSize(size);
-  tft.setTextColor(color, kBg);
-  tft.setCursor(4, y);
-  tft.print(text);
-}
-
-static void rightText(const char* text, int16_t y, uint8_t size, uint16_t color)
-{
-  tft.setTextSize(size);
-  tft.setTextColor(color, kBg);
-  tft.setCursor(240 - 4 - static_cast<int16_t>(strlen(text) * 6 * size), y);
-  tft.print(text);
-}
-
-static uint8_t nameSize(const char* name)
-{
-  size_t len = strlen(name);
-  if (len <= 6) {
-    return 6;
-  }
-  if (len <= 8) {
-    return 4;
-  }
-  return 3;
 }
 
 static bool countdownVisible()
@@ -455,19 +419,11 @@ static void drawStatusFrame()
     statusDirty = false;
     return;
   }
-  tft.fillScreen(kBg);
   char header[24];
   snprintf(header, sizeof(header), "PGP+ CLONE  %u/%u",
            static_cast<unsigned>(ppIdentityActive() + 1),
            static_cast<unsigned>(ppIdentityCount()));
-  centerText(header, 6, 2, kDim);
-  const char* name = ppIdentityName(ppIdentityActive());
-  uint8_t size = nameSize(name);
-  centerText(name, 70 - (size * 8) / 2, size, kAccent);
-  // Each hint sits on the side of the button it names: A left, B right.
-  leftText("A hold: reset", 226, 1, kDim);
-  centerText("A+B: menu", 226, 1, kDim);
-  rightText("B: wake", 226, 1, kDim);
+  ppStatusDrawFrame(tft, tft.width(), tft.height(), header, ppIdentityName(ppIdentityActive()), kColors);
   statusDirty = true;
 }
 
@@ -475,10 +431,7 @@ static void drawStatusFrame()
 static void drawCountdown(uint32_t now)
 {
   uint32_t secs = sleepSecondsLeft(now);
-  char line[20];
-  snprintf(line, sizeof(line), "sleep in %02u:%02u",
-           static_cast<unsigned>(secs / 60), static_cast<unsigned>(secs % 60));
-  centerText(line, 150, 2, kAccent);
+  ppStatusDrawCountdown(tft, tft.width(), tft.height(), secs, kColors);
   countdownShown = secs;
 }
 
@@ -495,27 +448,14 @@ static void drawStatusLines()
     statusDirty = false;
     return;
   }
-  tft.fillRect(0, 120, 240, 104, kBg);
-  // With the countdown showing, the counters move down a little.
   bool countdown = countdownVisible();
-  int16_t shift = countdown ? 6 : 0;
-  if (connected) {
-    centerText("CONNECTED", 124, 3, kGood);
-  } else if (everConnected) {
-    centerText("DISCONNECTED", 122, 3, kBad);
-  } else {
-    centerText("WAITING", 122, 3, kFg);
-  }
+  int link = connected ? PP_STATUS_CONNECTED : (everConnected ? PP_STATUS_DISCONNECTED : PP_STATUS_WAITING);
+  uint32_t secs = countdown ? sleepSecondsLeft(millis()) : 0;
+  ppStatusDrawLines(tft, tft.width(), tft.height(), link, countdown, secs, caught, fled, spun, lastEvent,
+                    lastEventColor, kColors);
   if (countdown) {
-    drawCountdown(millis());
+    countdownShown = secs;
   }
-  char counts[32];
-  snprintf(counts, sizeof(counts), "caught %u  fled %u", caught, fled);
-  centerText(counts, 164 + shift, 2, kFg);
-  char spins[16];
-  snprintf(spins, sizeof(spins), "spun %u", spun);
-  centerText(spins, 182 + shift, 2, kFg);
-  centerText(lastEvent, 206, 2, lastEventColor);
   statusDirty = false;
 }
 
@@ -538,15 +478,7 @@ static void drawResetHold(uint32_t heldMs, bool first)
     top = ppGachiHomeLinesTop(tft.height());
     bandH = static_cast<int16_t>(tft.height() - top);
   }
-  if (first) {
-    tft.fillRect(0, top, 240, bandH, kBg);
-    centerText("HOLD TO RESET", top + 8, 2, kAccent);
-    tft.drawRect(20, top + 36, 200, 26, kFg);
-    centerText("release to cancel", top + 74, 1, kDim);
-  }
-  uint32_t clamped = heldMs > kResetHoldMs ? kResetHoldMs : heldMs;
-  int16_t w = static_cast<int16_t>((clamped * 196u) / kResetHoldMs);
-  tft.fillRect(22, top + 38, w, 22, kBad);
+  ppStatusDrawResetHold(tft, tft.width(), tft.height(), top, bandH, heldMs, kResetHoldMs, first, kColors);
 }
 
 static void drawMenu()
@@ -695,10 +627,7 @@ static void switchIdentity(uint8_t index)
   if (index >= ppIdentityCount()) {
     return;
   }
-  tft.fillScreen(kBg);
-  centerText("SWITCHING TO", 80, 2, kDim);
-  centerText(ppIdentityName(index), 110, 4, kAccent);
-  centerText("then pair it in GO", 160, 2, kFg);
+  ppStatusDrawSwitching(tft, tft.width(), tft.height(), ppIdentityName(index), kColors);
   delay(800);
   // The switch reboots; unsaved PokeGachi grants are written first.
   ppGachiFlush();

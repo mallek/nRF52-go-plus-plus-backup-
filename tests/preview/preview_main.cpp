@@ -31,6 +31,7 @@
 #include "pp_menu_draw.h"
 #include "pp_menu_items.h"
 #include "pp_menu_logic.h"
+#include "pp_status_draw.h"
 #include "menu_stubs.h"
 
 namespace {
@@ -1112,6 +1113,42 @@ void renderCare99(int16_t w, int16_t h, const char* suffix) {
   save(b, (std::string("home_care99_part") + suffix).c_str());
 }
 
+// The plain text home screen (PokeGachi off), the reset bar and the switching screen.
+void renderStatus() {
+  const int16_t w = 240;
+  const int16_t h = 240;
+  const char* names[] = {"ABCD", "ABCDEFG", "ABCDEFGHIJ"};
+  for (const char* n : names) {
+    Canvas c(w, h);
+    ppStatusDrawFrame(c, w, h, "PGP+ CLONE  1/3", n, kColors);
+    save(c, ("status_frame_" + std::to_string(std::strlen(n))).c_str());
+  }
+  const char* linkNames[] = {"waiting", "connected", "disconnected"};
+  for (int link = 0; link < 3; ++link) {
+    for (int cd = 0; cd < 2; ++cd) {
+      Canvas c(w, h);
+      ppStatusDrawFrame(c, w, h, "PGP+ CLONE  1/3", "ABCDEFG", kColors);
+      const char* ev = link == 1 ? "CAUGHT" : (link == 2 ? "POKEMON FULL" : "");
+      uint16_t evColor = link == 1 ? kGood : (link == 2 ? kBad : kColors.dim);
+      ppStatusDrawLines(c, w, h, link, cd == 1, 125, 12, 3, 457, ev, evColor, kColors);
+      save(c, (std::string("status_lines_") + linkNames[link] + (cd == 1 ? "_countdown" : "")).c_str());
+    }
+  }
+  const uint32_t helds[] = {0, 2500, 5000};
+  for (uint32_t held : helds) {
+    Canvas c(w, h);
+    ppStatusDrawFrame(c, w, h, "PGP+ CLONE  1/3", "ABCDEFG", kColors);
+    ppStatusDrawLines(c, w, h, 1, false, 0, 12, 3, 457, "", kColors.dim, kColors);
+    ppStatusDrawResetHold(c, w, h, 120, 104, held, 5000, true, kColors);
+    save(c, ("status_reset_" + std::to_string(held)).c_str());
+  }
+  for (const char* n : {"ABCD", "ABCDEFGHIJ"}) {
+    Canvas c(w, h);
+    ppStatusDrawSwitching(c, w, h, n, kColors);
+    save(c, ("status_switching_" + std::to_string(std::strlen(n))).c_str());
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1143,6 +1180,7 @@ int main(int argc, char** argv) {
   checkGachiValues();
   checkReset();
   renderMenus(240, 240, "");
+  renderStatus();
   renderHomes(172, 320, "_172x320");
   renderCards(172, 320, "_172x320");
   renderBattles(172, 320, "_172x320");
