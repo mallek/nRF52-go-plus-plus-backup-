@@ -137,14 +137,14 @@ Do: hold A and B together for 1.5 s. Press B until Backlight, press A, and pick
 LOW, then HIGH, then MID.
 
 You should see: the settings menu (`Display: settings menu open` on serial), with a
-Backlight row after Screen sleep. The panel brightness visibly changes between LOW,
+Backlight row after Sleep. The panel brightness visibly changes between LOW,
 MID and HIGH (default MID). Back is the first row of every list and the menu closes
 after 20 s with no press. The setting survives a reboot.
 
 A failure points at: menu or backlight PWM. A menu that does not open points at the
 buttons again (step 4: both must register). A Backlight row that changes the
-setting but not the brightness points at the backlight PWM. Rows that tap-select
-wrongly point at touch mapping (step 5).
+setting but not the brightness points at the backlight PWM. The menu is buttons
+only (B next, A ok): a tap on it does nothing, by design.
 
 ## 8. Pairing and catching, PokeGachi off
 
@@ -156,7 +156,7 @@ then catch and spin.
 You should see: the screen shows connected, and the text status screen counts
 caught, fled and spun. There are no ball or coin animations on this board by
 design; numbers only. When GO finishes its handshake the screen lights for the
-normal Screen sleep time. With the Animations setting OFF, a reconnect does not
+normal Sleep time. With the Animations setting OFF, a reconnect does not
 light a dark screen.
 
 A failure points at: BLE pairing, or the identity table. Pairing that fails
@@ -182,7 +182,7 @@ with `--board xiao147`, which also checks the 1.47 size budget.
 
 ## 10. Sleep and wake
 
-Do: let the screen sleep (Screen sleep time after the last button press), then
+Do: let the screen sleep (Sleep time after the last button press), then
 press a button. Then disconnect the phone and leave it.
 
 You should see: the screen goes dark after the sleep time and any button wakes it.

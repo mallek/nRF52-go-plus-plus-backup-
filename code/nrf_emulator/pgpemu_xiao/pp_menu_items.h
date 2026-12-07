@@ -33,7 +33,7 @@ static constexpr uint8_t PP_MENU_LIST_SANCTUARY = 21;
 static constexpr uint8_t PP_MENU_LIST_PACKS = 22;  // arg = pack index
 
 // The menu for this board (ppSettingsMenuFor(PP_HAS_BACKLIGHT_DIM)). A board that cannot dim
-// gets the original page; one that can gets a Backlight row after Screen sleep. A new top-page
+// gets the original page; one that can gets a Backlight row after Sleep. A new top-page
 // row goes in BOTH kTopItems and kTopItemsDim (and shifts the PokeGachi positions).
 const PpMenu& ppSettingsMenuFor(bool canDim);
 const PpMenu& ppSettingsMenu();

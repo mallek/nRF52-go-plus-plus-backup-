@@ -73,7 +73,10 @@ static constexpr uint16_t kDim = 0x7BEF;     // grey
 static constexpr uint16_t kAccent = 0xFD20;  // orange
 static constexpr uint16_t kGood = PpColor::Green;
 static constexpr uint16_t kBad = PpColor::Red;
-static const PpMenuColors kColors = { kBg, kFg, kDim, kAccent };
+// The menu title, scroll marks and button hints. Lighter than kDim: the hints
+// are in the small font on the 1.47 and mid grey was hard to read there.
+static constexpr uint16_t kMenuDim = 0xBDF7;  // light grey
+static const PpMenuColors kColors = { kBg, kFg, kMenuDim, kAccent };
 
 struct Button {
   uint8_t pin;
@@ -1261,8 +1264,7 @@ static void updateMenu(uint32_t now)
     closeMenu();
     return;
   }
-  // B = next, A = select; both down does nothing. A tap on a row is handled
-  // after this (tapMenu).
+  // B = next, A = ok; both down does nothing. Taps do nothing here.
   PpMenuInput input;
   if (ppMenuTwoButtonInput(buttonB.pressedEdge, buttonA.pressedEdge, buttonB.down, buttonA.down, input)) {
     applyMenuResult(ppMenuInput(menuState, ppSettingsMenu(), input, now), now);
@@ -1364,7 +1366,7 @@ static bool pollTap(uint32_t now, PpTouchTap& tap)
 // The home screen's buttons and pet (PokeGachi on, the tall layout). A button
 // works as choosing its row on the PokeGachi page, FULL or empty pantry alike,
 // and its card comes back here; with no pet the buttons are disabled and do
-// nothing. The pet opens the PokeGachi page.
+// nothing. A tap on the pet does nothing (the menu is buttons only).
 static void tapHome(const PpTouchTap& tap, uint32_t now)
 {
   if (!ppGachiEnabled() || anim.kind != PP_ANIM_NONE || holdShown) {
@@ -1398,7 +1400,8 @@ static void tapHome(const PpTouchTap& tap, uint32_t now)
       break;
     }
     case PP_TOUCH_PET: {
-      openMenu(now, ppMenuPagePokegachi());
+      // The pet used to open the PokeGachi page. The menu is buttons only now,
+      // so a tap must not lead into it: five quick B presses open that page.
       break;
     }
     default: {
@@ -1407,23 +1410,9 @@ static void tapHome(const PpTouchTap& tap, uint32_t now)
   }
 }
 
-// A tap on a menu row moves the cursor there and selects it, as B to the row
-// then A would. Press and release must be on the same row.
-static void tapMenu(const PpTouchTap& tap, uint32_t now)
-{
-  PpScreen& s = ppScreen();
-  int16_t row = ppMenuRowAt(s.height(), tap.y);
-  if (row < 0 || row != ppMenuRowAt(s.height(), touchState.y1)) {
-    return;
-  }
-  PpMenuView view;
-  ppMenuBuildView(menuState, ppSettingsMenu(), ppMenuRowsThatFit(s.height()), view);
-  if (row >= view.rowCount) {
-    return;
-  }
-  applyMenuResult(ppMenuSelectRow(menuState, ppSettingsMenu(), static_cast<uint8_t>(view.firstRow + row), now),
-                  now);
-}
+// The settings menu does not take taps (Travis, 12-07 on the real board): a
+// stray finger there could pick Update, Reset game or another identity. The
+// menu is buttons only, B next and A ok. A tap still keeps the screen lit.
 
 // A tap on a card, a play chase or an evolve flicker is this loop's A press:
 // it closes or skips it as the button does. On a battle only a tap on a pick
@@ -1573,11 +1562,6 @@ void ppDisplayUpdate()
 
   if (mode == MODE_MENU) {
     updateMenu(now);
-#if PP_HAS_TOUCH
-    if (tapped && mode == MODE_MENU) {
-      tapMenu(tap, now);
-    }
-#endif
     return;
   }
 

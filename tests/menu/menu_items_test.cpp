@@ -42,7 +42,7 @@ static void testTodaysMenuWithoutDimming()
   CHECK(std::strcmp(l[4], "Update") == 0);
   CHECK(std::strcmp(l[0], "Identity") == 0);
   CHECK(std::strcmp(l[1], "Animations") == 0);
-  CHECK(std::strcmp(l[2], "Screen sleep") == 0);
+  CHECK(std::strcmp(l[2], "Sleep") == 0);
   CHECK(std::strcmp(l[3], "PokeGachi") == 0);
   CHECK(&ppSettingsMenuFor(PP_HAS_BACKLIGHT_DIM != 0) == &ppSettingsMenu());
   CHECK(&ppSettingsMenu() == &ppSettingsMenuFor(false));  // the CLUE cannot dim
@@ -61,7 +61,7 @@ static void testBacklightRow()
     int n = topLabels(m, l);
     CHECK(n == 6);
     CHECK(std::strcmp(l[5], "Update") == 0);
-    CHECK(std::strcmp(l[2], "Screen sleep") == 0);
+    CHECK(std::strcmp(l[2], "Sleep") == 0);
     CHECK(std::strcmp(l[3], "Backlight") == 0);
     CHECK(std::strcmp(l[4], "PokeGachi") == 0);
   }
@@ -80,7 +80,7 @@ static void testPokegachiRowStillWorksOnBothMenus()
 {
   for (int dim = 0; dim < 2; ++dim) {
     const PpMenu& m = ppSettingsMenuFor(dim != 0);
-    uint8_t row = dim != 0 ? 5 : 4;  // Back, Identity, Animations, Screen sleep, [Backlight], PokeGachi
+    uint8_t row = dim != 0 ? 5 : 4;  // Back, Identity, Animations, Sleep, [Backlight], PokeGachi
     gStubGachiEnabled = false;
     PpMenuState st = {};
     ppMenuOpen(st, m, 1000);

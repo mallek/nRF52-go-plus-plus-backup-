@@ -371,17 +371,17 @@ static const PpMenuProvider kProviderDim = { choiceCount, choiceCurrent, choiceT
 static const PpMenuItem kTopItems[] = {
   { "Identity", PP_MENU_SUBMENU, kIdIdentity, kPageIdentity },
   { "Animations", PP_MENU_CHOICE, kIdAnimations, 0 },
-  { "Screen sleep", PP_MENU_CHOICE, kIdScreenSleep, 0 },
+  { "Sleep", PP_MENU_CHOICE, kIdScreenSleep, 0 },
   { "PokeGachi", PP_MENU_ACTION, PP_MENU_ACTION_GACHI_ENABLE, 0 },      // kTopItemGachiOff
   { "PokeGachi", PP_MENU_SUBMENU, kIdPokegachi, kPagePokegachi },       // kTopItemGachiOn
   { "Update", PP_MENU_SUBMENU, kIdUpdate, kPageUpdate },
 };
 
-// The same page with a Backlight row after Screen sleep: boards that can dim their backlight.
+// The same page with a Backlight row after Sleep: boards that can dim their backlight.
 static const PpMenuItem kTopItemsDim[] = {
   { "Identity", PP_MENU_SUBMENU, kIdIdentity, kPageIdentity },
   { "Animations", PP_MENU_CHOICE, kIdAnimations, 0 },
-  { "Screen sleep", PP_MENU_CHOICE, kIdScreenSleep, 0 },
+  { "Sleep", PP_MENU_CHOICE, kIdScreenSleep, 0 },
   { "Backlight", PP_MENU_CHOICE, kIdBacklight, 0 },
   { "PokeGachi", PP_MENU_ACTION, PP_MENU_ACTION_GACHI_ENABLE, 0 },      // kTopItemGachiOff + 1
   { "PokeGachi", PP_MENU_SUBMENU, kIdPokegachi, kPagePokegachi },       // kTopItemGachiOn + 1
@@ -449,8 +449,8 @@ static const PpMenuPage kPagesDim[] = {
   { "USB UPDATE?", kUpdateItems, sizeof(kUpdateItems) / sizeof(kUpdateItems[0]), 0 },
 };
 
-static const PpMenu kMenu = { kPages, sizeof(kPages) / sizeof(kPages[0]), &kProvider, "A:select", "B:next" };
-static const PpMenu kMenuDim = { kPagesDim, sizeof(kPagesDim) / sizeof(kPagesDim[0]), &kProviderDim, "A:select", "B:next" };
+static const PpMenu kMenu = { kPages, sizeof(kPages) / sizeof(kPages[0]), &kProvider, "A:ok", "B:next" };
+static const PpMenu kMenuDim = { kPagesDim, sizeof(kPagesDim) / sizeof(kPagesDim[0]), &kProviderDim, "A:ok", "B:next" };
 
 }  // namespace
 

@@ -65,9 +65,9 @@ bool rowFits(const PpMenuRowView& row, int16_t room, uint8_t labelSize, uint8_t 
   return labelW + valueW <= room;
 }
 
-// narrow: a tall screen. A row that does not fit at the row size there shows its
-// value small, and when the label still does not fit, the whole row small, so
-// nothing is cut that could be read. A square screen keeps the row size and cuts.
+// narrow: a tall screen. Values are always small there, and when the label still
+// does not fit, the whole row is small, so nothing is cut that could be read. A
+// square screen keeps the row size and cuts.
 void drawRow(Adafruit_GFX& gfx, int16_t w, int16_t y, const PpMenuRowView& row, const PpMenuColors& colors,
              bool narrow)
 {
@@ -86,9 +86,13 @@ void drawRow(Adafruit_GFX& gfx, int16_t w, int16_t y, const PpMenuRowView& row, 
 
   uint8_t labelSize = kTextSize;
   uint8_t valueSize = kTextSize;
-  if (narrow && !rowFits(row, right - left, kTextSize, kTextSize)) {
-    valueSize = 1;
-    if (!rowFits(row, right - left, kTextSize, 1)) {
+  if (narrow) {
+    // Every value is small there, so the rows match each other whether or not
+    // one would have fit at the row size.
+    // The ">" of a row that opens a page stays at the row size.
+    bool arrow = strcmp(row.value, ">") == 0;
+    valueSize = arrow ? kTextSize : 1;
+    if (!rowFits(row, right - left, kTextSize, valueSize)) {
       labelSize = 1;
     }
   }
