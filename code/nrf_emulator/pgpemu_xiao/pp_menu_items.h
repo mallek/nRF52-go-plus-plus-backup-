@@ -23,6 +23,10 @@ static constexpr uint8_t PP_MENU_ACTION_GACHI_RESET_NO = 14;
 static constexpr uint8_t PP_MENU_ACTION_GACHI_RESET_YES = 15;
 // The PokeGachi row of the settings menu while the game is off: turn it on and open its page.
 static constexpr uint8_t PP_MENU_ACTION_GACHI_ENABLE = 16;
+// The Update page: reboot into the USB bootloader drive so a new .uf2 can be copied
+// on without reaching the reset button. NO is the safe first row.
+static constexpr uint8_t PP_MENU_ACTION_UPDATE_NO = 17;
+static constexpr uint8_t PP_MENU_ACTION_UPDATE_YES = 18;
 // Selecting a row of these lists is reported as an action with this id; arg = row.
 static constexpr uint8_t PP_MENU_LIST_POKEDEX = 20;
 static constexpr uint8_t PP_MENU_LIST_SANCTUARY = 21;

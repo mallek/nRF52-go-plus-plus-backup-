@@ -38,7 +38,8 @@ static void testTodaysMenuWithoutDimming()
   gStubGachiEnabled = false;
   const char* l[8];
   int n = topLabels(ppSettingsMenuFor(false), l);
-  CHECK(n == 4);
+  CHECK(n == 5);
+  CHECK(std::strcmp(l[4], "Update") == 0);
   CHECK(std::strcmp(l[0], "Identity") == 0);
   CHECK(std::strcmp(l[1], "Animations") == 0);
   CHECK(std::strcmp(l[2], "Screen sleep") == 0);
@@ -47,7 +48,7 @@ static void testTodaysMenuWithoutDimming()
   CHECK(&ppSettingsMenu() == &ppSettingsMenuFor(false));  // the CLUE cannot dim
   gStubGachiEnabled = true;
   n = topLabels(ppSettingsMenuFor(false), l);
-  CHECK(n == 4);
+  CHECK(n == 5);
   CHECK(std::strcmp(l[3], "PokeGachi") == 0);
 }
 
@@ -58,7 +59,8 @@ static void testBacklightRow()
     gStubGachiEnabled = (g == 1);
     const char* l[8];
     int n = topLabels(m, l);
-    CHECK(n == 5);
+    CHECK(n == 6);
+    CHECK(std::strcmp(l[5], "Update") == 0);
     CHECK(std::strcmp(l[2], "Screen sleep") == 0);
     CHECK(std::strcmp(l[3], "Backlight") == 0);
     CHECK(std::strcmp(l[4], "PokeGachi") == 0);
@@ -82,17 +84,40 @@ static void testPokegachiRowStillWorksOnBothMenus()
     gStubGachiEnabled = false;
     PpMenuState st = {};
     ppMenuOpen(st, m, 1000);
-    CHECK(ppMenuRowCount(st, m) == row + 1);
+    CHECK(ppMenuRowCount(st, m) == row + 2);  // Update is the last row
     PpMenuResult r = ppMenuSelectRow(st, m, row, 1000);
     CHECK(r.outcome == PP_MENU_OUT_ACTION);
     CHECK(r.id == PP_MENU_ACTION_GACHI_ENABLE);
     gStubGachiEnabled = true;
     ppMenuOpen(st, m, 1000);
-    CHECK(ppMenuRowCount(st, m) == row + 1);
+    CHECK(ppMenuRowCount(st, m) == row + 2);  // Update is the last row
     r = ppMenuSelectRow(st, m, row, 1000);
     CHECK(r.outcome == PP_MENU_OUT_REDRAW);
     CHECK(st.depth == 1);
     CHECK(st.page[1] == ppMenuPagePokegachi());
+  }
+}
+
+// Update is the last row of both menus. It opens a confirm page whose first real
+// row is the safe one; only the second asks for the bootloader.
+static void testUpdateRowAsksFirst()
+{
+  for (int dim = 0; dim < 2; ++dim) {
+    const PpMenu& m = ppSettingsMenuFor(dim != 0);
+    gStubGachiEnabled = false;
+    PpMenuState st = {};
+    ppMenuOpen(st, m, 1000);
+    uint8_t last = static_cast<uint8_t>(ppMenuRowCount(st, m) - 1);
+    PpMenuResult r = ppMenuSelectRow(st, m, last, 1000);
+    CHECK(r.outcome == PP_MENU_OUT_REDRAW);
+    CHECK(st.depth == 1);
+    CHECK(ppMenuRowCount(st, m) == 3);  // Back, No, Yes
+    r = ppMenuSelectRow(st, m, 1, 1000);
+    CHECK(r.outcome == PP_MENU_OUT_ACTION);
+    CHECK(r.id == PP_MENU_ACTION_UPDATE_NO);
+    r = ppMenuSelectRow(st, m, 2, 1000);
+    CHECK(r.outcome == PP_MENU_OUT_ACTION);
+    CHECK(r.id == PP_MENU_ACTION_UPDATE_YES);
   }
 }
 
@@ -101,6 +126,7 @@ int main()
   testTodaysMenuWithoutDimming();
   testBacklightRow();
   testPokegachiRowStillWorksOnBothMenus();
+  testUpdateRowAsksFirst();
   if (failures == 0) {
     std::printf("menu_items: all passed\n");
     return 0;

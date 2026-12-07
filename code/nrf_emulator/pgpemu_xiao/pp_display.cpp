@@ -1227,6 +1227,20 @@ static void applyMenuResult(PpMenuResult result, uint32_t now)
           applyMenuResult(ppMenuInput(menuState, ppSettingsMenu(), PP_MENU_IN_BACK, now), now);
           break;
         }
+        case PP_MENU_ACTION_UPDATE_NO: {
+          applyMenuResult(ppMenuInput(menuState, ppSettingsMenu(), PP_MENU_IN_BACK, now), now);
+          break;
+        }
+        case PP_MENU_ACTION_UPDATE_YES: {
+          // Unsaved game progress goes to flash first: the bootloader keeps the
+          // files, but nothing in RAM survives the reboot.
+          ppGachiFlush();
+          Serial.println("Display: reboot to USB bootloader");
+          Serial.flush();
+          delay(100);
+          enterUf2Dfu();  // does not return
+          break;
+        }
         default: {
           // Pokedex and Sanctuary rows: nothing to do.
           break;

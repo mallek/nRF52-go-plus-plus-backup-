@@ -63,7 +63,7 @@ Do: look at the boot screen and then the home screen.
 
 You should see: solid colors and text the right way up, not mirrored, not
 shifted sideways, with nothing missing at the left or right edge. The picture is
-172 wide by 320 tall (portrait) with the board's USB port at the bottom.
+172 wide by 320 tall (portrait) with the board's USB port at the top and the two buttons below the screen.
 
 A failure points at: panel orientation or offset (the driver's start-up values,
 the 34 column offset, SPI speed). Garbled noise or a white screen is the panel

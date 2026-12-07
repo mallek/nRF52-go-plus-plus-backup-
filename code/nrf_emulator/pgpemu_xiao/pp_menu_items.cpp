@@ -24,7 +24,8 @@ enum : uint8_t {
   kIdSpecies,
   kIdGachiSettings,
   kIdPack = 30,  // clear of the ACTION ids (10 and up) that share the value text switch
-  kIdBacklight = 31
+  kIdBacklight = 31,
+  kIdUpdate = 32
 };
 
 static constexpr uint8_t kPageIdentity = 1;
@@ -35,6 +36,7 @@ static constexpr uint8_t kPageSanctuary = 5;
 static constexpr uint8_t kPageGachiSettings = 6;
 static constexpr uint8_t kPageReset = 7;
 static constexpr uint8_t kPagePacks = 8;
+static constexpr uint8_t kPageUpdate = 9;
 
 // Positions in the item arrays below of the rows that come and go.
 static constexpr uint8_t kTopItemGachiOff = 3;   // "PokeGachi OFF": turns the game on
@@ -189,6 +191,7 @@ static const char* valueText(uint8_t id)
     case kIdIdentity:
       return ppIdentityName(ppIdentityActive());
     case kIdPokegachi:
+    case kIdUpdate:
       return ">";
     case PP_MENU_ACTION_GACHI_ENABLE:
       // No pack in the build: nothing to turn on (the display ignores the press).
@@ -371,6 +374,7 @@ static const PpMenuItem kTopItems[] = {
   { "Screen sleep", PP_MENU_CHOICE, kIdScreenSleep, 0 },
   { "PokeGachi", PP_MENU_ACTION, PP_MENU_ACTION_GACHI_ENABLE, 0 },      // kTopItemGachiOff
   { "PokeGachi", PP_MENU_SUBMENU, kIdPokegachi, kPagePokegachi },       // kTopItemGachiOn
+  { "Update", PP_MENU_SUBMENU, kIdUpdate, kPageUpdate },
 };
 
 // The same page with a Backlight row after Screen sleep: boards that can dim their backlight.
@@ -381,6 +385,7 @@ static const PpMenuItem kTopItemsDim[] = {
   { "Backlight", PP_MENU_CHOICE, kIdBacklight, 0 },
   { "PokeGachi", PP_MENU_ACTION, PP_MENU_ACTION_GACHI_ENABLE, 0 },      // kTopItemGachiOff + 1
   { "PokeGachi", PP_MENU_SUBMENU, kIdPokegachi, kPagePokegachi },       // kTopItemGachiOn + 1
+  { "Update", PP_MENU_SUBMENU, kIdUpdate, kPageUpdate },
 };
 
 static const PpMenuItem kGachiItems[] = {
@@ -411,6 +416,12 @@ static const PpMenuItem kResetItems[] = {
   { "Yes, wipe", PP_MENU_ACTION, PP_MENU_ACTION_GACHI_RESET_YES, 0 },
 };
 
+// Reboot into the USB bootloader drive. The safe choice is first.
+static const PpMenuItem kUpdateItems[] = {
+  { "No, back", PP_MENU_ACTION, PP_MENU_ACTION_UPDATE_NO, 0 },
+  { "Yes, USB drive", PP_MENU_ACTION, PP_MENU_ACTION_UPDATE_YES, 0 },
+};
+
 static const PpMenuPage kPages[] = {
   { "SETTINGS", kTopItems, sizeof(kTopItems) / sizeof(kTopItems[0]), 0 },
   { "IDENTITY", nullptr, 0, PP_MENU_ACTION_IDENTITY },
@@ -421,6 +432,7 @@ static const PpMenuPage kPages[] = {
   { "SETTINGS", kGachiSettingsItems, sizeof(kGachiSettingsItems) / sizeof(kGachiSettingsItems[0]), 0 },
   { "RESET GAME?", kResetItems, sizeof(kResetItems) / sizeof(kResetItems[0]), 0 },
   { "PACK", nullptr, 0, PP_MENU_LIST_PACKS },
+  { "USB UPDATE?", kUpdateItems, sizeof(kUpdateItems) / sizeof(kUpdateItems[0]), 0 },
 };
 
 // Page 0 differs between the two menus; every other page is shared by index.
@@ -434,6 +446,7 @@ static const PpMenuPage kPagesDim[] = {
   { "SETTINGS", kGachiSettingsItems, sizeof(kGachiSettingsItems) / sizeof(kGachiSettingsItems[0]), 0 },
   { "RESET GAME?", kResetItems, sizeof(kResetItems) / sizeof(kResetItems[0]), 0 },
   { "PACK", nullptr, 0, PP_MENU_LIST_PACKS },
+  { "USB UPDATE?", kUpdateItems, sizeof(kUpdateItems) / sizeof(kUpdateItems[0]), 0 },
 };
 
 static const PpMenu kMenu = { kPages, sizeof(kPages) / sizeof(kPages[0]), &kProvider, "A:select", "B:next" };
