@@ -1415,15 +1415,21 @@ void ringAt(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t r)
   gfx.drawCircle(x, y, r, kWhite);
 }
 
+// The event corner, upper left: the catch ball, and to its right the disk of a spin, whose
+// berry falls straight down from it.
+const int16_t kBallX = 16;
+const int16_t kCornerY = 16;
+const int16_t kDiskR = 9;
+const int16_t kDiskX = kBallX + 10 + 5 + kDiskR;
+
 // A ball, red over white with a black band and a button, in a black outline; radius 4, 7,
-// 10, rising 4 px a step.
-void drawCatchMark(Adafruit_GFX& gfx, int16_t sw, int16_t sh, int16_t mx, int16_t headY, const PpMarkView& v,
-                   bool pillOnly)
+// 10, rising 4 px a step into its corner.
+void drawCatchMark(Adafruit_GFX& gfx, int16_t sw, int16_t sh, const PpMarkView& v, bool pillOnly)
 {
   static const int8_t kR[4] = {4, 7, 10, 10};
   int16_t r = kR[v.frame > 3 ? 3 : v.frame];
-  int16_t x = clampI(mx, static_cast<int16_t>(12), static_cast<int16_t>(sw - 13));
-  int16_t cy = static_cast<int16_t>(maxI(13, static_cast<int16_t>(headY + 10)) + (3 - minI(v.frame, 3)) * 4);
+  int16_t x = kBallX;
+  int16_t cy = static_cast<int16_t>(kCornerY + (3 - minI(v.frame, 3)) * 4);
   if (pillOnly) {
     if (v.count >= 2) {
       drawPill(gfx, sw, sh, static_cast<int16_t>(x - 10 + 2), static_cast<int16_t>(cy + 11 + 3), v.count);
@@ -1492,20 +1498,11 @@ void drawFleeMark(Adafruit_GFX& gfx, int16_t sw, int16_t cx, int16_t headY, cons
   }
 }
 
-const int16_t kDiskR = 9;
-
-// Where a spin's disk sits: an upper corner, on the roomier side of where the pet stood.
-void diskSpot(int16_t sw, int16_t side, int16_t& x, int16_t& y)
-{
-  x = side > 0 ? static_cast<int16_t>(sw - kDiskR - 6) : static_cast<int16_t>(kDiskR + 6);
-  y = static_cast<int16_t>(kDiskR + 6);
-}
-
 // The disk pops in over two steps, spins, and shrinks away over the last two.
-void drawDiskMark(Adafruit_GFX& gfx, int16_t sw, int16_t side, const PpMarkView& v)
+void drawDiskMark(Adafruit_GFX& gfx, const PpMarkView& v)
 {
-  int16_t x = 0, y = 0;
-  diskSpot(sw, side, x, y);
+  const int16_t x = kDiskX;
+  const int16_t y = kCornerY;
   int16_t r = kDiskR;
   if (v.frame == 0 || v.frame == PP_MARK_DISK_STEPS - 1) {
     r = 4;
@@ -1515,13 +1512,12 @@ void drawDiskMark(Adafruit_GFX& gfx, int16_t sw, int16_t side, const PpMarkView&
   ppGachiDrawDisk(gfx, x, y, r, v.frame);
 }
 
-// A blue berry falls 40 px to the feet line, squashes for a step, then rests. With a disk
-// up it comes from the disk (fromX, fromY) instead.
-void drawSpinMark(Adafruit_GFX& gfx, int16_t sw, int16_t sh, int16_t mx, int16_t groundY, const PpMarkView& v,
-                  bool pillOnly, bool fromDisk = false, int16_t fromX = 0, int16_t fromY = 0)
+// A blue berry falls from where the disk spins straight down to the feet line, squashes
+// for a step, then rests.
+void drawSpinMark(Adafruit_GFX& gfx, int16_t sw, int16_t sh, int16_t groundY, const PpMarkView& v, bool pillOnly)
 {
   const int16_t r = 7;
-  int16_t x = clampI(mx, static_cast<int16_t>(r + 3), static_cast<int16_t>(sw - r - 4));
+  int16_t x = kDiskX;
   int16_t rest = static_cast<int16_t>(groundY - r - 1);
   if (pillOnly) {
     if (v.count >= 2 && v.frame >= 3) {
@@ -1534,17 +1530,10 @@ void drawSpinMark(Adafruit_GFX& gfx, int16_t sw, int16_t sh, int16_t mx, int16_t
     gfx.fillEllipse(x, groundY - 5, r + 2, 5, rgb(70, 60, 200));
     gfx.fillCircle(x, groundY - 12, 2, rgb(60, 170, 60));
   } else {
-    int16_t cy = v.frame == 0 ? static_cast<int16_t>(rest - 40) : (v.frame == 1 ? static_cast<int16_t>(rest - 20) : rest);
-    int16_t bx = x;
-    if (fromDisk && v.frame == 0) {
-      bx = fromX;
-      cy = static_cast<int16_t>(fromY + kDiskR);
-    } else if (fromDisk && v.frame == 1) {
-      bx = static_cast<int16_t>((fromX + x) / 2);
-      cy = static_cast<int16_t>((fromY + kDiskR + rest) / 2);
-    }
-    gfx.fillCircle(bx, cy, r + 1, kMarkInk);
-    ppGachiDrawBerry(gfx, bx, cy, r);
+    const int16_t top = static_cast<int16_t>(kCornerY + kDiskR);
+    int16_t cy = v.frame == 0 ? top : (v.frame == 1 ? static_cast<int16_t>((top + rest) / 2) : rest);
+    gfx.fillCircle(x, cy, r + 1, kMarkInk);
+    ppGachiDrawBerry(gfx, x, cy, r);
   }
 }
 
@@ -1576,7 +1565,8 @@ void drawHollowMark(Adafruit_GFX& gfx, int16_t sw, int16_t mx, int16_t groundY, 
   ringAt(gfx, x, static_cast<int16_t>(cy - r - 3), v.frame == 0 ? 1 : 2);
 }
 
-// The marks sit where they spawned, on the roomier side of the pet (the puff above it).
+// The catch ball, the disk and the berry have fixed spots (the event corner and the ground
+// under it). The puff sits above the pet and a turned-down spin beside it, where they spawned.
 // Drawn before the pet, so a pet that walks over one covers it; then the over pass
 // (pillsOnly) after the pet: the count pills and the puff, which must never be hidden.
 void drawMarks(Adafruit_GFX& gfx, int16_t sw, int16_t sh, const PpStagePose& pose, const MarkGeo& g,
@@ -1594,26 +1584,20 @@ void drawMarks(Adafruit_GFX& gfx, int16_t sw, int16_t sh, const PpStagePose& pos
     int16_t headY = static_cast<int16_t>(g.groundY - g.headH);
     switch (static_cast<PpMarkKind>(i)) {
       case PP_MARK_CATCH: {
-        drawCatchMark(gfx, sw, sh, static_cast<int16_t>(cx + side * (g.halfW + 12)), headY, v, pillsOnly);
+        drawCatchMark(gfx, sw, sh, v, pillsOnly);
         break;
       }
       case PP_MARK_SPIN: {
-        // With the disk up, the berry leaves the disk.
-        const PpMarkView& disk = pose.marks[PP_MARK_DISK];
-        int16_t fromX = 0, fromY = 0;
-        const bool fromDisk = disk.frame != PP_MARK_GONE;
-        if (fromDisk) {
-          int16_t dcx = petCxFor(disk.dx, sw, sh, sprite, sized, scale, pose.sign);
-          int16_t dside = static_cast<int16_t>(g.right - (dcx + g.halfW)) >= static_cast<int16_t>(dcx - g.halfW) ? 1 : -1;
-          diskSpot(sw, dside, fromX, fromY);
+        // Its spot is fixed, so the pet may be standing there: drawn over the pet.
+        if (pillsOnly) {
+          drawSpinMark(gfx, sw, sh, g.groundY, v, false);
+          drawSpinMark(gfx, sw, sh, g.groundY, v, true);
         }
-        drawSpinMark(gfx, sw, sh, static_cast<int16_t>(cx + side * (g.halfW + 14)), g.groundY, v, pillsOnly, fromDisk,
-                     fromX, fromY);
         break;
       }
       case PP_MARK_DISK: {
         if (!pillsOnly) {
-          drawDiskMark(gfx, sw, side, v);
+          drawDiskMark(gfx, v);
         }
         break;
       }
@@ -1632,10 +1616,10 @@ void drawMarks(Adafruit_GFX& gfx, int16_t sw, int16_t sh, const PpStagePose& pos
         break;
       }
       case PP_MARK_SPIN_HOLLOW: {
+        // No room for the berry: its outline, where the berry would have landed, over the pet.
         if (pillsOnly) {
-          break;
+          drawHollowMark(gfx, sw, kDiskX, g.groundY, v);
         }
-        drawHollowMark(gfx, sw, static_cast<int16_t>(cx + side * (g.halfW + 14)), g.groundY, v);
         break;
       }
       default: {

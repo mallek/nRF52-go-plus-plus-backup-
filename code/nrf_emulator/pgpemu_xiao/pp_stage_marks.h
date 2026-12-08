@@ -11,12 +11,12 @@
 #include "pp_anim_logic.h"
 
 enum PpMarkKind : uint8_t {
-  PP_MARK_CATCH,        // a red and white ball beside the head; holds, counts the run
+  PP_MARK_CATCH,        // a red and white ball in the upper left corner; holds, counts the run
   PP_MARK_FLEE,         // a puff above the head that lingers, then breaks up; a repeat replays it
   PP_MARK_SPIN,         // a berry falls to the feet line; holds, counts the run
   PP_MARK_SPIN_DOWN,    // a turned-down spin: a hollow ring on the grass; no hold
   PP_MARK_SPIN_HOLLOW,  // a spin with the pantry full: a hollow berry; holds 1 s
-  PP_MARK_DISK,         // a spin: a disk in an upper corner pops in, spins, fades; no hold
+  PP_MARK_DISK,         // a spin: a disk right of the ball pops in, spins, fades; no hold
   PP_MARK_KINDS
 };
 
