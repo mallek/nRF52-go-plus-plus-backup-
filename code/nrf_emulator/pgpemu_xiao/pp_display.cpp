@@ -416,7 +416,8 @@ static bool tallScreen()
 // The signpost a lasting condition puts up on the tall home screen; none on the CLUE.
 static PpStageSign stageSignWanted()
 {
-  if (!tallScreen()) {
+  if (!tallScreen() || demoOn) {
+    // A demo shows the pet, not what the bag is doing right now.
     return PP_SIGN_NONE;
   }
   switch (ppHomeConditionShown(homeConditions)) {
@@ -2205,6 +2206,7 @@ static bool batteryChanged()
 
 static void directorTick(uint32_t now);
 static void demoTick(uint32_t now);
+static uint8_t applyStance(uint32_t now);
 
 void ppDisplayBegin()
 {
@@ -2332,6 +2334,19 @@ void ppDisplayUpdate()
   }
 #endif
 
+  // On every screen, so a streak cools off behind a menu and a demo ends when the home
+  // screen is left. Off the home screen nothing is visible, so nothing plays.
+  demoTick(now);
+  if (tallScreen() && started && ppGachiEnabled()) {
+    if (ppRichArtOn()) {
+      directorTick(now);
+    } else {
+      // No rich art (any more): the plain stroll, and no berry owed.
+      berryPending = false;
+      applyStance(now);
+    }
+  }
+
   if (mode == MODE_MENU) {
     updateMenu(now);
     return;
@@ -2382,11 +2397,8 @@ void ppDisplayUpdate()
     feedFlashOn = false;
     statusDirty = true;
   }
-  // A burst that has gone quiet gets one reaction to how it went (tall screen).
-  demoTick(now);
-  if (tallScreen() && started && ppGachiEnabled() && ppRichArtOn()) {
-    directorTick(now);
-  } else if (tallScreen() && started && ppGachiEnabled() && mode == MODE_STATUS) {
+  // A burst that has gone quiet gets one reaction to how it went (tall screen, no rich art).
+  if (tallScreen() && started && ppGachiEnabled() && mode == MODE_STATUS && !ppRichArtOn()) {
     PpPetReaction summary = ppReactGateTick(reactGate, reactionCanPlay(now), now);
     if (summary != PP_REACT_NONE) {
       playReaction(summary, false, now);

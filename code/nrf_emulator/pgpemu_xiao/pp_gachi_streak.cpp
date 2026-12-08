@@ -10,10 +10,19 @@ PpStreakEnd ppStreakOnEvent(PpStreak& s, PpFeedbackEvent event, uint32_t now, ui
 {
   switch (event) {
     case PP_FEEDBACK_CAUGHT: {
+      // The quiet time is checked here too, so the rule holds when nothing ticked.
+      const bool cooled = s.count > 0 && static_cast<uint32_t>(now - s.lastCatchAt) >= PP_STREAK_COOL_MS;
+      if (cooled) {
+        ended = s.count;
+        s.count = 0;
+      }
       if (s.count < 0xFFFFu) {
         ++s.count;
       }
       s.lastCatchAt = now;
+      if (cooled) {
+        return PP_STREAK_COOLED;
+      }
       break;
     }
     case PP_FEEDBACK_FLED: {

@@ -249,8 +249,35 @@ static void testReset()
   CHECK(ev(d, PP_FEEDBACK_POKEMON_NEARBY, 6200).bubble);          // the gaps are cleared too
 }
 
+// The streak went quiet with nothing ticking (a menu was up). The next catch is the first
+// of a new streak: its own step-up, a pill of 1, and no calm-down beat for the old one.
+static void testQuietWithoutTicks()
+{
+  PpDirector d;
+  ppDirectorInit(d);
+  for (uint16_t n = 0; n < 5; ++n) {
+    ev(d, PP_FEEDBACK_CAUGHT, 1000u * n);
+  }
+  CHECK(ppDirectorStance(d) == PP_TS_L3);
+  PpCue c = ev(d, PP_FEEDBACK_CAUGHT, 4000 + 80000);
+  CHECK(c.beat == PP_TS_STEP1 && c.beat2 == kNoBeat && c.catchCount == 1);
+  CHECK(ppDirectorStance(d) == PP_TS_L1);
+  CHECK(ppDirectorTick(d, true, 4000 + 80100).beat == kNoBeat);
+  // The same, unseen: it only counts.
+  PpDirector u;
+  ppDirectorInit(u);
+  for (uint16_t n = 0; n < 5; ++n) {
+    ev(u, PP_FEEDBACK_CAUGHT, 1000u * n);
+  }
+  c = ev(u, PP_FEEDBACK_CAUGHT, 4000 + 80000, false);
+  CHECK(c.beat == kNoBeat && c.catchCount == 1);
+  CHECK(ppDirectorStance(u) == PP_TS_CALM);
+  CHECK(ppDirectorTick(u, true, 4000 + 80100).beat == PP_TS_STEP1);
+}
+
 int main()
 {
+  testQuietWithoutTicks();
   testTenCatches();
   testExtraHop();
   testBrokenSizes();

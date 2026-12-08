@@ -55,6 +55,10 @@ PpCue ppDirectorOnEvent(PpDirector& d, PpFeedbackEvent event, bool berryGranted,
       cue.catchMark = true;
       cue.catchCount = d.streak.count > PP_DIRECTOR_COUNT_MAX ? PP_DIRECTOR_COUNT_MAX
                                                               : static_cast<uint8_t>(d.streak.count);
+      if (end == PP_STREAK_COOLED) {
+        // The old streak went quiet unseen: this is the first of a new one.
+        d.shownLevel = 0;
+      }
       const uint8_t level = ppStreakLevel(d.streak.count);
       if (visible) {
         if (level > d.shownLevel) {

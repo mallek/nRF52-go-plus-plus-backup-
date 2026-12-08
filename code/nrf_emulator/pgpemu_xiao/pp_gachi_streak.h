@@ -19,7 +19,9 @@ struct PpStreak {
 };
 
 void ppStreakInit(PpStreak& s);
-// CAUGHT: one more (the count stops at 65535). FLED with a streak running: BROKEN, `ended`
+// CAUGHT: one more (the count stops at 65535); when the last catch was PP_STREAK_COOL_MS
+// or more ago the old streak is over first: COOLED, `ended` is the count it had, and the
+// count is 1. FLED with a streak running: BROKEN, `ended`
 // is the count it had, and the count is 0. DISCONNECTED: the count is 0, silently.
 // Anything else changes nothing. `ended` is set only when the result is not ON.
 PpStreakEnd ppStreakOnEvent(PpStreak& s, PpFeedbackEvent event, uint32_t now, uint16_t& ended);
