@@ -455,6 +455,7 @@ static void testStoreCopy() {
   card.present = false;
   ppArtStoreWant(store, "pokemon", 26, false);
   CHECK(run(store, steps) == PP_ARTSTORE_NONE);
+  CHECK(store.why == PP_ARTWHY_NO_FILE);
   CHECK(ppArtStoreSource(store).length == 0);
   ppArtStoreWantNone(store);
   CHECK(store.state == PP_ARTSTORE_OFF);
@@ -496,6 +497,7 @@ static void testStoreTrouble() {
     ppArtStoreInit(store, &fd, &cd);
     ppArtStoreWant(store, "pokemon", 7, true);
     CHECK(run(store, steps) == PP_ARTSTORE_NONE);
+    CHECK(store.why == PP_ARTWHY_COPY_FAILED);
     PpArtId id;
     CHECK(ppArtReadId(ppPackMemorySource(flash.bytes.data(), (uint32_t)flash.bytes.size()), id) != PP_ART_OK);
   }
@@ -529,6 +531,7 @@ static void testStoreTrouble() {
     ppArtStoreWant(store, "pokemon", 8, true);
     CHECK(run(store, steps) == PP_ARTSTORE_NONE);
     CHECK(flash.erases == 0);
+    CHECK(store.why == PP_ARTWHY_WRONG_FILE);
   }
   {
     // A file bigger than the chip's region: refused before anything is erased.

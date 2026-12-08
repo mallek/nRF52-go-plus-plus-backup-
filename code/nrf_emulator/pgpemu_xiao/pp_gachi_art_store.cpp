@@ -33,10 +33,11 @@ bool wantsThis(const PpArtStore& s, const PpArtId& id)
   return id.creature == s.creature && id.shiny == s.shiny && strcmp(id.packId, s.packId) == 0;
 }
 
-void finish(PpArtStore& s, PpArtStoreState state)
+void finish(PpArtStore& s, PpArtStoreState state, PpArtStoreWhy why = PP_ARTWHY_NOTHING)
 {
   closeCard(s);
   s.state = state;
+  s.why = why;
 }
 
 // The card's file for the wanted pet, opened and its id read. False when there is none.
@@ -51,6 +52,7 @@ bool openCard(PpArtStore& s)
   s.cardOpen = true;
   if (ppArtReadId(s.cardSrc, s.cardId) != PP_ART_OK || !wantsThis(s, s.cardId) || s.cardId.length > s.flash.size) {
     closeCard(s);
+    s.why = PP_ARTWHY_WRONG_FILE;
     return false;
   }
   return true;
@@ -59,7 +61,7 @@ bool openCard(PpArtStore& s)
 void beginCopy(PpArtStore& s)
 {
   if (s.tries >= PP_ARTSTORE_TRIES) {
-    finish(s, PP_ARTSTORE_NONE);
+    finish(s, PP_ARTSTORE_NONE, PP_ARTWHY_COPY_FAILED);
     return;
   }
   ++s.tries;
@@ -70,9 +72,10 @@ void beginCopy(PpArtStore& s)
 void stepStart(PpArtStore& s)
 {
   if (!s.hasFlash) {
-    finish(s, PP_ARTSTORE_NONE);
+    finish(s, PP_ARTSTORE_NONE, PP_ARTWHY_NO_CHIP);
     return;
   }
+  s.why = PP_ARTWHY_NOTHING;
   const bool onCard = openCard(s);
   const bool onChip = ppArtReadId(flashSource(s.flash, s.flash.size), s.flashId) == PP_ART_OK && wantsThis(s, s.flashId);
   if (onChip && (!onCard || ppArtSameId(s.cardId, s.flashId))) {
@@ -85,7 +88,7 @@ void stepStart(PpArtStore& s)
     beginCopy(s);
     return;
   }
-  finish(s, PP_ARTSTORE_NONE);
+  finish(s, PP_ARTSTORE_NONE, s.why == PP_ARTWHY_WRONG_FILE ? PP_ARTWHY_WRONG_FILE : PP_ARTWHY_NO_FILE);
 }
 
 void stepCheck(PpArtStore& s, bool afterCopy)
@@ -104,14 +107,14 @@ void stepCheck(PpArtStore& s, bool afterCopy)
   if (s.cardOpen) {
     beginCopy(s);
   } else {
-    finish(s, PP_ARTSTORE_NONE);
+    finish(s, PP_ARTSTORE_NONE, PP_ARTWHY_CHIP_BAD);
   }
 }
 
 void stepErase(PpArtStore& s)
 {
   if (!s.flash.eraseBlock(s.flash.ctx, s.pos)) {
-    finish(s, PP_ARTSTORE_NONE);
+    finish(s, PP_ARTSTORE_NONE, PP_ARTWHY_COPY_FAILED);
     return;
   }
   s.pos += s.flash.blockSize;

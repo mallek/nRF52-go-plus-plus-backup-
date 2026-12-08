@@ -50,13 +50,37 @@ bool attachTried = false;
 PpArtStore store;
 PpRich rich;
 PpArtStoreState loggedState = PP_ARTSTORE_OFF;
+char lastPath[40] = "";     // the last card file asked for, for the log
+bool lastOpened = false;
 char wantPack[PP_PACK_ID_MAX + 1] = "";
 uint8_t wantDex = 0;
 bool wantShiny = false;
 
+// The QSPI block moves whole words between word-aligned memory and word-aligned chip
+// addresses, and the flash library does not make up for a caller that offers anything
+// else. So everything goes through this aligned buffer, a page at a time.
+alignas(4) uint8_t bounce[256];
+
 bool flashRead(void*, uint32_t addr, void* out, uint32_t len)
 {
-  return flash.readBuffer(addr, static_cast<uint8_t*>(out), len) == len;
+  uint8_t* dst = static_cast<uint8_t*>(out);
+  while (len > 0) {
+    const uint32_t base = addr & ~3u;
+    const uint32_t skip = addr - base;
+    uint32_t take = sizeof(bounce) - skip;
+    if (take > len) {
+      take = len;
+    }
+    const uint32_t span = (skip + take + 3u) & ~3u;
+    if (flash.readBuffer(base, bounce, span) != span) {
+      return false;
+    }
+    memcpy(dst, bounce + skip, take);
+    dst += take;
+    addr += take;
+    len -= take;
+  }
+  return true;
 }
 
 bool flashErase(void*, uint32_t addr)
@@ -68,9 +92,16 @@ bool flashErase(void*, uint32_t addr)
   return true;
 }
 
+// addr is the start of a page and len at most a page (the store's contract).
 bool flashProgram(void*, uint32_t addr, const void* data, uint32_t len)
 {
-  if (flash.writeBuffer(addr, static_cast<const uint8_t*>(data), len) != len) {
+  if ((addr & 3u) != 0 || len > sizeof(bounce)) {
+    return false;
+  }
+  const uint32_t span = (len + 3u) & ~3u;
+  memset(bounce, 0xFF, sizeof(bounce));   // unwritten flash is all ones: padding changes nothing
+  memcpy(bounce, data, len);
+  if (flash.writeBuffer(addr, bounce, span) != span) {
     return false;
   }
   flash.waitUntilReady();
@@ -97,10 +128,13 @@ bool cardOpen(void*, const char* packId, uint8_t creature, bool shiny, PpPackSou
   }
   folder[n] = 0;
   snprintf(path, sizeof(path), "/PGACHI/%s/%03u%s.PGA", folder, static_cast<unsigned>(creature), shiny ? "S" : "");
+  strncpy(lastPath, path, sizeof(lastPath) - 1);
+  lastOpened = false;
   cardFile.close();
-  if (!cardFile.open(path, O_RDONLY)) {
+  if (!cardFile.open(&sd, path, O_RDONLY)) {
     return false;
   }
+  lastOpened = true;
   uint64_t size = cardFile.fileSize();
   if (size == 0 || size > PP_ART_MAX_FILE) {
     cardFile.close();
@@ -156,12 +190,24 @@ void logState()
   }
   const PpArtStoreState was = loggedState;
   loggedState = store.state;
-  if (store.state == PP_ARTSTORE_ERASE && was != PP_ARTSTORE_PROGRAM) {
-    Serial.println("Rich art: copying from the card");
-  } else if (store.state == PP_ARTSTORE_READY) {
-    Serial.println("Rich art: ready");
+  (void)was;
+  if (store.state == PP_ARTSTORE_READY) {
+    Serial.print("Rich art: ready, ");
+    Serial.print(store.tries == 0 ? "already on the chip" : "copied from the card");
+    Serial.print(", ");
+    Serial.print(store.flashId.length);
+    Serial.println(" bytes");
   } else if (store.state == PP_ARTSTORE_NONE) {
-    Serial.println("Rich art: none for this pet");
+    static const char* const kWhy[] = {"", "no flash chip", "no file", "wrong file", "chip copy bad", "copy failed"};
+    Serial.print("Rich art: none for ");
+    Serial.print(wantPack);
+    Serial.print(" ");
+    Serial.print(wantDex);
+    Serial.print(wantShiny ? " shiny (" : " (");
+    Serial.print(kWhy[store.why]);
+    Serial.print(", looked for ");
+    Serial.print(lastPath);
+    Serial.println(lastOpened ? ", opened)" : ", not found)");
   }
 }
 
@@ -180,6 +226,10 @@ void ppRichArtBegin()
   // The screen buffer and this art's buffers share the RAM: keep an eye on what is left.
   Serial.print(", heap free ");
   Serial.println(dbgHeapFree());
+  if (cardUp) {
+    Serial.print("Rich art: card folder /PGACHI ");
+    Serial.println(sd.exists("/PGACHI") ? "found" : "missing");
+  }
   begun = true;
   startStore();
 }

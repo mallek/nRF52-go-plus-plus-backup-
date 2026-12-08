@@ -40,6 +40,16 @@ enum PpArtStoreState : uint8_t {
   PP_ARTSTORE_NONE        // no art for this pet: no card, no file, or it would not copy
 };
 
+// Why the store ended in NONE, for the log.
+enum PpArtStoreWhy : uint8_t {
+  PP_ARTWHY_NOTHING,
+  PP_ARTWHY_NO_CHIP,       // no flash chip
+  PP_ARTWHY_NO_FILE,       // no card, or the card has no file for this pet, and the chip holds another
+  PP_ARTWHY_WRONG_FILE,    // the card's file is not rich art for this pet, or is too big
+  PP_ARTWHY_CHIP_BAD,      // the chip's copy failed its check and there is no card file to copy again
+  PP_ARTWHY_COPY_FAILED    // erasing, writing or the check after it failed, twice
+};
+
 static constexpr uint32_t PP_ARTSTORE_PAGE = 256;
 static constexpr uint32_t PP_ARTSTORE_CHECK_BYTES = 1024;   // checksum bytes per step
 static constexpr uint8_t PP_ARTSTORE_TRIES = 2;             // copies tried before giving up
@@ -62,6 +72,7 @@ struct PpArtStore {
   uint32_t pos;
   PpArtCrc crc;
   uint8_t tries;
+  PpArtStoreWhy why;
   uint8_t first[PP_ARTSTORE_PAGE];
 };
 
