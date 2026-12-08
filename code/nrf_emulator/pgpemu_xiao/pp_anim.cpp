@@ -1,6 +1,6 @@
 #include "pp_anim.h"
 
-#if PP_HAS_DISPLAY
+#if PP_HAS_DEVICE_ANIMS
 
 #include <Adafruit_GFX.h>
 #include <math.h>
@@ -118,8 +118,8 @@ static void lid(int16_t cx, int16_t cy, int16_t r, float a, uint16_t color)
   rotateAbout(hx, hy, a, x1, y1);
   rotateAbout(hx, hy, a, x2, y2);
   rotateAbout(hx, hy, a, x3, y3);
-  canvas->fillTriangle(x0, y0, x1, y1, x2, y2, ST77XX_BLACK);
-  canvas->fillTriangle(x0, y0, x2, y2, x3, y3, ST77XX_BLACK);
+  canvas->fillTriangle(x0, y0, x1, y1, x2, y2, PpColor::Black);
+  canvas->fillTriangle(x0, y0, x2, y2, x3, y3, PpColor::Black);
 }
 
 // Ball drops in with the lid open, the lid snaps shut, the button flashes, then
@@ -141,13 +141,13 @@ static void drawCatch(uint16_t p)
     cy -= static_cast<int16_t>(5.0f * sinf(b * 3.14159f));
   }
 
-  halfDisc(kCx, cy, r, false, ST77XX_WHITE);
+  halfDisc(kCx, cy, r, false, PpColor::White);
   lid(kCx, cy - 4, r, angle, rgb(230, 30, 30));
-  canvas->fillRect(kCx - r, cy - 1, 2 * r + 1, 2, ST77XX_BLACK);
+  canvas->fillRect(kCx - r, cy - 1, 2 * r + 1, 2, PpColor::Black);
   bool flash = (p >= 420 && p < 540) && ((p / 30) % 2 == 0);
   if (close >= 1.0f) {
-    canvas->fillCircle(kCx, cy - 2, 12, ST77XX_BLACK);
-    canvas->fillCircle(kCx, cy - 2, 8, flash ? rgb(255, 230, 60) : ST77XX_WHITE);
+    canvas->fillCircle(kCx, cy - 2, 12, PpColor::Black);
+    canvas->fillCircle(kCx, cy - 2, 8, flash ? rgb(255, 230, 60) : PpColor::White);
   }
 
   if (p >= 480) {
@@ -274,8 +274,8 @@ static void drawReady(uint16_t p)
   // Eyes with highlights.
   canvas->fillCircle(kCx - 24, 102 + d, 9, ink);
   canvas->fillCircle(kCx + 24, 102 + d, 9, ink);
-  canvas->fillCircle(kCx - 21, 98 + d, 3, ST77XX_WHITE);
-  canvas->fillCircle(kCx + 27, 98 + d, 3, ST77XX_WHITE);
+  canvas->fillCircle(kCx - 21, 98 + d, 3, PpColor::White);
+  canvas->fillCircle(kCx + 27, 98 + d, 3, PpColor::White);
   // Nose and a little w mouth.
   canvas->fillTriangle(kCx - 3, 112 + d, kCx + 3, 112 + d, kCx, 115 + d, ink);
   canvas->drawLine(kCx - 10, 120 + d, kCx - 5, 125 + d, ink);
@@ -291,7 +291,7 @@ static void drawReady(uint16_t p)
 
   // Lightning bolts on both sides, flashing white and yellow.
   if (up) {
-    uint16_t c = zap ? ST77XX_WHITE : yellow;
+    uint16_t c = zap ? PpColor::White : yellow;
     bolt(22, 26, c);
     bolt(218, 26, c);
     if (zap) {
@@ -313,12 +313,12 @@ static void canvasText(const char* text, int16_t y, uint8_t size, uint16_t color
 // Ball with its lid lifted `angle` radians; the button shows when shut.
 static void ball(int16_t cx, int16_t cy, int16_t r, float angle)
 {
-  halfDisc(cx, cy, r, false, ST77XX_WHITE);
+  halfDisc(cx, cy, r, false, PpColor::White);
   lid(cx, cy - 4, r, angle, rgb(230, 30, 30));
-  canvas->fillRect(cx - r, cy - 1, 2 * r + 1, 2, ST77XX_BLACK);
+  canvas->fillRect(cx - r, cy - 1, 2 * r + 1, 2, PpColor::Black);
   if (angle <= 0.01f) {
-    canvas->fillCircle(cx, cy - 2, 12, ST77XX_BLACK);
-    canvas->fillCircle(cx, cy - 2, 8, ST77XX_WHITE);
+    canvas->fillCircle(cx, cy - 2, 12, PpColor::Black);
+    canvas->fillCircle(cx, cy - 2, 8, PpColor::White);
   }
 }
 
@@ -386,7 +386,7 @@ static void drawReset(uint16_t p)
     }
   }
   if (p >= 430) {
-    canvasText("pair it in GO", 164, 2, ST77XX_WHITE);
+    canvasText("pair it in GO", 164, 2, PpColor::White);
   }
 }
 
@@ -403,12 +403,12 @@ GFXcanvas16* ppAnimCanvas()
   return canvas;
 }
 
-bool ppAnimDrawFrame(Adafruit_ST7789& tft, PpAnimKind kind, uint16_t progress)
+bool ppAnimDrawFrame(PpScreen& screen, PpAnimKind kind, uint16_t progress)
 {
   if (ppAnimCanvas() == nullptr) {
     return false;
   }
-  canvas->fillScreen(ST77XX_BLACK);
+  canvas->fillScreen(PpColor::Black);
   if (kind == PP_ANIM_CATCH) {
     drawCatch(progress);
   } else if (kind == PP_ANIM_SPIN) {
@@ -420,7 +420,7 @@ bool ppAnimDrawFrame(Adafruit_ST7789& tft, PpAnimKind kind, uint16_t progress)
   } else if (kind == PP_ANIM_RESET) {
     drawReset(progress);
   }
-  tft.drawRGBBitmap(kAnimX, kAnimY, canvas->getBuffer(), kAnimW, kAnimH);
+  screen.drawRGBBitmap(kAnimX, kAnimY, canvas->getBuffer(), kAnimW, kAnimH);
   return true;
 }
 

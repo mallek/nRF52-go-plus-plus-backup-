@@ -153,12 +153,12 @@ python tools/packs/build_packs.py --board clue --out <header> packs/critters pac
 The tool writes the generated header, which the sketch compiles in, and a
 `.pgpk` file per pack under `build/packs/`. Both are ignored by git.
 
-Then compile the sketch as in the main README.
+For the 1.47 use `--board xiao147` instead. Then compile the sketch as in the main README.
 
 ## The size report
 
 The tool prints each pack's size and the total against the board's budget (502784
-bytes on the CLUE). Above 90 percent of the budget it warns. Above 100 percent it
+bytes on the CLUE, 471040 on the 1.47 as `--board xiao147`). Above 90 percent of the budget it warns. Above 100 percent it
 stops and writes nothing.
 
 When it says the packs do not fit:

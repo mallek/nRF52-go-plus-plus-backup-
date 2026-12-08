@@ -6,7 +6,9 @@ Experimental nRF52 firmware for emulating a Pokemon GO Plus + BLE peripheral.
 
 This fork adds an [Adafruit CLUE port](#adafruit-clue-port-screen-multi-identity)
 with a status screen, animations and more than one identity on a single device,
-plus a Seeed XIAO nRF52840 port.
+a Seeed XIAO nRF52840 port, and a port to the
+[Seeed XIAO 1.47 touch display](#xiao-147-port-touch-display) (not yet flashed on
+a real board).
 
 This repository intentionally does not include private device material. To build
 the firmware, provide your own `pp_device_material.h` from a device you own.
@@ -122,8 +124,9 @@ CLUE it adds:
   </tr>
 </table>
 
-The XIAO target has not been rebuilt since the CLUE port landed, so treat it as
-untested on the current code. The CLUE build is the one in daily use.
+The bare XIAO target (no screen) compiles with `tools/build.sh xiao`, but has not
+been run on a board since the CLUE port landed, so treat it as untested. The
+CLUE build is the one in daily use.
 
 Controls:
 
@@ -140,7 +143,7 @@ last row to it. The menu closes after 20 s without a press.
 | --- | --- | --- |
 | Identity | names in the build | opens the identity list; picking another one switches to it |
 | Animations | ON, OFF | OFF skips the catch, spin, ready and boot animations. Catches, spins and the GO handshake then neither light nor extend the screen; warnings such as bag full still do. Meant as a battery saver. |
-| Screen sleep | 10s, 30s, 1m, 2m | how long the screen stays lit after a button press (default 30s) |
+| Sleep | 10s, 30s, 1m, 2m | how long the screen stays lit after a button press (default 30s) |
 | PokeGachi | OFF, or `>` | while it reads OFF, A turns the game on and opens its page; once on, the row is the way into that page. Turning it off is under PokeGachi, Settings |
 
 Settings are saved on the device and survive a reboot, an identity switch and
@@ -198,7 +201,8 @@ now and then, and walks to a new spot. Lighting the screen sets it walking.
   beside it (with 10 berries already banked nothing plays); a Pokemon nearby gives a small jump and a `!`.
 - Disconnecting lights the screen for about 5 s and shows the pet asleep on a
   night meadow with Zzz. Reconnecting, when GO finishes its handshake, lights a
-  dark screen too and the pet wakes with a hop on the day meadow.
+  dark screen too and the pet wakes with a hop on the day meadow (with Animations
+  OFF a reconnect does not light a dark screen).
 - The Feed result card shows the pet eating a berry (for creatures that have
   an eating animation; the others idle); the animation plays on the card.
 - Play is a chase in one of four random scenes for about 5 s, then the result
@@ -231,10 +235,14 @@ preview are built from it. A pack's art keeps its own licence; a pack whose art
 cannot be shared is a table with a fetch recipe that you build on your own
 machine.
 
-Build the packs before compiling:
+Build the packs before compiling. `--board` is `clue`, or `xiao147` for the 1.47
+(its flash budget differs). The generated header is the same for both boards; only
+the size check and the budget it is held to differ, so run it with the board you
+are building for:
 
 ```powershell
 python tools/packs/build_packs.py --board clue --out code/nrf_emulator/pgpemu_xiao/pp_gachi_packs.generated.h packs/critters
+python tools/packs/build_packs.py --board xiao147 --out code/nrf_emulator/pgpemu_xiao/pp_gachi_packs.generated.h packs/critters
 ```
 
 To add a pack from outside, put its folder in `packs-local/` (git ignores it) and
@@ -243,6 +251,8 @@ list it after the first one, up to 4 in a build:
 ```powershell
 python tools/packs/build_packs.py --board clue --out code/nrf_emulator/pgpemu_xiao/pp_gachi_packs.generated.h packs/critters packs-local/<folder>
 ```
+
+(Use `--board xiao147` for the 1.47.)
 
 The first folder is the default pack. The tool reports sizes against the board's
 budget. With more than one pack, the PokeGachi settings page has a Pack row to
@@ -256,7 +266,10 @@ How to make a pack, with the limits and licence notes: [packs/README.md](packs/R
 The preview tool renders the real drawing code (no board needed) to PNG
 stills and animated GIFs of every pet scene and reaction. It renders
 tests/packs/standin.pgpk, or the .pgpk given as a third argument (for example
-build/packs/<id>.pgpk). From WSL, with
+build/packs/<id>.pgpk). The t147_ stills and gif_t147_ folders are every 1.47
+screen at 172x320 with its safe margin drawn in magenta; a fourth argument
+gives them their own pack (for example the critters pack) while the rest keeps
+the third. From WSL, with
 the Adafruit GFX library folder and an output folder that git ignores:
 
 ```bash
@@ -294,22 +307,34 @@ python tools/identity_table/gen_identities.py code/nrf_emulator/pgpemu_xiao/pp_i
 
 ### Build and flash
 
-Needs the Adafruit nRF52 board package and these libraries: Adafruit GFX,
-Adafruit ST7735 and ST7789, Adafruit NeoPixel. Build the packs first (see
-Packs above), then compile:
+The sketch builds for three boards. `tools/build.sh` holds the exact command for
+each, so nobody types it from memory:
+
+| Target | Board | Board package (arduino-cli core) |
+| --- | --- | --- |
+| `clue` | Adafruit CLUE | `adafruit:nrf52` |
+| `xiao` | Seeed XIAO nRF52840 Plus, no screen | `Seeeduino:nrf52@1.1.13` |
+| `xiao147` | XIAO 1.47 touch display | `Seeeduino:nrf52@1.1.13` |
+
+Libraries: Adafruit GFX and Adafruit NeoPixel for every target, plus Adafruit
+ST7735 and ST7789 for the CLUE. Make the identity table and build the packs
+first (see Identity table and Packs), then:
+
+```bash
+bash tools/build.sh clue --uf2
+```
+
+This compiles into `build/clue/` and, with `--uf2`, writes
+`build/clue/pgpemu_xiao.uf2` next to the hex. The same by hand:
 
 ```powershell
 arduino-cli compile --fqbn adafruit:nrf52:cluenrf52840 --output-dir build/clue "code/nrf_emulator/pgpemu_xiao"
-```
-
-Convert the hex to UF2 with `uf2conv.py` from the Adafruit nRF52 core
-(`tools/uf2conv` inside the board package):
-
-```powershell
 python uf2conv.py build/clue/pgpemu_xiao.ino.hex -c -f 0xADA52840 -o clue.uf2
 ```
 
-Double-tap the CLUE reset button, then copy `clue.uf2` to the `CLUEBOOT` drive.
+(`uf2conv.py` is in `tools/uf2conv` inside the Adafruit nRF52 board package.)
+
+Double-tap the CLUE reset button, then copy the UF2 to the `CLUEBOOT` drive.
 
 ### Power and case
 
@@ -324,6 +349,145 @@ https://www.printables.com/model/1925937-poke-ball-pocket-case-for-adafruit-clue
 Three single-color parts, no screws: the two trays slide onto the black chassis
 and four snap tongues lock them. The screen and buttons sit below the surface so
 a pocket cannot press on them.
+
+## XIAO 1.47 Port (touch display)
+
+This is the same firmware on the Seeed XIAO 1.47" IPS Touch Display: a XIAO
+nRF52840 Plus (nRF52840) behind a 172x320 portrait touch screen, with two
+buttons, a LiPo charger and a battery sense line. It does pairing and catching,
+the settings menu and PokeGachi with the animated pet, driven by the two buttons
+and by touch.
+
+**Status: not yet flashed on a real board.** Everything that can be checked
+without the board was checked: it compiles, the logic is tested on a PC, and
+every screen is rendered at 172x320 and looked at. Nothing here is known to work
+on hardware until someone flashes it. If you are the first, work through the
+[bring-up checklist](docs/xiao147-bringup.md) in order and report which step
+failed; it ends with what to send back.
+
+**Credit.** The 1.47 support stands on Jack's work. The panel and touch driver
+(`pp_lcd147`) is his, taken from
+[Jackv-makes/nRF52-PoGoPP-Emu](https://github.com/Jackv-makes/nRF52-PoGoPP-Emu)
+(AGPL, like this repo) and credited in the file header. His repository is also
+where to find his own firmware for this board.
+
+### Build it
+
+1. Install the Seeed board package. Add Seeed's package index to arduino-cli's
+   `board_manager.additional_urls` (or to the Arduino IDE's Additional Boards
+   Manager URLs):
+
+   ```text
+   https://files.seeedstudio.com/arduino/package_seeeduino_boards_index.json
+   ```
+
+   then:
+
+   ```powershell
+   arduino-cli core update-index
+   arduino-cli core install Seeeduino:nrf52@1.1.13
+   ```
+
+2. Install the libraries Adafruit GFX and Adafruit NeoPixel. The 1.47 build needs
+   no ST7735/ST7789 library.
+3. Make an identity table from your own device material (see
+   [Identity table](#identity-table)). With one completed header per identity:
+
+   ```powershell
+   python tools/identity_table/gen_identities.py code/nrf_emulator/pgpemu_xiao/pp_identities.generated.h MAIN=path/to/pp_device_material.main.h
+   ```
+
+   To build and try the screen first with no real material (these identities
+   advertise but can never pair):
+
+   ```powershell
+   python tools/identity_table/gen_identities.py code/nrf_emulator/pgpemu_xiao/pp_identities.generated.h --dummy TEST1 TEST2
+   ```
+
+   The table is gitignored. Never commit it or share it: a real one holds your
+   device's keys.
+4. Build the packs for this board:
+
+   ```powershell
+   python tools/packs/build_packs.py --board xiao147 --out code/nrf_emulator/pgpemu_xiao/pp_gachi_packs.generated.h packs/critters
+   ```
+
+5. Compile and make a UF2. The script sets the board flags, including the one
+   that frees the NFC pins for button B:
+
+   ```bash
+   bash tools/build.sh xiao147 --uf2
+   ```
+
+   The UF2 is `build/xiao147/pgpemu_xiao.uf2`. The last lines print the code
+   size; keep them, the bring-up checklist asks for the size line.
+
+### Flash it
+
+Plug the board in over USB and double-tap its reset button quickly. It should
+appear as a USB drive. Copy `build/xiao147/pgpemu_xiao.uf2` onto it; the board
+restarts by itself. This replaces whatever firmware was on it, Seeed's demo
+included.
+
+Button B sits on one of the nRF52840's NFC pins. The build switches those pins to
+ordinary inputs, and the chip only applies that after one extra reset the first
+time. If B does nothing on the very first boot, press reset once (or power
+cycle) and try again.
+
+On battery the screen can stay dark for up to 6.5 seconds after power-on, because
+the firmware waits for a serial connection before it carries on. That is normal.
+
+### Controls
+
+Buttons, as on the CLUE:
+
+| Buttons | Action |
+| --- | --- |
+| B | wake the screen; next row or pick |
+| A | select |
+| B five times in 2 s | open the PokeGachi page (only while PokeGachi is on) |
+| hold A 5 s on the home screen | factory reset |
+| hold A+B 1.5 s | settings menu: B = next, A = select |
+
+Touch is a shortcut, and works only while the screen is lit:
+
+| Tap | Action |
+| --- | --- |
+| Feed, Play or Battle on the home screen | the same as that row on the PokeGachi page |
+| the pet | opens the PokeGachi page |
+| a menu row | moves to it and selects it |
+| a battle pick | throws it |
+| a result card, a play chase or an evolve flicker | closes or skips it, as a button does |
+
+Touch never wakes the screen; only a button does. Taps count only during a lit
+period that a button press started. The firmware also lights the screen by itself
+(about 5 s after a disconnect, on a reconnect with Animations on, for a warning), and taps are
+ignored during those, so a pocket cannot act on it. A tap extends the lit time as
+a button press does, but a finger held down does not keep extending it.
+
+### Settings
+
+The settings menu is the CLUE's, drawn for the tall screen, with one more row on
+this board:
+
+| Setting | Values | What it does |
+| --- | --- | --- |
+| Backlight | LOW, MID, HIGH | the panel brightness (default MID) |
+
+### What is different here
+
+- No ball, coin or ready animations. Those are drawn for the CLUE's screen area
+  and are not ported. With PokeGachi off this board shows the text status screen
+  with numbers only (identity, link state, battery, counters, last event). When GO
+  finishes its handshake the screen still lights for the normal Screen sleep
+  time, so you can see it connected. With PokeGachi on you get the pet and its
+  reactions as described above.
+- No SD card use. The board has a card socket; the firmware never looks for a
+  card, and the packs are built into the firmware as on the CLUE.
+- No touch lock.
+- A small battery icon sits in the top bar of every screen that has one, filled to
+  the charge, with a charging mark on USB. The level is read about every 10
+  seconds and smoothed.
 
 ## Release Safety
 

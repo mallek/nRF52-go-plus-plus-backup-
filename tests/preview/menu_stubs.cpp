@@ -5,6 +5,7 @@
 
 #include <stdio.h>
 
+#include "pp_display.h"
 #include "pp_gachi.h"
 #include "pp_identity.h"
 #include "pp_settings.h"
@@ -12,7 +13,7 @@
 PpGachiState gStubGachi;
 bool gStubGachiEnabled = true;
 
-static PpSettings gSettings = {true, false, 1, ""};
+static PpSettings gSettings = {true, false, 1, 1, ""};
 
 uint8_t ppIdentityCount() { return 3; }
 uint8_t ppIdentityActive() { return 0; }
@@ -25,6 +26,8 @@ const PpSettings& ppSettings() { return gSettings; }
 void ppSettingsSetAnimations(bool on) { gSettings.animations = on; }
 void ppSettingsSetPokegachi(bool on) { gSettings.pokegachi = on; }
 void ppSettingsSetScreenSleep(uint8_t index) { gSettings.screenSleep = index; }
+void ppSettingsSetBacklight(uint8_t index) { gSettings.backlight = index; }
+void ppDisplayApplyBacklight() {}
 
 bool ppGachiEnabled() { return gStubGachiEnabled; }
 void ppGachiSetEnabled(bool on) { gStubGachiEnabled = on; }

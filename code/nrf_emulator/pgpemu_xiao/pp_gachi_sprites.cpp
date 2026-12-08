@@ -96,3 +96,45 @@ void ppGachiSpriteTimings(const PpGachiSprite* sprite, PpStageTimings& out)
     }
   }
 }
+
+uint8_t ppGachiPackFitScale(const PpPack& p, int16_t boxW, int16_t boxH)
+{
+  static constexpr uint8_t kMaxScale = 8;
+  if (!p.ok || boxW <= 0 || boxH <= 0) {
+    return 0;
+  }
+  int16_t reach = 0;    // widest half-width about the frame's centre
+  int16_t above = 0;    // tallest height above the ground line
+  PpCreature c;
+  for (uint8_t i = 0; ppPackCreatureAt(p, i, c); ++i) {
+    for (uint8_t shiny = 0; shiny < 2; ++shiny) {
+      PpGachiSprite sprite;
+      if (!ppPackSprite(p, c.id, shiny != 0, sprite)) {
+        continue;
+      }
+      for (uint8_t a = 0; a < PP_SANIM_COUNT; ++a) {
+        const PpGachiAnim& anim = sprite.anim[a];
+        if (!usable(anim)) {
+          continue;
+        }
+        int16_t left = anim.originX;
+        int16_t right = static_cast<int16_t>(anim.w - anim.originX);
+        int16_t half = left > right ? left : right;
+        if (half > reach) {
+          reach = half;
+        }
+        if (anim.baseline > above) {
+          above = anim.baseline;
+        }
+      }
+    }
+  }
+  if (reach == 0 || above == 0) {
+    return 0;
+  }
+  uint8_t s = kMaxScale;
+  while (s > 0 && (2 * reach * s > boxW || above * s > boxH)) {
+    --s;
+  }
+  return s;
+}

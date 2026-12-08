@@ -73,7 +73,8 @@ enum PpPetReaction : uint8_t {
   PP_REACT_BERRY,
   PP_REACT_BERRY_FULL,
   PP_REACT_ALERT,
-  PP_REACT_WAKE
+  PP_REACT_WAKE,
+  PP_REACT_BUBBLE   // the tall screen's ALERT: a "!" bubble over the head that holds 1.5 s
 };
 
 struct PpScreenAction {
@@ -91,6 +92,12 @@ struct PpScreenContext {
   bool gachiOn;
   bool petOnStage;    // a pet exists and its arrival has been shown
   bool berryRefused;  // this spin's berry did not fit (pantry was already full)
+  // The board has no device animations (PP_HAS_DEVICE_ANIMS 0). Named negatively so a
+  // zero-initialised context behaves as on the CLUE. When true the table never returns
+  // PP_SCREEN_ANIM: catches, flees and spins do nothing on a dark screen, and nothing on a
+  // lit one except the pet reactions (PokeGachi on, animations on). READY on a dark screen
+  // lights it for the normal time (PP_SCREEN_LIGHT_HOME) and plays nothing.
+  bool noDeviceAnims;
 };
 
 // Like ppEventScreenAction, but with PokeGachi on (and animations on) events

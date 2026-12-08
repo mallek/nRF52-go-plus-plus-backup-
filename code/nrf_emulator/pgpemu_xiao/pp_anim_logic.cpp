@@ -111,7 +111,7 @@ PpScreenAction ppEventScreenAction(PpFeedbackEvent event, bool backlightOn, bool
   return nothing;
 }
 
-PpScreenAction ppEventScreenActionFor(PpFeedbackEvent event, const PpScreenContext& ctx)
+static PpScreenAction screenActionFor(PpFeedbackEvent event, const PpScreenContext& ctx)
 {
   if (!ctx.gachiOn || !ctx.animationsOn) {
     return ppEventScreenAction(event, ctx.backlightOn, ctx.animationsOn);
@@ -167,4 +167,20 @@ PpScreenAction ppEventScreenActionFor(PpFeedbackEvent event, const PpScreenConte
     return makeAction(PP_SCREEN_LIGHT_WARNING, PP_ANIM_NONE, PP_REACT_NONE, true);
   }
   return nothing;
+}
+
+PpScreenAction ppEventScreenActionFor(PpFeedbackEvent event, const PpScreenContext& ctx)
+{
+  PpScreenAction a = screenActionFor(event, ctx);
+  if (!ctx.noDeviceAnims) {
+    return a;
+  }
+  // No device animations: READY on a dark screen only lights it; nothing else may play an animation.
+  if (event == PP_FEEDBACK_READY && ctx.animationsOn && !ctx.backlightOn) {
+    return makeAction(PP_SCREEN_LIGHT_HOME, PP_ANIM_NONE, PP_REACT_NONE, true);
+  }
+  if (a.kind == PP_SCREEN_ANIM) {
+    return makeAction(PP_SCREEN_NOTHING, PP_ANIM_NONE, PP_REACT_NONE, false);
+  }
+  return a;
 }

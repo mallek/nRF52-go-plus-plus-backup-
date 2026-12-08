@@ -92,9 +92,46 @@ static void testIdleOnlyCreatureAnswersIdleForEverything() {
   CHECK(t.anim[PP_SANIM_IDLE].frames == 0);
 }
 
+// One scale for the whole pack: every frame fits at it, and some frame does not fit at one more.
+static void testPackFitScale() {
+  PpPack none;
+  ppPackClear(none);
+  CHECK(ppGachiPackFitScale(none, 156, 147) == 0);
+  int16_t reach = 0;
+  int16_t above = 0;
+  PpCreature c;
+  for (uint8_t i = 0; ppPackCreatureAt(standin, i, c); ++i) {
+    for (int shiny = 0; shiny < 2; ++shiny) {
+      PpGachiSprite sp;
+      if (!ppPackSprite(standin, c.id, shiny != 0, sp)) {
+        continue;
+      }
+      for (const PpGachiAnim& a : sp.anim) {
+        if (a.frames == 0) {
+          continue;
+        }
+        int16_t half = a.originX > a.w - a.originX ? a.originX : static_cast<int16_t>(a.w - a.originX);
+        reach = half > reach ? half : reach;
+        above = a.baseline > above ? a.baseline : above;
+      }
+    }
+  }
+  CHECK(reach > 0 && above > 0);
+  uint8_t s = ppGachiPackFitScale(standin, 156, 147);
+  CHECK(s >= 1 && s <= 8);
+  CHECK(2 * reach * s <= 156 && above * s <= 147);
+  CHECK(s == 8 || 2 * reach * (s + 1) > 156 || above * (s + 1) > 147);
+  // Exactly fitting boxes keep the scale; one pixel less drops it.
+  CHECK(ppGachiPackFitScale(standin, static_cast<int16_t>(2 * reach * s), static_cast<int16_t>(above * s)) == s);
+  CHECK(ppGachiPackFitScale(standin, static_cast<int16_t>(2 * reach * s - 1), 147) < s);
+  // Nothing fits a box smaller than the art at 1x.
+  CHECK(ppGachiPackFitScale(standin, 1, 1) == 0);
+}
+
 int main() {
   openAll();
   testNoActivePack();
+  testPackFitScale();
   testCreatureByValue();
   testRolesAreSeparate();
   testShinyFallsBackAndUnknownIsNull();

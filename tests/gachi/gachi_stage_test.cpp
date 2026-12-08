@@ -268,6 +268,116 @@ static void testWakeSetsIdle()
   CHECK(!ppStageBusy(st, 1800));
 }
 
+static void testWakeBriefDozesOff()
+{
+  // A sleeping pet woken for an action hops in daylight, then sleeps again by itself.
+  PpStage st;
+  ppStageInit(st, 0);
+  ppStageSetBase(st, PP_STAGE_ASLEEP, 0);
+  ppStageWakeBrief(st, 1000);
+  CHECK(st.base == PP_STAGE_ASLEEP);
+  PpStagePose p = at(st, 1000);
+  CHECK(p.scene == PP_SCENE_MEADOW);
+  CHECK(p.anim == PP_SANIM_HOP);
+  CHECK(ppStageBusy(st, 1799));
+  p = at(st, 1800);
+  CHECK(p.anim == PP_SANIM_SLEEP && p.symbol == PP_SYM_ZZZ);
+  CHECK(p.scene == PP_SCENE_MEADOW_NIGHT);
+  // Only a sleeping pet: an awake one, an empty stage or Animations off do nothing.
+  idleStage(st, 0);
+  ppStageWakeBrief(st, 1000);
+  CHECK(!ppStageBusy(st, 1000));
+  ppStageInit(st, 0);
+  ppStageWakeBrief(st, 1000);
+  CHECK(!ppStageBusy(st, 1000));
+  ppStageSetBase(st, PP_STAGE_ASLEEP, 0);
+  ppStageSetAnimations(st, false);
+  ppStageWakeBrief(st, 1000);
+  CHECK(!ppStageBusy(st, 1000));
+}
+
+static void testMarksOnThePose()
+{
+  PpStage st;
+  ppStageInit(st, 0);
+  // No pet: no mark.
+  ppStageMark(st, PP_MARK_CATCH, 0);
+  CHECK(at(st, 0).marks[PP_MARK_CATCH].frame == PP_MARK_GONE);
+  ppStageSetBase(st, PP_STAGE_IDLE, 0);
+  ppStageMark(st, PP_MARK_CATCH, 1000);
+  PpStagePose p = at(st, 1000);
+  CHECK(p.marks[PP_MARK_CATCH].frame == 0);
+  CHECK(p.marks[PP_MARK_FLEE].frame == PP_MARK_GONE);
+  // The pet keeps doing what it was doing: no reaction, no symbol.
+  CHECK(!ppStageBusy(st, 1000));
+  CHECK(p.symbol == PP_SYM_NONE);
+  // A new pop-in frame is a new pose.
+  PpStagePose q = {};
+  ppStagePose(st, T, 1050, q);
+  CHECK(ppStagePose(st, T, 1100, q));
+  CHECK(q.marks[PP_MARK_CATCH].frame == 1);
+  // Gone after the hold.
+  CHECK(at(st, 1000 + PP_MARK_HOLD_MS).marks[PP_MARK_CATCH].frame == PP_MARK_GONE);
+  // Asleep, or in a play scene, marks are not shown.
+  ppStageMark(st, PP_MARK_SPIN, 6000);
+  ppStageSetBase(st, PP_STAGE_ASLEEP, 6000);
+  CHECK(at(st, 6100).marks[PP_MARK_SPIN].frame == PP_MARK_GONE);
+  ppStageSetBase(st, PP_STAGE_IDLE, 6200);
+  CHECK(at(st, 6300).marks[PP_MARK_SPIN].frame != PP_MARK_GONE);
+  ppStageStartPlay(st, PP_SCENE_BEACH, 6400);
+  CHECK(at(st, 6500).marks[PP_MARK_SPIN].frame == PP_MARK_GONE);
+}
+
+static void testBubbleReaction()
+{
+  PpStage st;
+  ppStageInit(st, 0);
+  ppStageSetBase(st, PP_STAGE_IDLE, 0);
+  ppStageReact(st, PP_REACT_BUBBLE, 1000);
+  CHECK(at(st, 1100).symbol == PP_SYM_BUBBLE);
+  CHECK(ppStageBusy(st, 1000 + 1600));
+  CHECK(!ppStageBusy(st, 1000 + 1660));
+}
+
+static void testSignBase()
+{
+  CHECK(ppStageBaseFor(true, true, true) == PP_STAGE_SIGN);
+  CHECK(ppStageBaseFor(true, false, true) == PP_STAGE_ASLEEP);   // no phone: asleep wins
+  CHECK(ppStageBaseFor(false, true, true) == PP_STAGE_EMPTY);
+  PpStage st;
+  ppStageInit(st, 0);
+  ppStageSetSign(st, PP_SIGN_BOX_FULL);
+  ppStageSetBase(st, PP_STAGE_SIGN, 0);
+  // Stopped by the sign in the home scene: no walk, the still frame, the sign on the pose.
+  for (uint32_t t = 0; t < 20000; t += 250) {
+    PpStagePose p = at(st, t);
+    CHECK(p.sign == PP_SIGN_BOX_FULL);
+    CHECK(p.scene == PP_SCENE_MEADOW);
+    CHECK(p.dx == 0 && p.dy == 0);
+    CHECK(p.anim == PP_SANIM_IDLE);
+    CHECK(p.symbol == PP_SYM_NONE);
+  }
+  // The sign changes with the condition and redraws.
+  PpStagePose p = {};
+  ppStagePose(st, T, 20000, p);
+  ppStageSetSign(st, PP_SIGN_NO_BALLS);
+  CHECK(ppStagePose(st, T, 20000, p));
+  CHECK(p.sign == PP_SIGN_NO_BALLS);
+  // Reactions still play by the sign, and it stays up under them.
+  ppStageReact(st, PP_REACT_HAPPY, 21000);
+  CHECK(at(st, 21100).sign == PP_SIGN_NO_BALLS);
+  CHECK(ppStageBusy(st, 21100));
+  // Play takes the pet to a play scene: no sign there.
+  ppStageStartPlay(st, PP_SCENE_BEACH, 30000);
+  CHECK(at(st, 30100).sign == PP_SIGN_NONE);
+  // Other bases never carry the sign.
+  ppStageCancel(st);
+  ppStageSetBase(st, PP_STAGE_IDLE, 40000);
+  CHECK(at(st, 40000).sign == PP_SIGN_NONE);
+  ppStageSetBase(st, PP_STAGE_ASLEEP, 41000);
+  CHECK(at(st, 41000).sign == PP_SIGN_NONE);
+}
+
 static void testNoReactionWhenEmpty()
 {
   PpStage st;
@@ -779,8 +889,173 @@ static void testCodeHopReportsChanges()
   CHECK(p.dy == -12);
 }
 
+// ---- the tall screen's places, cards and evolve
+
+static void tallStage(PpStage& st, uint32_t t0, uint8_t location)
+{
+  idleStage(st, t0);
+  ppStageSetHomeLocation(st, location);
+}
+
+static void testNoLocationOnTheClue()
+{
+  PpStage st;
+  idleStage(st, 1000);
+  PpStagePose p = at(st, 1000);
+  CHECK(p.location == PP_STAGE_NO_LOCATION);
+  CHECK(!p.night && !p.pill && !p.silhouette && p.dots == PP_STAGE_NO_DOTS);
+  ppStageSetBase(st, PP_STAGE_ASLEEP, 1100);
+  p = at(st, 1200);
+  CHECK(!p.night);   // the CLUE's night is its scene
+  ppStageShowPill(st, 1300);
+  CHECK(!at(st, 1400).pill);
+}
+
+static void testLocationAndNight()
+{
+  PpStage st;
+  tallStage(st, 1000, 4);
+  PpStagePose p = at(st, 1000);
+  CHECK(p.location == 4 && !p.night);
+  ppStageSetBase(st, PP_STAGE_ASLEEP, 1100);
+  p = at(st, 1200);
+  CHECK(p.location == 4 && p.night);
+  // The wake hop is by day.
+  ppStageWakeBrief(st, 1300);
+  CHECK(!at(st, 1400).night);
+  CHECK(at(st, 1300 + ppStageReactionMs(PP_REACT_WAKE) + 10).night);
+  // No pet: the meadow, never night.
+  ppStageSetBase(st, PP_STAGE_EMPTY, 5000);
+  p = at(st, 5000);
+  CHECK(p.emptyBall && p.location == 0 && !p.night);
+}
+
+static void testPillShowsForAWhile()
+{
+  PpStage st;
+  tallStage(st, 1000, 2);
+  ppStageShowPill(st, 1000);
+  CHECK(at(st, 1000).pill);
+  CHECK(at(st, 1000 + PP_STAGE_PILL_MS - 1).pill);
+  PpStagePose p = {};
+  CHECK(ppStagePose(st, T, 1000 + PP_STAGE_PILL_MS, p));   // it going away is a change
+  CHECK(!p.pill);
+  // Not at night, and not while a card shows.
+  ppStageSetBase(st, PP_STAGE_ASLEEP, 4000);
+  ppStageShowPill(st, 4000);
+  CHECK(!at(st, 4100).pill);
+  ppStageSetBase(st, PP_STAGE_IDLE, 5000);
+  ppStageShowPill(st, 5000);
+  ppStageShowCard(st, PP_SCARD_STILL, 5000);
+  CHECK(!at(st, 5100).pill);
+}
+
+static void testPlayAtLocation()
+{
+  PpStage st;
+  tallStage(st, 1000, 0);
+  ppStageSetBase(st, PP_STAGE_ASLEEP, 1000);
+  ppStageStartPlayAt(st, 7, 2000);
+  PpStagePose p = at(st, 2500);
+  CHECK(p.location == 7 && p.prop && !p.night);
+  CHECK(!ppStageMomentDone(st, 2000 + PP_STAGE_PLAY_MS - 1));
+  CHECK(ppStageMomentDone(st, 2000 + PP_STAGE_PLAY_MS));
+}
+
+static void testCardPoses()
+{
+  PpStage st;
+  tallStage(st, 1000, 3);
+  ppStageShowCard(st, PP_SCARD_EAT, 2000);
+  CHECK(st.moment == PP_MOMENT_CARD);
+  PpStagePose p = at(st, 2150);
+  CHECK(p.anim == PP_SANIM_EAT && p.symbol == PP_SYM_BERRY_HELD && p.dx == 0);
+  // A card never ends by itself, and holds off reactions.
+  CHECK(!ppStageMomentDone(st, 2000 + 600000));
+  CHECK(ppStageBusy(st, 2000 + 600000));
+  ppStageReact(st, PP_REACT_HAPPY, 2200);
+  CHECK(st.reaction == PP_REACT_NONE);
+  // Refuse: a wiggle, then still.
+  ppStageShowCard(st, PP_SCARD_REFUSE, 3000);
+  CHECK(at(st, 3000).dx == 12 && at(st, 3150).dx == -12 && at(st, 4000).dx == 0);
+  // Arrive: from the left edge to the middle.
+  ppStageShowCard(st, PP_SCARD_ARRIVE, 5000);
+  p = at(st, 5000);
+  CHECK(p.dx == -PP_STAGE_WALK_SPAN && p.anim == PP_SANIM_WALK);
+  CHECK(at(st, 5000 + PP_STAGE_CARD_WALK_MS / 2).dx < 0);
+  CHECK(at(st, 5000 + PP_STAGE_CARD_WALK_MS + 10).dx == 0);
+  // Retire: off to the right, the pet that left drawn as the old form, with no pet now.
+  ppStageSetBase(st, PP_STAGE_EMPTY, 6000);
+  ppStageShowCard(st, PP_SCARD_RETIRE, 6000);
+  p = at(st, 6000 + PP_STAGE_CARD_WALK_MS + 10);
+  CHECK(!p.emptyBall && p.oldForm && p.dx == PP_STAGE_WALK_SPAN);
+  // Evolved: sparkles. Cancel ends the card.
+  ppStageSetBase(st, PP_STAGE_IDLE, 7000);
+  ppStageShowCard(st, PP_SCARD_EVOLVED, 7000);
+  CHECK(at(st, 7100).symbol == PP_SYM_SPARKLES);
+  ppStageCancel(st);
+  CHECK(st.moment == PP_MOMENT_NONE && st.card == PP_SCARD_NONE);
+  // Animations off: still shown, at the card's resting spot.
+  ppStageSetAnimations(st, false);
+  ppStageShowCard(st, PP_SCARD_RETIRE, 8000);
+  p = at(st, 8000);
+  CHECK(p.dx == PP_STAGE_WALK_SPAN && p.frame == 0);
+}
+
+static void testTallEvolve()
+{
+  PpStage st;
+  tallStage(st, 1000, 0);
+  ppStageStartEvolve(st, 2000);
+  CHECK(st.longEvolve);
+  PpStagePose p = at(st, 2000);
+  CHECK(p.dots == 0 && p.oldForm && !p.silhouette);
+  CHECK(at(st, 2000 + PP_MARK_FRAME_MS * 3).dots == 3);
+  // The silhouette: old first, swapping, ending on the new form.
+  p = at(st, 2000 + PP_STAGE_EVOLVE_CHARGE_MS);
+  CHECK(p.silhouette && p.oldForm && p.dots == PP_STAGE_NO_DOTS);
+  CHECK(!at(st, 2000 + PP_STAGE_EVOLVE_CHARGE_MS + 400).oldForm);
+  CHECK(at(st, 2000 + PP_STAGE_EVOLVE_CHARGE_MS + 720).oldForm);
+  p = at(st, 2000 + PP_STAGE_TALL_EVOLVE_MS - 1);
+  CHECK(p.silhouette && !p.oldForm);
+  CHECK(!ppStageMomentDone(st, 2000 + PP_STAGE_TALL_EVOLVE_MS - 1));
+  CHECK(ppStageMomentDone(st, 2000 + PP_STAGE_TALL_EVOLVE_MS));
+  // The CLUE keeps its short flicker.
+  PpStage clue;
+  idleStage(clue, 1000);
+  ppStageStartEvolve(clue, 2000);
+  CHECK(!clue.longEvolve);
+  CHECK(ppStageMomentDone(clue, 2000 + PP_STAGE_EVOLVE_MS));
+}
+
+static void testNextLocation()
+{
+  // Never the current place, every other one reachable, in range.
+  for (uint8_t cur = 0; cur < 10; ++cur) {
+    bool seen[10] = {};
+    for (uint32_t seed = 0; seed < 2000; ++seed) {
+      uint8_t n = ppStageNextLocation(cur, 10, seed);
+      CHECK(n < 10);
+      CHECK(n != cur);
+      seen[n < 10 ? n : 0] = true;
+    }
+    for (uint8_t i = 0; i < 10; ++i) {
+      CHECK(seen[i] == (i != cur));
+    }
+  }
+  CHECK(ppStageNextLocation(200, 10, 12345) < 10);
+  CHECK(ppStageNextLocation(0, 1, 99) == 0);
+}
+
 int main()
 {
+  testNoLocationOnTheClue();
+  testLocationAndNight();
+  testPillShowsForAWhile();
+  testPlayAtLocation();
+  testCardPoses();
+  testTallEvolve();
+  testNextLocation();
   testBaseFor();
   testGoReadyFollowsReadyAndDisconnect();
   testInitIsEmpty();
@@ -796,6 +1071,10 @@ int main()
   testBerryFull();
   testAlert();
   testWakeSetsIdle();
+  testWakeBriefDozesOff();
+  testSignBase();
+  testMarksOnThePose();
+  testBubbleReaction();
   testNoReactionWhenEmpty();
   testBaseChangeDropsReaction();
   testPlayWalk();

@@ -437,3 +437,24 @@ bool ppMenuTwoButtonInput(bool nextEdge, bool selectEdge, bool nextDown, bool se
   }
   return false;
 }
+
+uint8_t ppMenuRowsThatFit(int16_t h)
+{
+  int16_t rows = (h - PP_MENU_ROWS_TOP - PP_MENU_BOTTOM_RESERVE) / PP_MENU_ROW_H;
+  if (rows < 1) {
+    rows = 1;
+  }
+  if (rows > PP_MENU_MAX_VISIBLE) {
+    rows = PP_MENU_MAX_VISIBLE;
+  }
+  return static_cast<uint8_t>(rows);
+}
+
+int16_t ppMenuRowAt(int16_t h, int16_t y)
+{
+  if (y < PP_MENU_ROWS_TOP) {
+    return -1;
+  }
+  int16_t row = static_cast<int16_t>((y - PP_MENU_ROWS_TOP) / PP_MENU_ROW_H);
+  return row < ppMenuRowsThatFit(h) ? row : -1;
+}

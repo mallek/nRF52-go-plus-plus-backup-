@@ -2,10 +2,11 @@
 # Renders the real PokeGachi drawing code on the PC: one PPM per still, and one
 # folder of frames per animated preview (gif_<name>/, with frames.txt).
 #
-#   bash tests/preview/render.sh <Adafruit_GFX library dir> <out dir> [pack file]
+#   bash tests/preview/render.sh <Adafruit_GFX library dir> <out dir> [pack file [1.47 pack file]]
 #
 # The pack file defaults to tests/packs/standin.pgpk. It is the active pack for the whole
-# preview. The care 99 stills use tests/packs/solo.pgpk and the 255 creature stills use
+# preview, except the 1.47 set (t147_*: every 1.47 screen at 172x320 with the safe margin
+# drawn), which uses the 1.47 pack file when one is given (a critters pack, for example). The care 99 stills use tests/packs/solo.pgpk and the 255 creature stills use
 # tests/packs/limit.pgpk, always from this repo, whatever pack file is given.
 #
 # Run this part in WSL (g++ is there). WSL python has no Pillow, so the PNG and
@@ -18,8 +19,8 @@
 # ignores) and never commit it.
 set -euo pipefail
 
-if [[ $# -lt 2 || $# -gt 3 ]]; then
-  echo "usage: render.sh <Adafruit_GFX library dir> <out dir> [pack file]" >&2
+if [[ $# -lt 2 || $# -gt 4 ]]; then
+  echo "usage: render.sh <Adafruit_GFX library dir> <out dir> [pack file [1.47 pack file]]" >&2
   exit 2
 fi
 GFX="$1"
@@ -28,6 +29,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 PACK="${3:-$HERE/../packs/standin.pgpk}"
 SOLO="$HERE/../packs/solo.pgpk"
 LIMIT="$HERE/../packs/limit.pgpk"
+TALL=("${@:4}")
 SK="$HERE/../../code/nrf_emulator/pgpemu_xiao"
 mkdir -p "$OUT"
 OBJ="$OUT/obj"
@@ -47,17 +49,23 @@ g++ -std=c++17 -Wall -Wextra -Werror $DEFS $INC \
   "$SK/pp_menu_draw.cpp" \
   "$SK/pp_menu_logic.cpp" \
   "$SK/pp_menu_items.cpp" \
+  "$SK/pp_status_draw.cpp" \
   "$HERE/menu_stubs.cpp" \
   "$SK/pp_gachi_sprites.cpp" \
   "$SK/pp_gachi_pack.cpp" \
   "$HERE/../support/pack_file.cpp" \
   "$SK/pp_gachi_ui.cpp" \
+  "$SK/pp_home_condition.cpp" \
+  "$SK/pp_gachi_layout.cpp" \
+  "$SK/pp_home_focus.cpp" \
+  "$SK/pp_battery_logic.cpp" \
   "$SK/pp_gachi_stage.cpp" \
-  "$SK/pp_gachi_stage_draw.cpp" \
+  "$SK/pp_stage_marks.cpp" \
+  "$SK/pp_gachi_stage_draw.cpp"   "$SK/pp_gachi_locations.cpp" \
   "$SK/pp_gachi_text.cpp" \
   "$SK/pp_gachi_logic.cpp" \
   "$SK/pp_gachi_battle.cpp" \
   -o "$OUT/preview"
 
-"$OUT/preview" "$OUT" "$PACK" "$SOLO" "$LIMIT"
+"$OUT/preview" "$OUT" "$PACK" "$SOLO" "$LIMIT" "${TALL[@]}"
 echo "wrote PPM files and frame folders to $OUT"

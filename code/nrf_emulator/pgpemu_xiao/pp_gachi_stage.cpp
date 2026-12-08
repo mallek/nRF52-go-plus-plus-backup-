@@ -24,6 +24,8 @@ constexpr uint32_t kWanderStandSpreadMs = 1700;
 constexpr int32_t kWanderSpeed = 30;        // 240-wide units per second
 constexpr int16_t kWanderMinStep = 20;
 constexpr uint32_t kReactionSettleMs = 400; // stands a moment after a reaction before wandering on
+constexpr uint32_t kSignLookPeriodMs = 6000;   // by a sign: one look every this long
+constexpr uint32_t kSignLookMs = 1500;         // how long the look lasts
 
 // Play chase.
 constexpr uint32_t kChaseHopAt = 4200;      // the pet jumps for the prop from here to the end
@@ -47,8 +49,34 @@ uint32_t momentLength(PpStageMoment m)
   if (m == PP_MOMENT_EVOLVE) {
     return PP_STAGE_EVOLVE_MS;
   }
+  if (m == PP_MOMENT_CARD) {
+    return 0xFFFFFFFFu;   // until the card closes
+  }
   return 0;
 }
+
+uint32_t momentLengthOf(const PpStage& st)
+{
+  if (st.moment == PP_MOMENT_EVOLVE && st.longEvolve) {
+    return PP_STAGE_TALL_EVOLVE_MS;
+  }
+  return momentLength(st.moment);
+}
+
+// A 32-bit finalising mix, so low-bit patterns in a seed do not pick the result.
+uint32_t mixSeed(uint32_t x)
+{
+  x ^= x >> 16;
+  x *= 0x85ebca6bu;
+  x ^= x >> 13;
+  x *= 0xc2b2ae35u;
+  x ^= x >> 16;
+  return x;
+}
+
+// The silhouette's swaps after the charge: each segment shows one form, old first,
+// each shorter than the one before, ending on the new form.
+constexpr uint16_t kSwapMs[6] = {400, 320, 250, 190, 140, 100};
 
 // Total loop length of an animation, or 0 when it cannot be used.
 uint32_t loopTotal(const PpAnimTiming& t)
@@ -96,12 +124,27 @@ bool reactionActive(const PpStage& st, uint32_t now)
   return elapsedSince(now, st.reactionAt) < ppStageReactionMs(st.reaction);
 }
 
+bool marksEqual(const PpStagePose& a, const PpStagePose& b)
+{
+  for (uint8_t i = 0; i < PP_MARK_KINDS; ++i) {
+    const PpMarkView& x = a.marks[i];
+    const PpMarkView& y = b.marks[i];
+    if (x.frame != y.frame || x.count != y.count || x.dx != y.dx) {
+      return false;
+    }
+  }
+  return true;
+}
+
 bool poseEqual(const PpStagePose& a, const PpStagePose& b)
 {
   return a.scene == b.scene && a.emptyBall == b.emptyBall && a.oldForm == b.oldForm && a.anim == b.anim &&
+         a.location == b.location && a.night == b.night && a.pill == b.pill && a.silhouette == b.silhouette &&
+         a.dots == b.dots &&
          a.frame == b.frame && a.dx == b.dx && a.dy == b.dy && a.mirror == b.mirror && a.tipped == b.tipped &&
          a.symbol == b.symbol && a.symbolProgress == b.symbolProgress && a.prop == b.prop &&
-         a.propKind == b.propKind && a.propX == b.propX && a.propY == b.propY;
+         a.propKind == b.propKind && a.propX == b.propX && a.propY == b.propY && a.sign == b.sign &&
+         marksEqual(a, b);
 }
 
 uint32_t nextRandom(PpStage& st)
@@ -270,6 +313,11 @@ PpStagePose blankPose(PpStageScene scene)
   p.scene = scene;
   p.anim = PP_SANIM_IDLE;
   p.symbol = PP_SYM_NONE;
+  for (uint8_t i = 0; i < PP_MARK_KINDS; ++i) {
+    p.marks[i] = {PP_MARK_GONE, 0, 0};
+  }
+  p.location = PP_STAGE_NO_LOCATION;
+  p.dots = PP_STAGE_NO_DOTS;
   return p;
 }
 
@@ -285,7 +333,11 @@ void ppStageInit(PpStage& st, uint32_t now)
   st.moment = PP_MOMENT_NONE;
   st.momentScene = PP_SCENE_MEADOW;
   st.homeScene = PP_SCENE_MEADOW;
+  st.homeLocation = PP_STAGE_NO_LOCATION;
+  st.momentLocation = PP_STAGE_NO_LOCATION;
+  st.card = PP_SCARD_NONE;
   st.hasLast = false;
+  ppMarksInit(st.marks);
   st.rng = (now * 2654435761u) ^ 0x9E3779B9u;
   if (st.rng == 0) {
     st.rng = 0x9E3779B9u;
@@ -315,6 +367,19 @@ void ppStageSetAnimations(PpStage& st, bool on)
   st.hasLast = false;
 }
 
+namespace {
+
+void startReaction(PpStage& st, PpPetReaction reaction, uint32_t now)
+{
+  // The pet reacts where it stands, and stays there a moment afterwards.
+  startStand(st, wanderX(st, now), now, ppStageReactionMs(reaction) + kReactionSettleMs);
+  st.reaction = reaction;
+  st.reactionAt = now;
+  st.hasLast = false;
+}
+
+}  // namespace
+
 void ppStageReact(PpStage& st, PpPetReaction reaction, uint32_t now)
 {
   if (reaction == PP_REACT_NONE || st.base == PP_STAGE_EMPTY || !st.animationsOn || st.moment != PP_MOMENT_NONE) {
@@ -323,10 +388,32 @@ void ppStageReact(PpStage& st, PpPetReaction reaction, uint32_t now)
   if (reaction == PP_REACT_WAKE) {
     ppStageSetBase(st, PP_STAGE_IDLE, now);
   }
-  // The pet reacts where it stands, and stays there a moment afterwards.
-  startStand(st, wanderX(st, now), now, ppStageReactionMs(reaction) + kReactionSettleMs);
-  st.reaction = reaction;
-  st.reactionAt = now;
+  startReaction(st, reaction, now);
+}
+
+void ppStageWakeBrief(PpStage& st, uint32_t now)
+{
+  if (st.base != PP_STAGE_ASLEEP || !st.animationsOn || st.moment != PP_MOMENT_NONE) {
+    return;
+  }
+  startReaction(st, PP_REACT_WAKE, now);
+}
+
+void ppStageMark(PpStage& st, PpMarkKind kind, uint32_t now)
+{
+  if (st.base == PP_STAGE_EMPTY) {
+    return;
+  }
+  int16_t dx = (st.base == PP_STAGE_IDLE) ? wanderX(st, now) : 0;
+  ppMarksAdd(st.marks, kind, dx, st.animationsOn, now);
+}
+
+void ppStageSetSign(PpStage& st, PpStageSign sign)
+{
+  if (st.sign == sign) {
+    return;
+  }
+  st.sign = sign;
   st.hasLast = false;
 }
 
@@ -346,6 +433,55 @@ void ppStageSetHomeScene(PpStage& st, PpStageScene scene)
   }
   st.homeScene = scene;
   st.hasLast = false;
+}
+
+void ppStageSetHomeLocation(PpStage& st, uint8_t location)
+{
+  if (location == st.homeLocation) {
+    return;
+  }
+  st.homeLocation = location;
+  st.hasLast = false;
+}
+
+void ppStageStartPlayAt(PpStage& st, uint8_t location, uint32_t now)
+{
+  ppStageStartPlay(st, PP_SCENE_MEADOW, now);
+  st.momentLocation = location;
+}
+
+void ppStageShowCard(PpStage& st, PpStageCard card, uint32_t now)
+{
+  if (card == PP_SCARD_NONE) {
+    ppStageCancel(st);
+    return;
+  }
+  st.reaction = PP_REACT_NONE;
+  st.moment = PP_MOMENT_CARD;
+  st.momentAt = now;
+  st.card = card;
+  st.pillOn = false;
+  st.hasLast = false;
+}
+
+void ppStageShowPill(PpStage& st, uint32_t now)
+{
+  st.pillOn = true;
+  st.pillAt = now;
+  st.hasLast = false;
+}
+
+uint8_t ppStageNextLocation(uint8_t current, uint8_t count, uint32_t seed)
+{
+  if (count <= 1) {
+    return 0;
+  }
+  uint32_t x = mixSeed(seed);
+  if (current >= count) {
+    return static_cast<uint8_t>(x % count);
+  }
+  uint8_t r = static_cast<uint8_t>(x % (count - 1));
+  return r >= current ? static_cast<uint8_t>(r + 1) : r;
 }
 
 PpStageProp ppStagePropFor(PpStageScene scene)
@@ -387,6 +523,7 @@ void ppStageStartEvolve(PpStage& st, uint32_t now)
   st.moment = PP_MOMENT_EVOLVE;
   st.momentAt = now;
   st.momentScene = PP_SCENE_MEADOW;
+  st.longEvolve = st.homeLocation != PP_STAGE_NO_LOCATION;
   st.hasLast = false;
 }
 
@@ -394,6 +531,7 @@ void ppStageCancel(PpStage& st)
 {
   st.reaction = PP_REACT_NONE;
   st.moment = PP_MOMENT_NONE;
+  st.card = PP_SCARD_NONE;
   st.hasLast = false;
 }
 
@@ -412,6 +550,8 @@ uint32_t ppStageReactionMs(PpPetReaction reaction)
       return 1000;
     case PP_REACT_WAKE:
       return 800;
+    case PP_REACT_BUBBLE:
+      return 80 + 1500 + 80;
     case PP_REACT_NONE:
     default:
       return 0;
@@ -420,7 +560,7 @@ uint32_t ppStageReactionMs(PpPetReaction reaction)
 
 bool ppStageBusy(const PpStage& st, uint32_t now)
 {
-  if (st.moment != PP_MOMENT_NONE && elapsedSince(now, st.momentAt) < momentLength(st.moment)) {
+  if (st.moment != PP_MOMENT_NONE && elapsedSince(now, st.momentAt) < momentLengthOf(st)) {
     return true;
   }
   return reactionActive(st, now);
@@ -428,7 +568,7 @@ bool ppStageBusy(const PpStage& st, uint32_t now)
 
 bool ppStageMomentDone(const PpStage& st, uint32_t now)
 {
-  return st.moment != PP_MOMENT_NONE && elapsedSince(now, st.momentAt) >= momentLength(st.moment);
+  return st.moment != PP_MOMENT_NONE && elapsedSince(now, st.momentAt) >= momentLengthOf(st);
 }
 
 bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpStagePose& out)
@@ -437,13 +577,20 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
   const PpStageScene nightScene = (st.homeScene == PP_SCENE_CAMP_NIGHT) ? PP_SCENE_CAMP_NIGHT : PP_SCENE_MEADOW_NIGHT;
   const PpStageScene baseScene = (st.base == PP_STAGE_ASLEEP) ? nightScene : st.homeScene;
   PpStagePose p = blankPose(baseScene);
+  const bool tall = st.homeLocation != PP_STAGE_NO_LOCATION;
+  p.location = st.homeLocation;
+  p.night = tall && st.base == PP_STAGE_ASLEEP;
   if (wandering(st)) {
     advanceWander(st, timings, now);
   }
 
-  if (st.base == PP_STAGE_EMPTY) {
+  if (st.base == PP_STAGE_EMPTY && st.moment != PP_MOMENT_CARD) {
     p.scene = PP_SCENE_MEADOW;
     p.emptyBall = true;
+    p.night = false;
+    if (tall) {
+      p.location = 0;   // no pet yet: the meadow
+    }
   } else if (st.moment == PP_MOMENT_PLAY) {
     uint32_t e = elapsedSince(now, st.momentAt);
     if (e > PP_STAGE_PLAY_MS) {
@@ -451,7 +598,85 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
     }
     p.scene = st.momentScene;
     p.propKind = (uint8_t)ppStagePropFor(st.momentScene);
+    if (tall && st.momentLocation != PP_STAGE_NO_LOCATION) {
+      p.location = st.momentLocation;
+    }
+    p.night = false;
     chasePose(timings, e, p);
+  } else if (st.moment == PP_MOMENT_CARD) {
+    const uint32_t e = elapsedSince(now, st.momentAt);
+    const bool moving = st.animationsOn;
+    p.night = false;
+    p.scene = st.homeScene;
+    switch (st.card) {
+      case PP_SCARD_EAT: {
+        if (moving) {
+          resolveLoop(timings, PP_SANIM_EAT, e, p);
+        }
+        p.symbol = PP_SYM_BERRY_HELD;
+        break;
+      }
+      case PP_SCARD_REFUSE: {
+        if (moving && e < 900) {
+          p.dx = ((e / 150) % 2 == 0) ? 12 : -12;
+        }
+        break;
+      }
+      case PP_SCARD_ARRIVE: {
+        if (moving && e < PP_STAGE_CARD_WALK_MS) {
+          p.dx = static_cast<int16_t>(-PP_STAGE_WALK_SPAN +
+                                      static_cast<int32_t>(PP_STAGE_WALK_SPAN) * static_cast<int32_t>(e) / PP_STAGE_CARD_WALK_MS);
+          resolveLoop(timings, PP_SANIM_WALK, e, p);
+        } else if (moving) {
+          resolveLoop(timings, PP_SANIM_IDLE, e - PP_STAGE_CARD_WALK_MS, p);
+        }
+        break;
+      }
+      case PP_SCARD_RETIRE: {
+        // The pet that left: the caller passes it as the old form.
+        p.oldForm = true;
+        if (moving && e < PP_STAGE_CARD_WALK_MS) {
+          p.dx = static_cast<int16_t>(static_cast<int32_t>(PP_STAGE_WALK_SPAN) * static_cast<int32_t>(e) / PP_STAGE_CARD_WALK_MS);
+          resolveLoop(timings, PP_SANIM_WALK, e, p);
+        } else {
+          p.dx = PP_STAGE_WALK_SPAN;
+        }
+        break;
+      }
+      case PP_SCARD_EVOLVED: {
+        if (moving) {
+          resolveLoop(timings, PP_SANIM_IDLE, e, p);
+        }
+        p.symbol = PP_SYM_SPARKLES;
+        break;
+      }
+      case PP_SCARD_STILL:
+      default: {
+        if (moving) {
+          resolveLoop(timings, PP_SANIM_IDLE, e, p);
+        }
+        break;
+      }
+    }
+  } else if (st.moment == PP_MOMENT_EVOLVE && st.longEvolve) {
+    const uint32_t e = elapsedSince(now, st.momentAt);
+    p.night = false;
+    if (e < PP_STAGE_EVOLVE_CHARGE_MS) {
+      resolveLoop(timings, PP_SANIM_IDLE, e, p);
+      p.oldForm = true;
+      p.dots = static_cast<uint8_t>(e / PP_MARK_FRAME_MS);
+    } else {
+      // The silhouette, swapping forms on a quickening beat; the last segment and the
+      // hold after it show the new form.
+      p.silhouette = true;
+      uint32_t t = e - PP_STAGE_EVOLVE_CHARGE_MS;
+      uint8_t seg = 0;
+      while (seg < 6 && t >= kSwapMs[seg]) {
+        t -= kSwapMs[seg];
+        ++seg;
+      }
+      p.oldForm = seg < 6 && (seg % 2) == 0;
+    }
   } else if (st.moment == PP_MOMENT_EVOLVE) {
     uint32_t e = elapsedSince(now, st.momentAt);
     if (e > PP_STAGE_EVOLVE_MS) {
@@ -512,8 +737,17 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
         p.symbol = PP_SYM_ALERT;
         p.symbolProgress = progress;
         break;
+      case PP_REACT_BUBBLE:
+        // The pet looks up (a small rise) while the bubble pops in over its head.
+        if (e < kAlertRiseMs) {
+          p.dy = kAlertDy;
+        }
+        p.symbol = PP_SYM_BUBBLE;
+        p.symbolProgress = progress;
+        break;
       case PP_REACT_WAKE:
         p.scene = st.homeScene;
+        p.night = false;
         resolveHop(timings, e, p);
         break;
       case PP_REACT_NONE:
@@ -525,6 +759,13 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
     resolveLoop(timings, PP_SANIM_SLEEP, e, p);
     p.symbol = PP_SYM_ZZZ;
     p.symbolProgress = (uint16_t)((e % kZzzPeriodMs) / 3);
+  } else if (st.base == PP_STAGE_SIGN) {
+    // Stopped by the sign: no strolls and no hops. Now and then one slow pass of the
+    // idle animation, a look up, then still again.
+    const uint32_t e = elapsedSince(now, st.baseAt) % kSignLookPeriodMs;
+    if (e >= kSignLookPeriodMs - kSignLookMs) {
+      resolveLoop(timings, PP_SANIM_IDLE, e - (kSignLookPeriodMs - kSignLookMs), p);
+    }
   } else {
     // Idle: the wander. Standing is the still first frame; a bob is one pass of
     // the idle animation; a walk moves to a new spot facing the way it goes.
@@ -538,6 +779,25 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
     }
   }
 
+  // The sign stands by the pet in its home scene, not in a play scene or the evolve.
+  if (st.base == PP_STAGE_SIGN && st.moment == PP_MOMENT_NONE) {
+    p.sign = st.sign;
+  }
+  // Marks show at home with the pet up: not asleep, not in a play scene or the evolve.
+  ppMarksExpire(st.marks, st.animationsOn, now);
+  if ((st.base == PP_STAGE_IDLE || st.base == PP_STAGE_SIGN) && st.moment == PP_MOMENT_NONE) {
+    for (uint8_t i = 0; i < PP_MARK_KINDS; ++i) {
+      p.marks[i] = ppMarkView(st.marks, static_cast<PpMarkKind>(i), st.animationsOn, now);
+    }
+  }
+  // The name pill: home only, by day, for a short while after a wake or a play.
+  if (st.pillOn) {
+    if (elapsedSince(now, st.pillAt) >= PP_STAGE_PILL_MS) {
+      st.pillOn = false;
+    } else if (tall && st.moment == PP_MOMENT_NONE && !p.night && !p.emptyBall) {
+      p.pill = true;
+    }
+  }
   const bool changed = !st.hasLast || !poseEqual(st.last, p);
   st.last = p;
   st.hasLast = true;
@@ -564,22 +824,18 @@ uint8_t ppStageLoopFrame(const PpAnimTiming& t, uint32_t elapsed)
 
 PpStageScene ppStagePlayScene(uint32_t seed)
 {
-  // A 32-bit finalising mix, so low-bit patterns in the seed do not pick the scene.
-  uint32_t x = seed;
-  x ^= x >> 16;
-  x *= 0x85ebca6bu;
-  x ^= x >> 13;
-  x *= 0xc2b2ae35u;
-  x ^= x >> 16;
-  return static_cast<PpStageScene>(x % PP_SCENE_PLAY_COUNT);
+  return static_cast<PpStageScene>(mixSeed(seed) % PP_SCENE_PLAY_COUNT);
 }
 
-PpStageBase ppStageBaseFor(bool hasPet, bool goReady)
+PpStageBase ppStageBaseFor(bool hasPet, bool goReady, bool atSign)
 {
   if (!hasPet) {
     return PP_STAGE_EMPTY;
   }
-  return goReady ? PP_STAGE_IDLE : PP_STAGE_ASLEEP;
+  if (!goReady) {
+    return PP_STAGE_ASLEEP;
+  }
+  return atSign ? PP_STAGE_SIGN : PP_STAGE_IDLE;
 }
 
 bool ppStageGoReadyAfter(bool goReady, PpFeedbackEvent event)

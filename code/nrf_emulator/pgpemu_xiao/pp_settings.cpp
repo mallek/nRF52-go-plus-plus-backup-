@@ -81,6 +81,15 @@ void ppSettingsSetScreenSleep(uint8_t index)
   save();
 }
 
+void ppSettingsSetBacklight(uint8_t index)
+{
+  if (index >= PP_BACKLIGHT_COUNT || current.backlight == index) {
+    return;
+  }
+  current.backlight = index;
+  save();
+}
+
 void ppSettingsSetPack(const char* id)
 {
   if (id == nullptr) {

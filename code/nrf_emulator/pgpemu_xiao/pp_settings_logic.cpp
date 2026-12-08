@@ -2,9 +2,10 @@
 
 namespace {
 
-static constexpr uint8_t kFieldCount = 3;
+static constexpr uint8_t kFieldCount = 4;
 
 static constexpr uint32_t kScreenSleepMs[PP_SCREEN_SLEEP_COUNT] = { 10000, 30000, 60000, 120000 };
+static constexpr uint8_t kBacklightLevel[PP_BACKLIGHT_COUNT] = { 40, 130, 255 };
 static constexpr uint8_t kChecksumXor = 0xA5;
 
 uint8_t checksum(const uint8_t* bytes, size_t n)
@@ -34,6 +35,9 @@ uint8_t fieldGet(const PpSettings& s, uint8_t index)
     case 2: {
       return s.screenSleep;
     }
+    case 3: {
+      return s.backlight;
+    }
     default: {
       return 0;
     }
@@ -46,6 +50,9 @@ uint8_t fieldMax(uint8_t index)
   switch (index) {
     case 2: {
       return PP_SCREEN_SLEEP_COUNT - 1;
+    }
+    case 3: {
+      return PP_BACKLIGHT_COUNT - 1;
     }
     default: {
       return 1;
@@ -68,6 +75,10 @@ void fieldSet(PpSettings& s, uint8_t index, uint8_t value)
       s.screenSleep = value;
       break;
     }
+    case 3: {
+      s.backlight = value;
+      break;
+    }
     default: {
       break;
     }
@@ -82,6 +93,7 @@ PpSettings ppSettingsDefaults()
   s.animations = true;
   s.pokegachi = false;
   s.screenSleep = PP_SCREEN_SLEEP_DEFAULT;
+  s.backlight = PP_BACKLIGHT_DEFAULT;
   s.pack[0] = '\0';
   return s;
 }
@@ -90,6 +102,12 @@ uint32_t ppSettingsScreenSleepMs(const PpSettings& s)
 {
   uint8_t index = s.screenSleep < PP_SCREEN_SLEEP_COUNT ? s.screenSleep : PP_SCREEN_SLEEP_DEFAULT;
   return kScreenSleepMs[index];
+}
+
+uint8_t ppSettingsBacklightLevel(const PpSettings& s)
+{
+  uint8_t index = s.backlight < PP_BACKLIGHT_COUNT ? s.backlight : PP_BACKLIGHT_DEFAULT;
+  return kBacklightLevel[index];
 }
 
 size_t ppSettingsPack(const PpSettings& s, uint8_t* out, size_t cap)
@@ -134,14 +152,18 @@ bool ppSettingsUnpack(const uint8_t* in, size_t len, PpSettings& out)
   if (in[2 + payload] != checksum(in, 2 + payload)) {
     return false;
   }
-  for (uint8_t i = 0; i < kFieldCount && i < payload; ++i) {
+  // The pack id is the last PACK_ID_MAX bytes of the payload, so the field count is N minus 8.
+  // A payload shorter than that (the first menu build: two fields, no id) is fields only.
+  bool hasPack = payload >= static_cast<size_t>(PP_SETTINGS_PACK_ID_MAX) + 3;
+  size_t fields = hasPack ? payload - PP_SETTINGS_PACK_ID_MAX : payload;
+  for (uint8_t i = 0; i < kFieldCount && i < fields; ++i) {
     uint8_t raw = in[2 + i];
     if (raw <= fieldMax(i)) {
       fieldSet(out, i, raw);
     }
   }
-  if (payload >= static_cast<size_t>(kFieldCount) + PP_SETTINGS_PACK_ID_MAX) {
-    const uint8_t* id = in + 2 + kFieldCount;
+  if (hasPack) {
+    const uint8_t* id = in + 2 + fields;
     uint8_t idn = 0;
     while (idn < PP_SETTINGS_PACK_ID_MAX && id[idn] != 0 && validIdChar(static_cast<char>(id[idn]))) {
       ++idn;

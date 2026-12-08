@@ -80,7 +80,8 @@ static bool sameState(const PpGachiState& a, const PpGachiState& b)
       a.nutrition != b.nutrition || a.happiness != b.happiness ||
       a.experience != b.experience || a.petBattlesWon != b.petBattlesWon ||
       a.arrivalPending != b.arrivalPending || a.berries != b.berries ||
-      a.opponentCount != b.opponentCount || a.sanctuaryCount != b.sanctuaryCount || a.rng != b.rng) {
+      a.opponentCount != b.opponentCount || a.sanctuaryCount != b.sanctuaryCount || a.rng != b.rng ||
+      a.location != b.location) {
     return false;
   }
   if (std::memcmp(a.dexRaised, b.dexRaised, PP_GACHI_DEX_BYTES) != 0 ||
@@ -171,6 +172,7 @@ static void fillFull(PpGachiState& st)
     st.sanctuary[i].battlesWon = (uint16_t)(1000 + i);
   }
   st.rng = 0xDEADBEEFu;
+  st.location = 7;
 }
 
 static void testRoundTripFresh()
@@ -423,6 +425,31 @@ static void testOutOfRangeMadeSafe()
   CHECK(out.opponentCount == 4);  // one of five dropped for id 77
 }
 
+static void testLocation()
+{
+  PpGachiState st;
+  ppGachiInit(st, 5);
+  CHECK(st.location == 0);
+  st.location = 4;
+  uint8_t buf[PP_GACHI_SAVE_MAX];
+  size_t n = ppGachiSaveWrite(st, "standin", buf, sizeof(buf));
+  PpGachiState out;
+  CHECK(ppGachiSaveRead(buf, n, standin, out, kFresh));
+  CHECK(out.location == 4);
+  // A record from before the location: the same payload less its last byte. The meadow.
+  uint8_t old[PP_GACHI_SAVE_MAX];
+  size_t payload = n - 5;
+  size_t m = seal(PP_GACHI_SAVE_VERSION, buf + 3, payload - 1, old);
+  CHECK(ppGachiSaveRead(old, m, standin, out, kFresh));
+  CHECK(out.location == 0);
+  CHECK(out.rng == st.rng);
+  // Out of range: the meadow.
+  buf[3 + payload - 1] = 200;
+  refix(buf, n);
+  CHECK(ppGachiSaveRead(buf, n, standin, out, kFresh));
+  CHECK(out.location == 0);
+}
+
 static void testOlderShortRecord()
 {
   // Pack id, then the pet fields up to berries.
@@ -507,6 +534,7 @@ static void testFuzzFlips()
 int main()
 {
   standin = loadPack(0, "standin");
+  testLocation();
   testRoundTripFresh();
   testRoundTripKeepsEveryField();
   testWriteTooSmall();

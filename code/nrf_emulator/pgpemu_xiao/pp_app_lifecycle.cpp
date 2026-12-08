@@ -4,6 +4,7 @@
 #include <nrf_soc.h>
 
 #include "pp_app_lifecycle.h"
+#include "pp_board.h"
 #include "pp_display.h"
 #include "pp_feedback.h"
 #include "pp_sleep_export.h"
@@ -32,14 +33,17 @@ static void enterDisconnectedSystemOff(const AppLifecycleRefs& refs)
 
   Serial.println("Disconnected idle timeout reached -> entering System OFF");
   Bluefruit.Advertising.stop();
-  nrf_gpio_cfg_sense_input(refs.physicalResetButtonRawPin,
-                           NRF_GPIO_PIN_PULLUP,
-                           NRF_GPIO_PIN_SENSE_LOW);
+  int32_t secondWakePin = ppBoardArmWake();
   Serial.print("Wake source armed on raw pin (#");
   Serial.print(refs.physicalResetButtonRawPin);
+  if (secondWakePin >= 0) {
+    Serial.print(" and #");
+    Serial.print(secondWakePin);
+  }
   Serial.println(") low sense");
   ppFeedbackShutdown();
   ppDisplayShutdown();
+  ppBoardPrepareSystemOff();
   Serial.flush();
   delay(20);
 
@@ -47,6 +51,7 @@ static void enterDisconnectedSystemOff(const AppLifecycleRefs& refs)
   Serial.print("sd_power_system_off returned status=0x");
   Serial.println(status, HEX);
   nrf_gpio_cfg_input(refs.physicalResetButtonRawPin, NRF_GPIO_PIN_PULLUP);
+  ppBoardRestoreWakeInputs();
   ppArmDisconnectedSleepTimer(refs, "system off failed");
 }
 
@@ -244,6 +249,7 @@ void ppRunBootSequence(const AppBootRefs& refs)
   Bluefruit.configUuid128Count(40);
   Bluefruit.configAttrTableSize(8192);
   Bluefruit.configPrphConn(517, 100, 4, BLE_GATTC_WRITE_CMD_TX_QUEUE_SIZE_DEFAULT);
+  ppBoardBeforeBleBegin();
   Bluefruit.begin();
   Bluefruit.setName(refs.deviceName);
   Bluefruit.Periph.setConnectCallback(refs.connectCallback);

@@ -848,6 +848,58 @@ static void testAllRowsHidden()
   CHECK(ppMenuInput(st, kMenu, PP_MENU_IN_SELECT, 1000).outcome == PP_MENU_OUT_CLOSED);
 }
 
+// The rows a tap can hit are the rows the drawing puts on screen: the CLUE's 240 high
+// screen shows 6, the 1.47's 320 high one 8, each PP_MENU_ROW_H tall from PP_MENU_ROWS_TOP.
+static void testRowAt()
+{
+  CHECK(ppMenuRowsThatFit(240) == 6);
+  CHECK(ppMenuRowsThatFit(320) == 8);
+  CHECK(ppMenuRowsThatFit(40) == 1);   // never fewer than one row
+  // 172 x 320: rows from y 34, 30 apart; the title above and the hint line below hit nothing.
+  CHECK(ppMenuRowAt(320, -5) == -1);
+  CHECK(ppMenuRowAt(320, 0) == -1);
+  CHECK(ppMenuRowAt(320, 33) == -1);
+  CHECK(ppMenuRowAt(320, 34) == 0);    // the first row: Back on an unscrolled page
+  CHECK(ppMenuRowAt(320, 63) == 0);
+  CHECK(ppMenuRowAt(320, 64) == 1);
+  CHECK(ppMenuRowAt(320, 34 + 7 * 30) == 7);
+  CHECK(ppMenuRowAt(320, 34 + 8 * 30 - 1) == 7);
+  CHECK(ppMenuRowAt(320, 34 + 8 * 30) == -1);
+  CHECK(ppMenuRowAt(320, 319) == -1);
+  static const int16_t kHeights[] = {240, 320};
+  for (int16_t h : kHeights) {
+    uint8_t fit = ppMenuRowsThatFit(h);
+    for (uint8_t i = 0; i < fit; ++i) {
+      int16_t top = static_cast<int16_t>(PP_MENU_ROWS_TOP + i * PP_MENU_ROW_H);
+      CHECK(ppMenuRowAt(h, top) == i);
+      CHECK(ppMenuRowAt(h, static_cast<int16_t>(top + PP_MENU_ROW_H - 1)) == i);
+    }
+    CHECK(ppMenuRowAt(h, static_cast<int16_t>(PP_MENU_ROWS_TOP + fit * PP_MENU_ROW_H)) == -1);
+  }
+  CHECK(ppMenuRowAt(240, 34 + 6 * 30) == -1);
+}
+
+// A tap on a view row selects the absolute row firstRow + that row, also when scrolled.
+static void testRowAtScrolledSelect()
+{
+  resetFixture();
+  gListCount = 9;  // 10 rows with Back: more than the 8 that fit at 320
+  PpMenuState st = {};
+  ppMenuOpen(st, kMenu, 1000);
+  in(st, PP_MENU_IN_SELECT);  // into the list page
+  st.cursor[st.depth] = 9;    // the last row, so the view scrolls
+  PpMenuView v;
+  ppMenuBuildView(st, kMenu, ppMenuRowsThatFit(320), v);
+  CHECK(v.firstRow == 2);
+  CHECK(v.rowCount == 8);
+  int16_t row = ppMenuRowAt(320, 34 + 30 + 10);  // the second row on screen
+  CHECK(row == 1);
+  PpMenuResult r = ppMenuSelectRow(st, kMenu, static_cast<uint8_t>(v.firstRow + row), 1000);
+  CHECK(r.outcome == PP_MENU_OUT_ACTION && r.id == kListIdentity);
+  CHECK(r.arg == 2);  // absolute row 3 is list item 2 (row 0 is Back)
+  CHECK(st.cursor[st.depth] == 3);
+}
+
 int main()
 {
   testOpenStartsAfterBack();
@@ -890,6 +942,8 @@ int main()
   testLabelOverride();
   testLabelOverrideNullProviderMember();
   testKeepAlive();
+  testRowAt();
+  testRowAtScrolledSelect();
   if (failures == 0) {
     std::printf("menu_logic: all passed\n");
     return 0;

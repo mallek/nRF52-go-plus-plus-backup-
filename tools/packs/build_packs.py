@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build pack files, check they fit the board, write the generated C++ header.
 
-python tools/packs/build_packs.py --board clue --out <header path>
+python tools/packs/build_packs.py --board <clue|xiao147> --out <header path>
     [--build-dir build/packs] [--cache tools/packs/cache] <pack folder> [<pack folder> ...]
 
 The first folder is the build's default pack.
@@ -18,8 +18,19 @@ except ImportError:
     from .table import PackError
     from .packfile import build_pack, read_pack
 
-# Provisional CLUE budget, in bytes of flash for packs.
-BOARD_PACK_BUDGET = {"clue": 502784}
+# Bytes of flash for packs, per board.
+#
+# Rule for a new board: budget = floor_to_4096(maximum - sketchWithoutPacks - RESERVE),
+# with RESERVE = 65536 bytes of room left for the sketch to grow. The two inputs come
+# from compiling the sketch with a header that holds zero packs.
+#
+# xiao147: that build reported a sketch of 274344 bytes against a maximum of 811008,
+#   so floor_to_4096(811008 - 274344 - 65536) = 471040.
+# clue: 502784 was measured earlier, before the sketch grew and with a smaller reserve.
+#   The same zero-pack build now gives a sketch of 286732 bytes against a maximum of
+#   815104 (the rule would say 458752). The value is kept as measured; the CRITTERS
+#   pack (155788 bytes) and the current CLUE code still fit the flash with room to spare.
+BOARD_PACK_BUDGET = {"clue": 502784, "xiao147": 471040}
 WARN_FRACTION = 0.9
 MAX_PACKS = 4
 

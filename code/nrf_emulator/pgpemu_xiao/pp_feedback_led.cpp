@@ -3,11 +3,16 @@
 #include "pp_board.h"
 #include "pp_feedback_led.h"
 
+// The strip object exists only where it is lit or cleared once at boot.
+#define PP_LED_STRIP_USED (PP_HAS_FEEDBACK_LED || PP_LED_CLEAR_AT_BOOT)
+
 namespace {
 
 // The effects are authored for a 7-pixel ring. Boards with fewer pixels (CLUE: one)
 // render the same 7-pixel frame and collapse it in render().
+#if PP_LED_STRIP_USED
 static constexpr uint8_t kRingPin = PP_LED_PIN;
+#endif
 static constexpr uint8_t kRingCount = 7;
 static constexpr uint8_t kPhysicalCount = PP_LED_PHYSICAL_COUNT;
 static constexpr uint8_t kCenterIndex = 0;      // most 7-LED jewels put pixel 0 in the middle
@@ -37,7 +42,9 @@ struct Effect {
   uint16_t totalMs;   // OUTER_CHASE: duration
 };
 
+#if PP_LED_STRIP_USED
 static Adafruit_NeoPixel ring(kPhysicalCount, kRingPin, NEO_GRB + NEO_KHZ800);
+#endif
 
 static PpStatusLight status = PP_STATUS_OFF;
 static bool pokemonFullWarning = false;
@@ -219,6 +226,7 @@ static void render(uint32_t nowMs)
   for (uint8_t i = 0; i < kRingCount; ++i) {
     lastShown[i] = frame[i];
   }
+#if PP_LED_STRIP_USED
   if (kPhysicalCount >= kRingCount) {
     for (uint8_t i = 0; i < kRingCount; ++i) {
       ring.setPixelColor(i, frame[i]);
@@ -232,6 +240,7 @@ static void render(uint32_t nowMs)
     ring.setPixelColor(0, shown);
   }
   ring.show();
+#endif
   forceShow = false;
 }
 
@@ -239,10 +248,12 @@ static void render(uint32_t nowMs)
 
 void ppFeedbackLedBegin()
 {
+#if PP_LED_STRIP_USED
   ring.begin();
   ring.setBrightness(kBrightness);
   ring.clear();
   ring.show();
+#endif
   forceShow = true;
 }
 
@@ -279,7 +290,9 @@ void ppFeedbackLedUpdate(uint32_t nowMs)
 void ppFeedbackLedOff()
 {
   effectActive = false;
+#if PP_LED_STRIP_USED
   ring.clear();
   ring.show();
+#endif
   forceShow = true;
 }

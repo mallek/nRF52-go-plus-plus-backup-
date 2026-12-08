@@ -18,9 +18,7 @@ struct PpMenuColors {
   uint16_t accent;
 };
 
-// How many rows fit on a screen of height h (title and hint line excluded).
-// Pass this as maxRows to ppMenuBuildView.
-uint8_t ppMenuRowsThatFit(int16_t h);
+// ppMenuRowsThatFit and the row geometry are in pp_menu_logic.h.
 
 // Clears the screen and draws the whole view.
 void ppMenuDraw(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpMenuView& view, const PpMenuColors& colors);

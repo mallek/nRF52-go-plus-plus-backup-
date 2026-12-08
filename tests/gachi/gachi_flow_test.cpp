@@ -257,8 +257,55 @@ static void testOneEventPerCall()
   CHECK(f.roundShowing);
 }
 
+// The tall screen: A ends a shown round early; B still waits it out.
+static void testRoundSkips()
+{
+  PpGachiFlow f;
+  ppGachiFlowReset(f);
+  ppGachiFlowStartBattle(f, 4);
+  f.roundSkips = true;
+  upd(f, false, true, PP_PICK_WATER, 200);   // FIRE vs WATER: lose, unfinished
+  CHECK(f.roundShowing);
+  CHECK(upd(f, true, false, PP_PICK_FIRE, 300) == PP_GFLOW_NOTHING);
+  CHECK(upd(f, false, true, PP_PICK_FIRE, 400) == PP_GFLOW_REDRAW);
+  CHECK(!f.roundShowing);
+  CHECK(f.battle.theirWins == 1);   // the skip threw nothing
+  // A skip on the last round ends the battle.
+  upd(f, false, true, PP_PICK_WATER, 500);
+  CHECK(f.battle.finished);
+  CHECK(upd(f, false, true, PP_PICK_FIRE, 600) == PP_GFLOW_BATTLE_DONE);
+}
+
+// The confirm: starts on the safe choice, B toggles, A chooses, never times out.
+static void testConfirm()
+{
+  PpGachiFlow f;
+  ppGachiFlowReset(f);
+  ppGachiFlowShowConfirm(f);
+  CHECK(f.screen == PP_GSCREEN_CONFIRM);
+  CHECK(f.confirmCursor == 0);
+  CHECK(upd(f, false, false, PP_PICK_FIRE, 999999) == PP_GFLOW_NOTHING);
+  CHECK(upd(f, true, true, PP_PICK_FIRE, 1000) == PP_GFLOW_NOTHING);
+  CHECK(upd(f, false, true, PP_PICK_FIRE, 1100) == PP_GFLOW_CONFIRM_DONE);
+  CHECK(!f.confirmYes);
+  CHECK(f.screen == PP_GSCREEN_NONE);
+  ppGachiFlowShowConfirm(f);
+  CHECK(upd(f, true, false, PP_PICK_FIRE, 1200) == PP_GFLOW_REDRAW);
+  CHECK(f.confirmCursor == 1);
+  CHECK(upd(f, true, false, PP_PICK_FIRE, 1300) == PP_GFLOW_REDRAW);
+  CHECK(f.confirmCursor == 0);
+  upd(f, true, false, PP_PICK_FIRE, 1400);
+  CHECK(upd(f, false, true, PP_PICK_FIRE, 1500) == PP_GFLOW_CONFIRM_DONE);
+  CHECK(f.confirmYes);
+  // A fresh confirm forgets the last answer.
+  ppGachiFlowShowConfirm(f);
+  CHECK(f.confirmCursor == 0 && !f.confirmYes);
+}
+
 int main()
 {
+  testRoundSkips();
+  testConfirm();
   testIdleDoesNothing();
   testCardTimesOut();
   testCardClosesOnEitherButton();

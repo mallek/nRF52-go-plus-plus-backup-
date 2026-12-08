@@ -9,6 +9,10 @@ declare -A SRC=(
   [anim]="anim_logic_test.cpp:$SK/pp_anim_logic.cpp $SK/pp_feedback_logic.cpp"
   [settings]="settings_logic_test.cpp:$SK/pp_settings_logic.cpp"
   [menu]="menu_logic_test.cpp:$SK/pp_menu_logic.cpp"
+  [menuitems]="menu_items_test.cpp:$SK/pp_menu_logic.cpp $SK/pp_menu_items.cpp ../preview/menu_stubs.cpp $SK/pp_gachi_logic.cpp $SK/pp_gachi_pack.cpp $SK/pp_gachi_sprites.cpp ../support/pack_file.cpp"
+  [touch]="touch_logic_test.cpp:$SK/pp_touch_logic.cpp"
+  [battery]="battery_logic_test.cpp:$SK/pp_battery_logic.cpp"
+  [layout]="layout_test.cpp:$SK/pp_gachi_layout.cpp $SK/pp_home_focus.cpp $SK/pp_home_condition.cpp $SK/pp_touch_logic.cpp"
   [feedback]="feedback_logic_test.cpp:$SK/pp_feedback_logic.cpp"
   [logstore]="log_store_test.cpp:$SK/pp_feedback_log_store.cpp"
   [sleep]="sleep_night_test.cpp:$SK/pp_sleep_night.cpp"
@@ -17,20 +21,23 @@ declare -A SRC=(
   [gachisave]="gachi_save_test.cpp:$SK/pp_gachi_save.cpp $SK/pp_gachi_logic.cpp $SK/pp_gachi_pack.cpp ../support/pack_file.cpp"
   [gachiflow]="gachi_flow_test.cpp:$SK/pp_gachi_flow.cpp $SK/pp_gachi_battle.cpp"
   [gachitext]="gachi_text_test.cpp:$SK/pp_gachi_text.cpp"
-  [gachistage]="gachi_stage_test.cpp:$SK/pp_gachi_stage.cpp"
+  [gachistage]="gachi_stage_test.cpp:$SK/pp_gachi_stage.cpp $SK/pp_stage_marks.cpp"
+  [stagemarks]="stage_marks_test.cpp:$SK/pp_stage_marks.cpp"
   [gachisession]="gachi_session_test.cpp:$SK/pp_gachi_session.cpp $SK/pp_gachi_save.cpp $SK/pp_gachi_logic.cpp $SK/pp_gachi_pack.cpp ../support/pack_file.cpp"
   [gachisprites]="gachi_sprites_test.cpp:$SK/pp_gachi_sprites.cpp $SK/pp_gachi_pack.cpp ../support/pack_file.cpp"
   [gachipack]="gachi_pack_test.cpp:$SK/pp_gachi_pack.cpp ../support/pack_file.cpp"
 )
 fail=0
-for dir in "${@:-anim settings menu feedback logstore sleep gachilogic gachibattle gachisave gachiflow gachitext gachistage gachipack gachisession gachisprites}"; do
+for dir in "${@:-anim settings menu menuitems touch battery layout feedback logstore sleep gachilogic gachibattle gachisave gachiflow gachitext gachistage stagemarks gachipack gachisession gachisprites}"; do
   for d in $dir; do
     entry="${SRC[$d]:-}"
     if [[ -z "$entry" ]]; then echo "unknown test folder: $d"; fail=1; continue; fi
     test="${entry%%:*}"; sources="${entry#*:}"
     folder="$d"; if [[ "$d" == "logstore" ]]; then folder="feedback"; fi
-    if [[ "$d" == "gachilogic" || "$d" == "gachibattle" || "$d" == "gachisave" || "$d" == "gachiflow" || "$d" == "gachitext" || "$d" == "gachistage" || "$d" == "gachipack" || "$d" == "gachisession" || "$d" == "gachisprites" ]]; then folder="gachi"; fi
-    ( cd "$folder" && g++ -std=c++17 -Wall -Wextra -Werror -I"$SK" -I../support "$test" $sources -o /tmp/pp_test_$d && /tmp/pp_test_$d ) || fail=1
+    extra=""
+    if [[ "$d" == "menuitems" ]]; then folder="menu"; extra="-I../preview -I../preview/stub -DARDUINO=100 -DARDUINO_NRF52840_CLUE"; fi
+    if [[ "$d" == "gachilogic" || "$d" == "gachibattle" || "$d" == "gachisave" || "$d" == "gachiflow" || "$d" == "gachitext" || "$d" == "gachistage" || "$d" == "stagemarks" || "$d" == "gachipack" || "$d" == "gachisession" || "$d" == "gachisprites" ]]; then folder="gachi"; fi
+    ( cd "$folder" && g++ -std=c++17 -Wall -Wextra -Werror -I"$SK" -I../support $extra "$test" $sources -o /tmp/pp_test_$d && /tmp/pp_test_$d ) || fail=1
   done
 done
 exit $fail
