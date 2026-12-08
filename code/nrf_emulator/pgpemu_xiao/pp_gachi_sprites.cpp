@@ -87,6 +87,11 @@ const PpGachiAnim* ppGachiSpriteAnim(const PpGachiSprite* sprite, PpStageAnim an
 
 void ppGachiSpriteTimings(const PpGachiSprite* sprite, PpStageTimings& out)
 {
+  // A pack's sprite has no rich art: the roles are empty until the rich art fills them.
+  for (uint8_t i = 0; i < PP_ROLE_COUNT; i++) {
+    out.role[i].frames = 0;
+    out.role[i].ms = nullptr;
+  }
   for (uint8_t i = 0; i < PP_SANIM_COUNT; i++) {
     out.anim[i].frames = 0;
     out.anim[i].ms = nullptr;

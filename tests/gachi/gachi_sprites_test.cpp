@@ -85,9 +85,18 @@ static void testIdleOnlyCreatureAnswersIdleForEverything() {
   for (uint8_t a = 0; a < PP_SANIM_COUNT; ++a) {
     CHECK(ppGachiSpriteAnim(nub, (PpStageAnim)a) == idle);
   }
+  // A pack sprite has no rich art roles: whatever the caller's struct held, they are
+  // cleared, so nothing reads a stale pointer.
+  static const uint16_t kJunk[1] = {5};
   PpStageTimings t;
+  for (uint8_t r = 0; r < PP_ROLE_COUNT; ++r) {
+    t.role[r] = {7, kJunk};
+  }
   ppGachiSpriteTimings(nub, t);
   CHECK(t.anim[PP_SANIM_IDLE].frames == 2 && t.anim[PP_SANIM_HOP].frames == 0);
+  for (uint8_t r = 0; r < PP_ROLE_COUNT; ++r) {
+    CHECK(t.role[r].frames == 0 && t.role[r].ms == nullptr);
+  }
   ppGachiSpriteTimings(nullptr, t);
   CHECK(t.anim[PP_SANIM_IDLE].frames == 0);
 }
