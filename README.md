@@ -293,6 +293,20 @@ for each side, fidgets and hops now and then, and each reaction (happy, alert,
 a lost match, waiting by a sign, waking) plays an animation picked from those
 the creature has, not the same one twice running.
 
+With rich art the pet also follows your catch streak: catches in a row with
+nothing fleeing. Between events it is calm: it strolls from side to side and
+rests, sometimes sitting down. The first catch gets a nod, and at 2, 4 and 7 in
+a row it steps up to a hop, a show-off and its biggest animation, standing its
+ground from 4 on; past that it hops again every few catches. The ball mark's
+pill shows the streak (up to x99). A flee ends the streak with a slump that is
+longer the more was lost, and 75 seconds without a catch lets it cool off. The
+streak is for show only: it changes nothing in the game and is never saved.
+A spin is its own thing: a disk spins in an upper corner, the berry drops from
+it, and a calm pet looks up at it (at most once per 20 seconds). The "!" for a
+Pokemon nearby shows only while the pet is calm. A creature can have its own
+track in `pp_gachi_tracks.cpp`, a row that changes what it does at some steps.
+Without rich art the stage behaves as before.
+
 A file holds the animations as they were drawn, by name, in every facing the art
 has. What each one is for and how it is timed is in the firmware, in
 `pp_gachi_roles.cpp`: the roles an animation plays, the shortest time a frame

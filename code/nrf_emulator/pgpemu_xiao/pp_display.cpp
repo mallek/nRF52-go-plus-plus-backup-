@@ -6,12 +6,14 @@
 #include "pp_display.h"
 #include "pp_feedback_battery.h"
 #include "pp_gachi.h"
+#include "pp_gachi_director.h"
 #include "pp_gachi_flow.h"
 #include "pp_gachi_locations.h"
 #include "pp_gachi_sprites.h"
 #include "pp_gachi_stage.h"
 #include "pp_gachi_stage_draw.h"
 #include "pp_gachi_text.h"
+#include "pp_gachi_tracks.h"
 #include "pp_gachi_ui.h"
 #include "pp_home_condition.h"
 #include "pp_version.h"
@@ -167,6 +169,14 @@ static uint32_t pendingHomeAt = 0;
 static PpReactGate reactGate = { false, 0, false, 0, 0, 0 };
 // A spin that did not fit inverts the FEED full line for a moment.
 static constexpr uint32_t kFeedFlashMs = 160;
+// With rich art the pet follows the catch streak (pp_gachi_director.h): the director
+// takes the place of the reaction gate above.
+static PpDirector director = {};
+static const PpTrack* track = nullptr;       // the pet's own, or nullptr: the default
+static bool berryPending = false;            // a spin's berry leaves the disk a moment later
+static bool berryHollow = false;
+static uint32_t berryAt = 0;
+static constexpr uint32_t kBerryAfterDiskMs = 480;
 static bool feedFlashOn = false;
 static uint32_t feedFlashUntil = 0;
 static bool tallScreen();
@@ -436,6 +446,9 @@ static void wantRichArt(const PpGachiState& st)
     shiny = debugArtShiny;
     named = true;
   }
+  // Another pet or other art: its own track, and no streak carried over.
+  ppDirectorReset(director);
+  track = named ? ppTrackFor(pack.richSet, number) : nullptr;
   if (!named) {
     ppRichArtWant(0, nullptr, 0, false, 0);
     return;
@@ -490,7 +503,8 @@ bool debugCommand(const char* cmd)
 // time, and the stage's timings follow.
 static void notePose(const PpStagePose& pose)
 {
-  bool quiet = stage.reaction == PP_REACT_NONE && stage.moment == PP_MOMENT_NONE;
+  bool quiet = stage.reaction == PP_REACT_NONE && stage.moment == PP_MOMENT_NONE && stage.playRole == PP_ROLE_NONE &&
+               stage.pendRole == PP_ROLE_NONE;
   if (ppRichArtPosed(pose.role, quiet)) {
     ppRichArtTimings(stageTimings);
   }
@@ -2164,6 +2178,8 @@ static bool batteryChanged()
 
 }  // namespace
 
+static void directorTick(uint32_t now);
+
 void ppDisplayBegin()
 {
   pinMode(buttonA.pin, INPUT_PULLUP);
@@ -2341,7 +2357,9 @@ void ppDisplayUpdate()
     statusDirty = true;
   }
   // A burst that has gone quiet gets one reaction to how it went (tall screen).
-  if (tallScreen() && started && ppGachiEnabled() && mode == MODE_STATUS) {
+  if (tallScreen() && started && ppGachiEnabled() && ppRichArtOn()) {
+    directorTick(now);
+  } else if (tallScreen() && started && ppGachiEnabled() && mode == MODE_STATUS) {
     PpPetReaction summary = ppReactGateTick(reactGate, reactionCanPlay(now), now);
     if (summary != PP_REACT_NONE) {
       playReaction(summary, false, now);
@@ -2418,11 +2436,109 @@ static bool tallMarkEvent(PpFeedbackEvent event)
   }
 }
 
+// ---- the 1.47 stage with rich art: the pet follows the catch streak ----
+
+// The pet can show a beat of its own: the lit home stage, animations on, no play or
+// evolve scene up. A beat that arrives while another plays waits its turn on the stage.
+static bool directorVisible()
+{
+  return marksVisible() && ppSettings().animations && stage.moment == PP_MOMENT_NONE;
+}
+
+// The stance for the level the pet last showed. Without rich art: the plain stroll.
+static uint8_t applyStance(uint32_t now)
+{
+  if (!ppRichArtOn()) {
+    ppStageSetStance(stage, PP_ROLE_IDLE, true, now);
+    return 0;
+  }
+  PpTrackPlay p = ppTrackResolve(track, ppDirectorStance(director), ppRichArtRolesHad());
+  PpAnimRole role = p.role < PP_ROLE_COUNT ? static_cast<PpAnimRole>(p.role) : PP_ROLE_IDLE;
+  ppStageSetStance(stage, role, (p.flags & PP_TF_STAND) == 0, now);
+  return p.flags;
+}
+
+static void playBeat(uint8_t state, uint32_t now)
+{
+  if (state >= PP_TS_COUNT) {
+    return;
+  }
+  PpTrackPlay p = ppTrackResolve(track, static_cast<PpTrackState>(state), ppRichArtRolesHad());
+  if (p.role >= PP_ROLE_COUNT) {
+    return;
+  }
+  if (p.anim != nullptr) {
+    if (ppRichArtPrefer(p.role, p.anim)) {
+      ppRichArtTimings(stageTimings);
+    } else if (state == PP_TS_SPIN_LOOK) {
+      // Nothing that looks up: the pet skips the look.
+      return;
+    }
+  }
+  ppStagePlayRole(stage, static_cast<PpAnimRole>(p.role), p.times, now);
+}
+
+// A beat lights nothing: a dark screen stays dark.
+static void applyCue(const PpCue& cue, uint32_t now)
+{
+  if (marksVisible()) {
+    if (cue.catchMark) {
+      ppStageMarkCount(stage, PP_MARK_CATCH, cue.catchCount, now);
+    }
+    if (cue.fleeMark) {
+      ppStageMark(stage, PP_MARK_FLEE, now);
+    }
+    if (cue.disk) {
+      ppStageMark(stage, PP_MARK_DISK, now);
+      berryPending = true;
+      berryHollow = !cue.berry;
+      berryAt = now + kBerryAfterDiskMs;
+    }
+  }
+  if (cue.bubble && !ppStageBusy(stage, now)) {
+    playReaction(PP_REACT_BUBBLE, false, now);
+  }
+  playBeat(cue.beat, now);
+  playBeat(cue.beat2, now);
+  applyStance(now);
+}
+
+static void directorEvent(PpFeedbackEvent event, uint32_t now)
+{
+  if (marksVisible() && (event == PP_FEEDBACK_SPIN_FAILED || event == PP_FEEDBACK_STOP_PASSED)) {
+    // The stop gave nothing: turned down, or the bag is full.
+    ppStageMark(stage, PP_MARK_SPIN_DOWN, now);
+  }
+  const uint8_t flags = applyStance(now);
+  const bool berry = ppGachiLastGrant() == PP_GACHI_GRANT_BERRY;
+  applyCue(ppDirectorOnEvent(director, event, berry, directorVisible(), flags, now), now);
+}
+
+static void directorTick(uint32_t now)
+{
+  applyCue(ppDirectorTick(director, directorVisible(), now), now);
+  if (berryPending && static_cast<int32_t>(now - berryAt) >= 0) {
+    berryPending = false;
+    if (marksVisible()) {
+      ppStageMark(stage, berryHollow ? PP_MARK_SPIN_HOLLOW : PP_MARK_SPIN, now);
+      if (berryHollow) {
+        feedFlashOn = true;
+        feedFlashUntil = now + kFeedFlashMs;
+        statusDirty = true;
+      }
+    }
+  }
+}
+
 // Tall screen: every catch, flee and spin gets a small mark while the pet keeps walking.
 // A full-body reaction (hearts, the "!" bubble) plays at most once per cooldown. A dark
 // screen stays dark; the catches still count toward the reaction when it is next lit.
 static void tallEvent(PpFeedbackEvent event, uint32_t now)
 {
+  if (ppRichArtOn()) {
+    directorEvent(event, now);
+    return;
+  }
   if (marksVisible()) {
     switch (event) {
       case PP_FEEDBACK_CAUGHT: {
@@ -2576,6 +2692,10 @@ void ppDisplayOnEvent(PpFeedbackEvent event)
   if (started && tallScreen() && ppGachiEnabled() && tallMarkEvent(event)) {
     tallEvent(event, millis());
     return;
+  }
+  if (started && tallScreen() && ppGachiEnabled() && ppRichArtOn() && event == PP_FEEDBACK_DISCONNECTED) {
+    // The streak ends with the link, quietly.
+    directorEvent(event, millis());
   }
   // The menu, a PokeGachi card or a battle is never drawn over: the counts
   // above are kept and the home screen shows them when it comes back. A pet

@@ -77,6 +77,8 @@ static void testDefaultFallsBack()
   CHECK(ppTrackResolve(t, PP_TS_BROKEN_FAINT, sads).role == PP_ROLE_SAD_BIG);
   CHECK(ppTrackResolve(t, PP_TS_BROKEN_BIG, bits({PP_ROLE_IDLE, PP_ROLE_SAD})).role == PP_ROLE_SAD);
   CHECK(ppTrackResolve(t, PP_TS_STEP1, bits({PP_ROLE_IDLE, PP_ROLE_HAPPY})).role == PP_ROLE_HAPPY);
+  // No head shake for a full pantry: the small slump.
+  CHECK(ppTrackResolve(t, PP_TS_SPIN_FULL, bits({PP_ROLE_IDLE, PP_ROLE_SAD})).role == PP_ROLE_SAD);
   CHECK(ppTrackResolve(t, PP_TS_STEP4, bits({PP_ROLE_IDLE, PP_ROLE_SHOWOFF, PP_ROLE_JUMP})).role == PP_ROLE_SHOWOFF);
 }
 
@@ -125,9 +127,13 @@ static void testOwnTrack()
   // What the row does not set is the default's.
   CHECK(ppTrackResolve(own, PP_TS_SPIN_GOT, had).role == ppTrackResolve(def, PP_TS_SPIN_GOT, had).role);
   CHECK(ppTrackResolve(own, PP_TS_EXTRA, had).role == PP_ROLE_JUMP);
-  // A role the row names but the pet lacks: the default for that state.
+  // Nothing to wake with: it sleeps through the first catches without a hop in its sleep,
+  // and is simply up at the second.
   const uint32_t noWake = had & ~(1u << PP_ROLE_WAKE);
-  CHECK(ppTrackResolve(own, PP_TS_STEP1, noWake).role == PP_ROLE_HAPPY);
+  CHECK(ppTrackResolve(own, PP_TS_STEP1, noWake).role == PP_ROLE_NONE);
+  CHECK(ppTrackResolve(own, PP_TS_STEP2, noWake).role == PP_ROLE_NONE);
+  CHECK(ppTrackResolve(own, PP_TS_L2, noWake).role == PP_ROLE_IDLE);
+  // A role the row names but the pet lacks: the default for that state.
   const uint32_t noSleep = had & ~(1u << PP_ROLE_SLEEP);
   p = ppTrackResolve(own, PP_TS_CALM, noSleep);
   CHECK(p.role == PP_ROLE_IDLE && p.flags == 0);

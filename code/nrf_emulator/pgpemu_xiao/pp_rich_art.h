@@ -28,6 +28,12 @@ bool ppRichArtPosed(uint8_t role, bool quiet);
 const PpGachiAnim* ppRichArtAnim(uint8_t dex, bool shiny, uint8_t role, uint8_t facing, bool& mirror);
 const PpGachiSprite* ppRichArtSprite();
 const uint8_t* ppRichArtLift();
+// The art is being played. With it: the roles the pet has an animation for (bit n is
+// PpAnimRole n), and asking for one animation by name within a role (false when the pet
+// lacks it or the role is on screen; on true the caller refills its stage timings).
+bool ppRichArtOn();
+uint32_t ppRichArtRolesHad();
+bool ppRichArtPrefer(uint8_t role, const char* name);
 // Around System OFF: the chip into its deep power-down, and back if the sleep failed.
 void ppRichArtPowerDown();
 void ppRichArtResume();

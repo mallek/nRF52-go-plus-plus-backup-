@@ -37,11 +37,12 @@ const DefaultState kDefault[PP_TS_COUNT] = {
   /* COOLED       */ {{{PP_ROLE_WAIT, 1}, kEnd, kEnd, kEnd}, 0, nullptr},
   /* SPIN_LOOK    */ {{{PP_ROLE_FIDGET, 1}, kEnd, kEnd, kEnd}, 0, "LookUp"},
   /* SPIN_GOT     */ {{{PP_ROLE_CHEER, 1}, {PP_ROLE_HAPPY, 1}, kEnd, kEnd}, 0, nullptr},
-  /* SPIN_FULL    */ {{{PP_ROLE_REFUSE, 1}, kEnd, kEnd, kEnd}, 0, nullptr},
+  /* SPIN_FULL    */ {{{PP_ROLE_REFUSE, 1}, {PP_ROLE_SAD, 1}, kEnd, kEnd}, 0, nullptr},
 };
 
-// A creature's own row: per state, nothing set (the default), nothing shown, or a role.
-enum : uint8_t { kUnset, kSilent, kRole };
+// A creature's own row: per state, nothing set (the default), nothing shown, a role (the
+// default when the pet lacks it), or a role and nothing shown when the pet lacks it.
+enum : uint8_t { kUnset, kSilent, kRole, kRoleOrSilent };
 
 struct OwnState {
   uint8_t kind;
@@ -75,8 +76,8 @@ const PpTrack kOwnTracks[] = {
     /* L2           */ {kRole, PP_ROLE_IDLE, 1, PP_TF_STAND, nullptr},
     /* L3           */ {kRole, PP_ROLE_IDLE, 1, 0, nullptr},
     /* L4           */ {kRole, PP_ROLE_IDLE, 1, PP_TF_STAND, nullptr},
-    /* STEP1        */ {kRole, PP_ROLE_WAKE, 1, 0, nullptr},
-    /* STEP2        */ {kRole, PP_ROLE_WAKE, 1, 0, nullptr},
+    /* STEP1        */ {kRoleOrSilent, PP_ROLE_WAKE, 1, 0, nullptr},
+    /* STEP2        */ {kRoleOrSilent, PP_ROLE_WAKE, 1, 0, nullptr},
     /* STEP3        */ kQuiet,
     /* STEP4        */ {kRole, PP_ROLE_JUMP, 2, 0, nullptr},
     /* EXTRA        */ kDef,
@@ -120,7 +121,10 @@ PpTrackPlay ppTrackResolve(const PpTrack* track, PpTrackState state, uint32_t ro
     if (o.kind == kSilent) {
       return out;
     }
-    if (o.kind == kRole && has(rolesHad, o.role)) {
+    if (o.kind == kRoleOrSilent && !has(rolesHad, o.role)) {
+      return out;
+    }
+    if (o.kind != kUnset && has(rolesHad, o.role)) {
       out.role = o.role;
       out.times = o.times;
       out.flags = o.flags;

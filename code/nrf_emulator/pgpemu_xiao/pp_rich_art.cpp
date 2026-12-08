@@ -313,6 +313,21 @@ const uint8_t* ppRichArtLift()
   return ppRichLift(rich);
 }
 
+bool ppRichArtOn()
+{
+  return rich.on;
+}
+
+uint32_t ppRichArtRolesHad()
+{
+  return ppRichRolesHad(rich);
+}
+
+bool ppRichArtPrefer(uint8_t role, const char* name)
+{
+  return ppRichPrefer(rich, static_cast<PpAnimRole>(role), name);
+}
+
 void ppRichArtPowerDown()
 {
   if (!begun) {
@@ -367,6 +382,18 @@ const PpGachiSprite* ppRichArtSprite()
 const uint8_t* ppRichArtLift()
 {
   return nullptr;
+}
+bool ppRichArtOn()
+{
+  return false;
+}
+uint32_t ppRichArtRolesHad()
+{
+  return 0;
+}
+bool ppRichArtPrefer(uint8_t, const char*)
+{
+  return false;
 }
 void ppRichArtPowerDown() {}
 void ppRichArtResume() {}

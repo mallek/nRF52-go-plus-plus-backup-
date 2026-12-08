@@ -1,5 +1,7 @@
 #include "pp_gachi_rich.h"
 
+#include <string.h>
+
 namespace {
 
 // Picks an animation for `role` that can be shown (its times and one facing fit the
@@ -170,4 +172,47 @@ const char* ppRichAnimName(const PpRich& r, uint8_t role)
     return "";
   }
   return r.art.anim[r.current[role]].name;
+}
+
+uint32_t ppRichRolesHad(const PpRich& r)
+{
+  uint32_t had = 0;
+  if (!r.on) {
+    return had;
+  }
+  for (uint8_t i = 0; i < PP_ROLE_COUNT; ++i) {
+    if (r.current[i] >= 0) {
+      had |= 1u << i;
+    }
+  }
+  return had;
+}
+
+bool ppRichPrefer(PpRich& r, PpAnimRole role, const char* name)
+{
+  if (!r.on || role >= PP_ROLE_COUNT || name == nullptr || role == r.shown) {
+    return false;
+  }
+  for (uint8_t i = 0; i < r.art.animCount; ++i) {
+    const PpArtAnim& a = r.art.anim[i];
+    if ((a.roles & (1u << role)) == 0 || strcmp(a.name, name) != 0) {
+      continue;
+    }
+    if (r.current[role] == i) {
+      r.stale &= ~(1u << role);
+      return true;
+    }
+    if (ppArtFacingBytes(a) > PP_RICH_PIXEL_CAP) {
+      return false;
+    }
+    uint16_t ms[PP_ART_MAX_FRAMES];
+    if (!ppArtReadTimes(r.art, i, ms, PP_ART_MAX_FRAMES)) {
+      return false;
+    }
+    memcpy(r.ms[role], ms, sizeof(ms));
+    r.current[role] = i;
+    r.stale &= ~(1u << role);
+    return true;
+  }
+  return false;
 }

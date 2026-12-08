@@ -49,3 +49,8 @@ const PpGachiSprite* ppRichSprite(const PpRich& r);
 // the ground. nullptr when off.
 const uint8_t* ppRichLift(const PpRich& r);
 const char* ppRichAnimName(const PpRich& r, uint8_t role);   // "" when none
+// The roles the pet has an animation for: bit n is PpAnimRole n. 0 when off.
+uint32_t ppRichRolesHad(const PpRich& r);
+// Makes `name` the role's animation when the pet has it in that role and the role is not
+// showing. False otherwise, and nothing changes. The caller refills its timing table.
+bool ppRichPrefer(PpRich& r, PpAnimRole role, const char* name);

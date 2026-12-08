@@ -3,6 +3,7 @@
 // All host tests: bash tests/run.sh
 
 #include <cstdio>
+#include <initializer_list>
 #include <cstring>
 #include <vector>
 
@@ -337,9 +338,37 @@ static void testRich() {
   ppRichShown(rich, PP_ROLE_SLEEP, true);
   CHECK(!ppRichShown(rich, PP_ROLE_NONE, true));
 
+  // The roles the pet has something for.
+  const uint32_t had = ppRichRolesHad(rich);
+  for (PpAnimRole r : {PP_ROLE_IDLE, PP_ROLE_WALK, PP_ROLE_JUMP, PP_ROLE_FIDGET, PP_ROLE_HAPPY, PP_ROLE_CHEER}) {
+    CHECK((had & (1u << r)) != 0);
+  }
+  CHECK((had & (1u << PP_ROLE_FAINT)) == 0);
+  // A named animation can be asked for within a role, when the role is not on screen.
+  ppRichShown(rich, PP_ROLE_IDLE, true);
+  CHECK(ppRichPrefer(rich, PP_ROLE_FIDGET, "Pose"));
+  CHECK(std::strcmp(ppRichAnimName(rich, PP_ROLE_FIDGET), "Pose") == 0);
+  ppRichTimings(rich, t);
+  CHECK(t.role[PP_ROLE_FIDGET].frames == 7);
+  CHECK(ppRichPrefer(rich, PP_ROLE_FIDGET, "Nod"));
+  CHECK(std::strcmp(ppRichAnimName(rich, PP_ROLE_FIDGET), "Nod") == 0);
+  // It stays through the next quiet pose: no pick is owed.
+  CHECK(!ppRichShown(rich, PP_ROLE_IDLE, true));
+  CHECK(std::strcmp(ppRichAnimName(rich, PP_ROLE_FIDGET), "Nod") == 0);
+  // Not a name the pet has, not one of that role, not a role on screen: nothing changes.
+  CHECK(!ppRichPrefer(rich, PP_ROLE_FIDGET, "LookUp"));
+  CHECK(!ppRichPrefer(rich, PP_ROLE_FIDGET, "Sleep"));
+  CHECK(!ppRichPrefer(rich, PP_ROLE_COUNT, "Pose"));
+  CHECK(!ppRichPrefer(rich, PP_ROLE_FIDGET, nullptr));
+  ppRichShown(rich, PP_ROLE_FIDGET, true);
+  CHECK(!ppRichPrefer(rich, PP_ROLE_FIDGET, "Pose"));
+  CHECK(std::strcmp(ppRichAnimName(rich, PP_ROLE_FIDGET), "Nod") == 0);
+  ppRichShown(rich, PP_ROLE_IDLE, true);
+
   ppRichDetach(rich);
   ppRichTimings(rich, t);
   CHECK(t.role[PP_ROLE_IDLE].frames == 0 && ppRichSprite(rich) == nullptr);
+  CHECK(ppRichRolesHad(rich) == 0 && !ppRichPrefer(rich, PP_ROLE_FIDGET, "Pose"));
 
   // An animation too big for the pixel buffer is never picked.
   std::vector<TestAnim> big = sampleAnims();
