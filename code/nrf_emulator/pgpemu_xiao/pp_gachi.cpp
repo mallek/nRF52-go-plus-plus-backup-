@@ -388,6 +388,17 @@ void ppGachiAckArrival()
   saveNow();
 }
 
+bool ppGachiDebugSetPet(uint8_t creature, bool shiny)
+{
+  PpCreature c;
+  if (!sessionReady || !session.game.hasPet || !ppPackCreatureById(ppSessionPack(session), creature, c)) {
+    return false;
+  }
+  session.game.petDex = creature;
+  session.game.petShiny = shiny;
+  return true;
+}
+
 void ppGachiResetGame()
 {
   if (!sessionReady) {

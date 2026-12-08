@@ -421,11 +421,22 @@ static PpStageBase stageBaseWanted()
 
 // Points the rich art at the pet: the art set and number its pack names for it, and how
 // wide an animation may be at the pack's scale on the tall scene.
+static bool debugArtOn = false;      // a serial test command picked the art (ppDisplayDebugCommand)
+static uint16_t debugArtNumber = 0;
+static bool debugArtShiny = false;
+
 static void wantRichArt(const PpGachiState& st)
 {
   const PpPack& pack = ppGachiActivePack();
   uint16_t number = 0;
-  if (!st.hasPet || !ppPackRichArt(pack, st.petDex, number)) {
+  bool shiny = st.petShiny;
+  bool named = st.hasPet && ppPackRichArt(pack, st.petDex, number);
+  if (st.hasPet && debugArtOn && pack.richSet[0] != 0) {
+    number = debugArtNumber;
+    shiny = debugArtShiny;
+    named = true;
+  }
+  if (!named) {
     ppRichArtWant(0, nullptr, 0, false, 0);
     return;
   }
@@ -433,7 +444,46 @@ static void wantRichArt(const PpGachiState& st)
   if (scale == 0) {
     scale = 1;
   }
-  ppRichArtWant(st.petDex, pack.richSet, number, st.petShiny, static_cast<uint8_t>(PP_LOC_W / (2 * scale)));
+  ppRichArtWant(st.petDex, pack.richSet, number, shiny, static_cast<uint8_t>(PP_LOC_W / (2 * scale)));
+}
+
+bool debugCommand(const char* cmd)
+{
+  const bool pet = strncmp(cmd, "pet ", 4) == 0;
+  if (!pet && strncmp(cmd, "art ", 4) != 0) {
+    return false;
+  }
+  const char* arg = cmd + 4;
+  if (!pet && strcmp(arg, "off") == 0) {
+    debugArtOn = false;
+    timingsLoaded = false;
+    Serial.println("Debug: art as the pack names it");
+    return true;
+  }
+  char* end = nullptr;
+  const unsigned long n = strtoul(arg, &end, 10);
+  const bool shiny = end != nullptr && strchr(end, 's') != nullptr;
+  if (end == arg || n == 0 || n > 0xFFFFul) {
+    Serial.println("Debug: pet <id> [s] | art <number> [s] | art off");
+    return true;
+  }
+  if (pet) {
+    if (n > 255 || !ppGachiDebugSetPet(static_cast<uint8_t>(n), shiny)) {
+      Serial.println("Debug: no pet, or the pack has no such creature");
+      return true;
+    }
+    debugArtOn = false;
+    Serial.print("Debug: pet is creature ");
+  } else {
+    debugArtOn = true;
+    debugArtNumber = static_cast<uint16_t>(n);
+    debugArtShiny = shiny;
+    Serial.print("Debug: art number ");
+  }
+  Serial.print(n);
+  Serial.println(shiny ? " shiny" : "");
+  timingsLoaded = false;
+  return true;
 }
 
 // After every pose: a role that stopped showing gets another of its animations for next
@@ -2154,6 +2204,11 @@ void ppDisplayBegin()
   ppRichArtBegin();
 }
 
+bool ppDisplayDebugCommand(const char* cmd)
+{
+  return debugCommand(cmd);
+}
+
 void ppDisplayUpdate()
 {
   if (!started) {
@@ -2643,6 +2698,10 @@ void ppDisplayApplyBacklight()
 
 void ppDisplayBegin() {}
 void ppDisplayUpdate() {}
+bool ppDisplayDebugCommand(const char*)
+{
+  return false;
+}
 void ppDisplayOnEvent(PpFeedbackEvent) {}
 void ppDisplayOnFactoryReset() {}
 void ppDisplaySetSleepDeadline(bool, uint32_t) {}
