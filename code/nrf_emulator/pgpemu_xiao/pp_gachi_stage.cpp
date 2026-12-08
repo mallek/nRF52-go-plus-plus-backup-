@@ -744,6 +744,14 @@ void ppStageStartEvolve(PpStage& st, uint32_t now)
   st.hasLast = false;
 }
 
+void ppStageDropPlay(PpStage& st)
+{
+  if (st.playRole != PP_ROLE_NONE || st.pendRole != PP_ROLE_NONE) {
+    dropPlay(st);
+    st.hasLast = false;
+  }
+}
+
 void ppStageCancel(PpStage& st)
 {
   dropPlay(st);

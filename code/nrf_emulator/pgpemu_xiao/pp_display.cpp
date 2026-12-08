@@ -458,8 +458,11 @@ static void wantRichArt(const PpGachiState& st)
     shiny = debugArtShiny;
     named = true;
   }
-  // Another pet or other art: its own track, and no streak carried over.
+  // Another pet or other art: its own track, no streak carried over, and no beat or berry
+  // left waiting from the old one.
   ppDirectorReset(director);
+  ppStageDropPlay(stage);
+  berryPending = false;
   track = named ? ppTrackFor(pack.richSet, number) : nullptr;
   if (!named) {
     ppRichArtWant(0, nullptr, 0, false, 0);
@@ -1878,6 +1881,13 @@ static void applyMenuResult(PpMenuResult result, uint32_t now)
           applyMenuResult(ppMenuInput(menuState, ppSettingsMenu(), PP_MENU_IN_BACK, now), now);
           break;
         }
+        case PP_MENU_ACTION_DEMO: {
+          // Out of the menu to the home screen; the demo starts on the next update.
+          Serial.println("Display: demo from the menu");
+          closeMenu();
+          demoWant = 1;
+          break;
+        }
         case PP_MENU_ACTION_UPDATE_NO: {
           applyMenuResult(ppMenuInput(menuState, ppSettingsMenu(), PP_MENU_IN_BACK, now), now);
           break;
@@ -2253,6 +2263,13 @@ bool ppDisplayDebugCommand(const char* cmd)
   return debugCommand(cmd);
 }
 
+bool ppDisplayDemoAvailable()
+{
+  const PpGachiState& st = ppGachiState();
+  return started && tallScreen() && ppGachiEnabled() && st.hasPet && !st.arrivalPending && ppRichArtOn() &&
+         ppSettings().animations;
+}
+
 void ppDisplayUpdate()
 {
   if (!started) {
@@ -2481,7 +2498,8 @@ static bool tallMarkEvent(PpFeedbackEvent event)
 // evolve scene up. A beat that arrives while another plays waits its turn on the stage.
 static bool directorVisible()
 {
-  return marksVisible() && ppSettings().animations && stage.moment == PP_MOMENT_NONE;
+  // By a sign the pet waits: a step-up is kept for when the sign is gone.
+  return marksVisible() && ppSettings().animations && stage.moment == PP_MOMENT_NONE && stage.base == PP_STAGE_IDLE;
 }
 
 // The stance for the level the pet last showed. Without rich art: the plain stroll.
@@ -2504,6 +2522,10 @@ static void playBeat(uint8_t state, uint32_t now)
   }
   PpTrackPlay p = ppTrackResolve(track, static_cast<PpTrackState>(state), ppRichArtRolesHad());
   if (p.role >= PP_ROLE_COUNT) {
+    if ((p.flags & PP_TF_FLOP) != 0 && !ppStageBusy(stage, now)) {
+      // Nothing sad among its animations: the plain flop.
+      playReaction(PP_REACT_FLOP, false, now);
+    }
     return;
   }
   if (p.anim != nullptr) {
@@ -2574,6 +2596,7 @@ static void demoStop(uint32_t now, const char* why)
 {
   demoOn = false;
   berryPending = false;
+  ppMarksInit(stage.marks);   // the script's ball and berry go with it
   ppDirectorReset(director);
   syncStage(now);          // back to what GO says
   applyStance(now);
@@ -2953,6 +2976,10 @@ void ppDisplayApplyBacklight()
 void ppDisplayBegin() {}
 void ppDisplayUpdate() {}
 bool ppDisplayDebugCommand(const char*)
+{
+  return false;
+}
+bool ppDisplayDemoAvailable()
 {
   return false;
 }

@@ -28,6 +28,8 @@ void ppSettingsSetPokegachi(bool on) { gSettings.pokegachi = on; }
 void ppSettingsSetScreenSleep(uint8_t index) { gSettings.screenSleep = index; }
 void ppSettingsSetBacklight(uint8_t index) { gSettings.backlight = index; }
 void ppDisplayApplyBacklight() {}
+bool gStubDemoAvailable = false;
+bool ppDisplayDemoAvailable() { return gStubDemoAvailable; }
 
 bool ppGachiEnabled() { return gStubGachiEnabled; }
 void ppGachiSetEnabled(bool on) { gStubGachiEnabled = on; }

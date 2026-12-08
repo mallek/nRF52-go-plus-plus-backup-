@@ -287,11 +287,11 @@ from the card to the board's 2 MB flash chip (a few seconds, in the
 background) and played from there. The copy is kept: after that the pet has its
 rich art with the card out too, until another pet takes its place.
 
-What changes on the stage with rich art: the pet breathes while it stands, turns
-to look around, strolls in the direction it faces with its own walking frames
-for each side, fidgets and hops now and then, and each reaction (happy, alert,
-a lost match, waiting by a sign, waking) plays an animation picked from those
-the creature has, not the same one twice running.
+What changes on the stage with rich art: the pet breathes while it stands,
+strolls in the direction it faces with its own walking frames for each side,
+rests between strolls, and each reaction (happy, alert, a lost match, waiting by
+a sign, waking) plays an animation picked from those the creature has, not the
+same one twice running.
 
 With rich art the pet also follows your catch streak: catches in a row with
 nothing fleeing. Between events it is calm: it strolls from side to side and
@@ -316,7 +316,9 @@ streak of eight, a spin, a flee, a spin from calm, a new streak, the phone going
 away and coming back), the same every run, for a recording. The demo touches
 only the stage: nothing in it reaches the game or the save, the top line reads
 DEMO in place of the identity's name, and `demo off` or leaving the home screen
-ends it. It needs a pet with rich art and Animations on.
+ends it. It needs a pet with rich art and Animations on. Away from a computer
+the same demo starts from the menu: PokeGachi, Settings, Demo. The menu closes
+and the demo plays; the row shows only when the demo can play.
 
 A file holds the animations as they were drawn, by name, in every facing the art
 has. What each one is for and how it is timed is in the firmware, in

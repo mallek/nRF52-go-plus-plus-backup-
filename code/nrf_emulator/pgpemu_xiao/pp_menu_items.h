@@ -27,6 +27,8 @@ static constexpr uint8_t PP_MENU_ACTION_GACHI_ENABLE = 16;
 // on without reaching the reset button. NO is the safe first row.
 static constexpr uint8_t PP_MENU_ACTION_UPDATE_NO = 17;
 static constexpr uint8_t PP_MENU_ACTION_UPDATE_YES = 18;
+// PokeGachi > Settings > Demo: close the menu and play the scripted demo on the home screen.
+static constexpr uint8_t PP_MENU_ACTION_DEMO = 19;
 // Selecting a row of these lists is reported as an action with this id; arg = row.
 static constexpr uint8_t PP_MENU_LIST_POKEDEX = 20;
 static constexpr uint8_t PP_MENU_LIST_SANCTUARY = 21;

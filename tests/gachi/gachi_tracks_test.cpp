@@ -91,6 +91,14 @@ static void testNothingToShow()
   }
   CHECK(ppTrackResolve(t, PP_TS_CALM, bare).role == PP_ROLE_IDLE);
   CHECK(ppTrackResolve(t, PP_TS_L4, bare).role == PP_ROLE_IDLE);
+  // A broken streak with nothing sad to play asks for the plain flop; nothing else does.
+  for (uint8_t s = PP_TS_CALM; s < PP_TS_COUNT; ++s) {
+    const bool broken = s == PP_TS_BROKEN_SMALL || s == PP_TS_BROKEN_BIG || s == PP_TS_BROKEN_FAINT;
+    CHECK(((ppTrackResolve(t, static_cast<PpTrackState>(s), bare).flags & PP_TF_FLOP) != 0) == broken);
+    CHECK((ppTrackResolve(t, static_cast<PpTrackState>(s), kAll).flags & PP_TF_FLOP) == 0);
+  }
+  // A row that says "nothing" for a broken streak means it: no flop.
+  CHECK(ppTrackResolve(ppTrackFor("pmd", 143), PP_TS_BROKEN_BIG, bare).flags == 0);
   // Out of range asks for nothing.
   CHECK(ppTrackResolve(t, PP_TS_COUNT, kAll).role == PP_ROLE_NONE);
   CHECK(ppTrackResolve(nullptr, PP_TS_STEP1, kAll).role == PP_ROLE_CHEER);

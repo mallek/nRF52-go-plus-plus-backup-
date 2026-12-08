@@ -121,8 +121,39 @@ static void testUpdateRowAsksFirst()
   }
 }
 
+// The demo is started from PokeGachi > Settings, on a board and pet that can play it. The
+// row is not there otherwise, so the other boards' menu is as it was.
+static void testDemoRow()
+{
+  for (int dim = 0; dim < 2; ++dim) {
+    const PpMenu& m = ppSettingsMenuFor(dim != 0);
+    gStubGachiEnabled = true;
+    const uint8_t gachiRow = dim != 0 ? 5 : 4;
+    for (int can = 0; can < 2; ++can) {
+      gStubDemoAvailable = can != 0;
+      PpMenuState st = {};
+      ppMenuOpen(st, m, 1000);
+      ppMenuSelectRow(st, m, gachiRow, 1000);                       // PokeGachi
+      const uint8_t settings = static_cast<uint8_t>(ppMenuRowCount(st, m) - 1);
+      ppMenuSelectRow(st, m, settings, 1000);                       // Settings, its last row
+      CHECK(st.depth == 2);
+      // Back, Enabled, [Demo], Reset game (one pack: no Pack row).
+      CHECK(ppMenuRowCount(st, m) == (can ? 4 : 3));
+      if (can) {
+        PpMenuResult r = ppMenuSelectRow(st, m, 2, 1000);
+        CHECK(r.outcome == PP_MENU_OUT_ACTION);
+        CHECK(r.id == PP_MENU_ACTION_DEMO);
+      }
+      PpMenuResult last = ppMenuSelectRow(st, m, static_cast<uint8_t>(ppMenuRowCount(st, m) - 1), 1000);
+      CHECK(last.outcome == PP_MENU_OUT_REDRAW && st.depth == 3);   // Reset game still opens its page
+    }
+  }
+  gStubDemoAvailable = false;
+}
+
 int main()
 {
+  testDemoRow();
   testTodaysMenuWithoutDimming();
   testBacklightRow();
   testPokegachiRowStillWorksOnBothMenus();

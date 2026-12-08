@@ -43,6 +43,7 @@ static constexpr uint8_t kTopItemGachiOff = 3;   // "PokeGachi OFF": turns the g
 static constexpr uint8_t kTopItemGachiOn = 4;    // "PokeGachi >": opens its page
 static constexpr uint8_t kGachiItemAdvance = 0;  // Evolve or Retire, only when the pet is ready
 static constexpr uint8_t kSettingsItemPack = 1;  // Pack, only when the build has two or more packs
+static constexpr uint8_t kSettingsItemDemo = 2;  // Demo, only where the stage can play it
 
 // A view holds the text pointers of every visible row at once, so each formatted
 // text needs its own slot until the next view is built. One view needs at most
@@ -346,6 +347,9 @@ static bool hiddenAt(uint8_t page, uint8_t item, uint8_t topShift)
   if (page == kPageGachiSettings && item == kSettingsItemPack) {
     return ppGachiPackCount() < 2;
   }
+  if (page == kPageGachiSettings && item == kSettingsItemDemo) {
+    return !ppDisplayDemoAvailable();
+  }
   return false;
 }
 
@@ -407,6 +411,7 @@ static const PpMenuItem kPokedexItems[] = {
 static const PpMenuItem kGachiSettingsItems[] = {
   { "Enabled", PP_MENU_CHOICE, kIdEnabled, 0 },
   { "Pack", PP_MENU_SUBMENU, kIdPack, kPagePacks },                     // kSettingsItemPack
+  { "Demo", PP_MENU_ACTION, PP_MENU_ACTION_DEMO, 0 },                   // kSettingsItemDemo
   { "Reset game", PP_MENU_SUBMENU, kIdReset, kPageReset },
 };
 
