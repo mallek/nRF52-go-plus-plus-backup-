@@ -329,6 +329,21 @@ static void testMarksOnThePose()
   CHECK(at(st, 6500).marks[PP_MARK_SPIN].frame == PP_MARK_GONE);
 }
 
+static void testMarkWithAGivenCount()
+{
+  PpStage st;
+  idleStage(st, 1000);
+  ppStageMarkCount(st, PP_MARK_CATCH, 37, 2000);
+  CHECK(at(st, 2300).marks[PP_MARK_CATCH].count == 37);
+  ppStageMark(st, PP_MARK_DISK, 2000);
+  CHECK(at(st, 2300).marks[PP_MARK_DISK].frame != PP_MARK_GONE);
+  CHECK(at(st, 3700).marks[PP_MARK_DISK].frame == PP_MARK_GONE);
+  PpStage empty;
+  ppStageInit(empty, 0);
+  ppStageMarkCount(empty, PP_MARK_CATCH, 5, 100);
+  CHECK(at(empty, 200).marks[PP_MARK_CATCH].frame == PP_MARK_GONE);
+}
+
 static void testBubbleReaction()
 {
   PpStage st;
@@ -1436,6 +1451,7 @@ int main()
   testWakeBriefDozesOff();
   testSignBase();
   testMarksOnThePose();
+  testMarkWithAGivenCount();
   testBubbleReaction();
   testNoReactionWhenEmpty();
   testBaseChangeDropsReaction();

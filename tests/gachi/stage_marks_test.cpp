@@ -51,10 +51,11 @@ static void testRepeatAddsThePillAndRestartsTheHold()
   CHECK(v.dx == -20);
   CHECK(frame(m, PP_MARK_CATCH, 6499) == 3);
   CHECK(frame(m, PP_MARK_CATCH, 6500) == PP_MARK_GONE);
-  for (uint32_t i = 0; i < 20; ++i) {
+  for (uint32_t i = 0; i < 120; ++i) {
     ppMarksAdd(m, PP_MARK_CATCH, 0, true, 3000 + i);
   }
-  CHECK(ppMarkView(m, PP_MARK_CATCH, true, 3100).count == PP_MARK_COUNT_MAX);
+  CHECK(PP_MARK_COUNT_MAX == 99);
+  CHECK(ppMarkView(m, PP_MARK_CATCH, true, 3200).count == PP_MARK_COUNT_MAX);
   // After it has gone, a catch in the same run pops in fresh at the new spot and keeps
   // the run's count.
   ppMarksAdd(m, PP_MARK_CATCH, 40, true, 9000);
@@ -124,6 +125,58 @@ static void testSpinKinds()
   ppMarksAdd(m, PP_MARK_SPIN_HOLLOW, 0, true, 2000);
   ppMarksAdd(m, PP_MARK_SPIN_HOLLOW, 0, true, 2100);
   CHECK(ppMarkView(m, PP_MARK_SPIN_HOLLOW, true, 2100).count == 1);
+}
+
+static void testDisk()
+{
+  // A spin's disk: pops in, spins about a second, fades. 1.6 s in all, no count.
+  PpMarks m;
+  ppMarksInit(m);
+  ppMarksAdd(m, PP_MARK_DISK, 30, true, 0);
+  CHECK(frame(m, PP_MARK_DISK, 0) == 0);
+  CHECK(frame(m, PP_MARK_DISK, 80) == 1);
+  CHECK(frame(m, PP_MARK_DISK, 160) == 2);
+  CHECK(frame(m, PP_MARK_DISK, 1599) == 19);
+  CHECK(frame(m, PP_MARK_DISK, 1600) == PP_MARK_GONE);
+  CHECK(ppMarkView(m, PP_MARK_DISK, true, 100).count == 1);
+  CHECK(ppMarkView(m, PP_MARK_DISK, true, 100).dx == 30);
+  // Another spin while it is up keeps it spinning: no second pop-in, and its time restarts.
+  ppMarksAdd(m, PP_MARK_DISK, 30, true, 5000);
+  ppMarksAdd(m, PP_MARK_DISK, -60, true, 5800);
+  CHECK(frame(m, PP_MARK_DISK, 5800) == 2);
+  CHECK(ppMarkView(m, PP_MARK_DISK, true, 5800).dx == 30);      // it stays where it was
+  CHECK(frame(m, PP_MARK_DISK, 5800 + 1440 - 1) == 19);
+  CHECK(frame(m, PP_MARK_DISK, 5800 + 1440) == PP_MARK_GONE);
+  // After it has gone the next one pops in.
+  ppMarksAdd(m, PP_MARK_DISK, 0, true, 9000);
+  CHECK(frame(m, PP_MARK_DISK, 9000) == 0);
+  // With animations off it is one still picture.
+  PpMarks still;
+  ppMarksInit(still);
+  ppMarksAdd(still, PP_MARK_DISK, 0, false, 0);
+  CHECK(frame(still, PP_MARK_DISK, 0, false) == frame(still, PP_MARK_DISK, 3000, false));
+  CHECK(frame(still, PP_MARK_DISK, 0, false) != PP_MARK_GONE);
+  CHECK(frame(still, PP_MARK_DISK, PP_MARK_HOLD_MS, false) == PP_MARK_GONE);
+}
+
+static void testGivenCount()
+{
+  // The caller can say the count: the catch streak, which a flee resets and a run does not.
+  PpMarks m;
+  ppMarksInit(m);
+  ppMarksAddCount(m, PP_MARK_CATCH, 0, 37, true, 0);
+  CHECK(ppMarkView(m, PP_MARK_CATCH, true, 100).count == 37);
+  ppMarksAddCount(m, PP_MARK_CATCH, 0, 38, true, 500);        // still showing: same mark, new count
+  CHECK(ppMarkView(m, PP_MARK_CATCH, true, 600).count == 38);
+  CHECK(frame(m, PP_MARK_CATCH, 600) == 3);
+  ppMarksAddCount(m, PP_MARK_CATCH, 0, 200, true, 700);
+  CHECK(ppMarkView(m, PP_MARK_CATCH, true, 800).count == 99);
+  ppMarksAddCount(m, PP_MARK_CATCH, 0, 0, true, 900);
+  CHECK(ppMarkView(m, PP_MARK_CATCH, true, 1000).count == 1);
+  // A fresh streak after the mark has gone starts at what it is told, not at the old run.
+  ppMarksAddCount(m, PP_MARK_CATCH, 0, 1, true, 10000);
+  CHECK(ppMarkView(m, PP_MARK_CATCH, true, 10000).count == 1);
+  CHECK(frame(m, PP_MARK_CATCH, 10000) == 0);
 }
 
 static void testAnimationsOffIsAStillPicture()
@@ -229,6 +282,8 @@ int main()
   testRunCountsSpacedCatches();
   testFleeReplaysWithNoHold();
   testSpinKinds();
+  testDisk();
+  testGivenCount();
   testAnimationsOffIsAStillPicture();
   testExpireForgets();
   testFirstCatchReactsThenCooldown();

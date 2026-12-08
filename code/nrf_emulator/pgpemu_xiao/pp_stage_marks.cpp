@@ -12,28 +12,32 @@ struct MarkRule {
   bool counts;       // repeats add to the pill
   uint8_t still;     // the frame shown with animations off
   uint8_t linger;    // extra steps frame 1 stays up (the full puff)
+  uint8_t skip;      // steps a repeat skips while the mark is up (the disk's pop-in)
 };
 
 MarkRule ruleFor(PpMarkKind kind)
 {
   switch (kind) {
     case PP_MARK_CATCH: {
-      return {3, true, PP_MARK_HOLD_MS, true, 3, 0};
+      return {3, true, PP_MARK_HOLD_MS, true, 3, 0, 0};
     }
     case PP_MARK_FLEE: {
-      return {4 + kFleeLinger, false, 0, false, 1, kFleeLinger};
+      return {4 + kFleeLinger, false, 0, false, 1, kFleeLinger, 0};
     }
     case PP_MARK_SPIN: {
-      return {3, true, PP_MARK_HOLD_MS, true, 3, 0};
+      return {3, true, PP_MARK_HOLD_MS, true, 3, 0, 0};
     }
     case PP_MARK_SPIN_DOWN: {
-      return {3, false, 0, false, 1, 0};
+      return {3, false, 0, false, 1, 0, 0};
     }
     case PP_MARK_SPIN_HOLLOW: {
-      return {1, true, PP_MARK_HOLLOW_HOLD_MS, false, 1, 0};
+      return {1, true, PP_MARK_HOLLOW_HOLD_MS, false, 1, 0, 0};
+    }
+    case PP_MARK_DISK: {
+      return {PP_MARK_DISK_STEPS, false, 0, false, PP_MARK_DISK_POP + 2, 0, PP_MARK_DISK_POP};
     }
     default: {
-      return {0, false, 0, false, 0, 0};
+      return {0, false, 0, false, 0, 0, 0};
     }
   }
 }
@@ -125,7 +129,7 @@ void ppMarksAdd(PpMarks& marks, PpMarkKind kind, int16_t dx, bool animationsOn, 
   }
   if (showing) {
     // No hold: the same mark plays again where it was.
-    m.at = now;
+    m.at = now - static_cast<uint32_t>(r.skip) * PP_MARK_FRAME_MS;
     m.lastAt = now;
     return;
   }
@@ -138,6 +142,15 @@ void ppMarksAdd(PpMarks& marks, PpMarkKind kind, int16_t dx, bool animationsOn, 
   m.lastAt = now;
   m.count = runCount;
   m.dx = dx;
+}
+
+void ppMarksAddCount(PpMarks& marks, PpMarkKind kind, int16_t dx, uint8_t count, bool animationsOn, uint32_t now)
+{
+  if (kind >= PP_MARK_KINDS) {
+    return;
+  }
+  ppMarksAdd(marks, kind, dx, animationsOn, now);
+  marks.m[kind].count = count == 0 ? 1 : (count > PP_MARK_COUNT_MAX ? PP_MARK_COUNT_MAX : count);
 }
 
 PpMarkView ppMarkView(const PpMarks& marks, PpMarkKind kind, bool animationsOn, uint32_t now)

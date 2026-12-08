@@ -587,6 +587,15 @@ void ppStageMark(PpStage& st, PpMarkKind kind, uint32_t now)
   ppMarksAdd(st.marks, kind, dx, st.animationsOn, now);
 }
 
+void ppStageMarkCount(PpStage& st, PpMarkKind kind, uint8_t count, uint32_t now)
+{
+  if (st.base == PP_STAGE_EMPTY) {
+    return;
+  }
+  int16_t dx = (st.base == PP_STAGE_IDLE) ? wanderX(st, now) : 0;
+  ppMarksAddCount(st.marks, kind, dx, count, st.animationsOn, now);
+}
+
 void ppStageSetSign(PpStage& st, PpStageSign sign)
 {
   if (st.sign == sign) {

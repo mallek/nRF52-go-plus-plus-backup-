@@ -1176,6 +1176,22 @@ void ppGachiDrawPlaceholder(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t box
   gfx.print(num);
 }
 
+void ppGachiDrawDisk(Adafruit_GFX& gfx, int16_t cx, int16_t cy, int16_t r, uint8_t step)
+{
+  // A blue disk with a pale ring and a hub; one spoke turns a quarter each step.
+  gfx.fillCircle(cx, cy, r + 1, rgb(20, 30, 70));
+  gfx.fillCircle(cx, cy, r, rgb(60, 150, 230));
+  if (r >= 6) {
+    gfx.drawCircle(cx, cy, r - 2, rgb(200, 235, 255));
+  }
+  static const int8_t kDx[4] = {1, 0, -1, 0};
+  static const int8_t kDy[4] = {0, 1, 0, -1};
+  const uint8_t q = step & 3;
+  const int16_t reach = static_cast<int16_t>(r - 2);
+  gfx.drawLine(cx - kDx[q] * reach, cy - kDy[q] * reach, cx + kDx[q] * reach, cy + kDy[q] * reach, rgb(255, 255, 255));
+  gfx.fillCircle(cx, cy, r >= 6 ? 2 : 1, rgb(255, 255, 255));
+}
+
 void ppGachiDrawBerry(Adafruit_GFX& gfx, int16_t cx, int16_t cy, int16_t r)
 {
   if (r < 1) {
@@ -1374,8 +1390,19 @@ void drawPill(Adafruit_GFX& gfx, int16_t sw, int16_t sh, int16_t x, int16_t y, u
 {
   x = clampI(x, 1, static_cast<int16_t>(sw - 19));
   y = clampI(y, 1, static_cast<int16_t>(sh - 13));
-  gfx.fillRoundRect(x, y, 18, 12, 3, kMarkInk);
-  char text[3] = {'x', static_cast<char>('0' + (count > 9 ? 9 : count)), '\0'};
+  if (count > 99) {
+    count = 99;
+  }
+  const int16_t w = count > 9 ? 24 : 18;
+  x = clampI(x, 1, static_cast<int16_t>(sw - w - 1));
+  gfx.fillRoundRect(x, y, w, 12, 3, kMarkInk);
+  char text[4] = {'x', 0, 0, 0};
+  if (count > 9) {
+    text[1] = static_cast<char>('0' + count / 10);
+    text[2] = static_cast<char>('0' + count % 10);
+  } else {
+    text[1] = static_cast<char>('0' + count);
+  }
   gfx.setTextSize(1);
   gfx.setTextColor(kWhite);
   gfx.setCursor(x + 3, y + 2);
@@ -1453,9 +1480,33 @@ void drawFleeMark(Adafruit_GFX& gfx, int16_t sw, int16_t cx, int16_t headY, cons
   }
 }
 
-// A blue berry falls 40 px to the feet line, squashes for a step, then rests.
+const int16_t kDiskR = 9;
+
+// Where a spin's disk sits: an upper corner, on the roomier side of where the pet stood.
+void diskSpot(int16_t sw, int16_t side, int16_t& x, int16_t& y)
+{
+  x = side > 0 ? static_cast<int16_t>(sw - kDiskR - 6) : static_cast<int16_t>(kDiskR + 6);
+  y = static_cast<int16_t>(kDiskR + 6);
+}
+
+// The disk pops in over two steps, spins, and shrinks away over the last two.
+void drawDiskMark(Adafruit_GFX& gfx, int16_t sw, int16_t side, const PpMarkView& v)
+{
+  int16_t x = 0, y = 0;
+  diskSpot(sw, side, x, y);
+  int16_t r = kDiskR;
+  if (v.frame == 0 || v.frame == PP_MARK_DISK_STEPS - 1) {
+    r = 4;
+  } else if (v.frame == 1 || v.frame == PP_MARK_DISK_STEPS - 2) {
+    r = 7;
+  }
+  ppGachiDrawDisk(gfx, x, y, r, v.frame);
+}
+
+// A blue berry falls 40 px to the feet line, squashes for a step, then rests. With a disk
+// up it comes from the disk (fromX, fromY) instead.
 void drawSpinMark(Adafruit_GFX& gfx, int16_t sw, int16_t sh, int16_t mx, int16_t groundY, const PpMarkView& v,
-                  bool pillOnly)
+                  bool pillOnly, bool fromDisk = false, int16_t fromX = 0, int16_t fromY = 0)
 {
   const int16_t r = 7;
   int16_t x = clampI(mx, static_cast<int16_t>(r + 3), static_cast<int16_t>(sw - r - 4));
@@ -1472,8 +1523,16 @@ void drawSpinMark(Adafruit_GFX& gfx, int16_t sw, int16_t sh, int16_t mx, int16_t
     gfx.fillCircle(x, groundY - 12, 2, rgb(60, 170, 60));
   } else {
     int16_t cy = v.frame == 0 ? static_cast<int16_t>(rest - 40) : (v.frame == 1 ? static_cast<int16_t>(rest - 20) : rest);
-    gfx.fillCircle(x, cy, r + 1, kMarkInk);
-    ppGachiDrawBerry(gfx, x, cy, r);
+    int16_t bx = x;
+    if (fromDisk && v.frame == 0) {
+      bx = fromX;
+      cy = static_cast<int16_t>(fromY + kDiskR);
+    } else if (fromDisk && v.frame == 1) {
+      bx = static_cast<int16_t>((fromX + x) / 2);
+      cy = static_cast<int16_t>((fromY + kDiskR + rest) / 2);
+    }
+    gfx.fillCircle(bx, cy, r + 1, kMarkInk);
+    ppGachiDrawBerry(gfx, bx, cy, r);
   }
 }
 
@@ -1527,7 +1586,23 @@ void drawMarks(Adafruit_GFX& gfx, int16_t sw, int16_t sh, const PpStagePose& pos
         break;
       }
       case PP_MARK_SPIN: {
-        drawSpinMark(gfx, sw, sh, static_cast<int16_t>(cx + side * (g.halfW + 14)), g.groundY, v, pillsOnly);
+        // With the disk up, the berry leaves the disk.
+        const PpMarkView& disk = pose.marks[PP_MARK_DISK];
+        int16_t fromX = 0, fromY = 0;
+        const bool fromDisk = disk.frame != PP_MARK_GONE;
+        if (fromDisk) {
+          int16_t dcx = petCxFor(disk.dx, sw, sh, sprite, sized, scale, pose.sign);
+          int16_t dside = static_cast<int16_t>(g.right - (dcx + g.halfW)) >= static_cast<int16_t>(dcx - g.halfW) ? 1 : -1;
+          diskSpot(sw, dside, fromX, fromY);
+        }
+        drawSpinMark(gfx, sw, sh, static_cast<int16_t>(cx + side * (g.halfW + 14)), g.groundY, v, pillsOnly, fromDisk,
+                     fromX, fromY);
+        break;
+      }
+      case PP_MARK_DISK: {
+        if (!pillsOnly) {
+          drawDiskMark(gfx, sw, side, v);
+        }
         break;
       }
       case PP_MARK_FLEE: {

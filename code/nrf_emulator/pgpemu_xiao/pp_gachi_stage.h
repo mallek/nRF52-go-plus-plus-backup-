@@ -175,6 +175,8 @@ void ppStageSetSign(PpStage& st, PpStageSign sign);
 // A small event mark beside the pet, which keeps doing what it was doing. Anchored where
 // the pet stands now. Ignored with no pet. Shown only at home: not asleep, not in a moment.
 void ppStageMark(PpStage& st, PpMarkKind kind, uint32_t now);
+// The same, with the pill's count given (the catch streak).
+void ppStageMarkCount(PpStage& st, PpMarkKind kind, uint8_t count, uint32_t now);
 void ppStageStartPlay(PpStage& st, PpStageScene scene, uint32_t now);
 void ppStageStartEvolve(PpStage& st, uint32_t now);
 // Rich art only. What the pet does between events: it loops `role` (the plain stand when

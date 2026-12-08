@@ -87,5 +87,7 @@ void ppGachiDrawPlaceholder(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t box
 
 // A berry of radius r centred at (cx, cy).
 void ppGachiDrawBerry(Adafruit_GFX& gfx, int16_t cx, int16_t cy, int16_t r);
+// The disk of a spin, radius r centred at (cx, cy), at one step of its spin.
+void ppGachiDrawDisk(Adafruit_GFX& gfx, int16_t cx, int16_t cy, int16_t r, uint8_t step);
 
 #endif  // PP_HAS_DISPLAY
