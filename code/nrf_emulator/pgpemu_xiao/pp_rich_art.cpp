@@ -176,7 +176,10 @@ void ppRichArtBegin()
   Serial.print("Rich art: flash ");
   Serial.print(flashUp ? "ok" : "missing");
   Serial.print(", card ");
-  Serial.println(cardUp ? "ok" : "none");
+  Serial.print(cardUp ? "ok" : "none");
+  // The screen buffer and this art's buffers share the RAM: keep an eye on what is left.
+  Serial.print(", heap free ");
+  Serial.println(dbgHeapFree());
   begun = true;
   startStore();
 }
