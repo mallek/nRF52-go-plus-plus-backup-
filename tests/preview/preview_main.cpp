@@ -1699,6 +1699,20 @@ void renderT147Marks(uint8_t dexA, uint8_t dexDark) {
     ppStageMark(sg, PP_MARK_CATCH, t0 + 24000);
     tallHomeStage("t147_s3_catch_run_x3", st, l, sg, t0 + 24000 + 400);
   }
+  // A spin: the disk in the upper corner, and the berry on its way down from it. Beside
+  // it a catch streak of 37.
+  for (uint8_t f = 0; f < 3; ++f) {
+    PpStage sg;
+    ppStageInit(sg, t0);
+    ppStageSetBase(sg, PP_STAGE_IDLE, t0);
+    ppStageMarkCount(sg, PP_MARK_CATCH, 37, t0);
+    ppStageMark(sg, PP_MARK_DISK, t0 + 400);
+    static const uint32_t kBerryAt[3] = {1400, 1240, 1100};   // the berry at frame 0, 1, 3
+    ppStageMark(sg, PP_MARK_SPIN, t0 + kBerryAt[f]);
+    char name[40];
+    std::snprintf(name, sizeof(name), "t147_s3_disk_f%u", static_cast<unsigned>(f));
+    tallHomeStage(name, st, l, sg, t0 + 1420);
+  }
   // Animations off: the marks are still pictures.
   PpStage sg;
   ppStageInit(sg, t0);

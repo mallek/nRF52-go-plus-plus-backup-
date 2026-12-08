@@ -4,6 +4,7 @@
 #include <bluefruit.h>
 
 #include "pp_board.h"
+#include "pp_rich_art.h"
 
 int32_t ppBoardArmWake()
 {
@@ -27,6 +28,7 @@ void ppBoardPrepareSystemOff()
   pinMode(D17, OUTPUT);
   digitalWrite(D17, LOW);
 #endif
+  ppRichArtPowerDown();
 }
 
 void ppBoardRestoreWakeInputs()
@@ -36,6 +38,7 @@ void ppBoardRestoreWakeInputs()
   // Prepare held the shared panel and touch reset line low: release it.
   digitalWrite(D17, HIGH);
 #endif
+  ppRichArtResume();
 }
 
 void ppBoardBeforeBleBegin()

@@ -322,4 +322,28 @@ def build_pack(folder, cache_dir, fetch=None):
     pack = load_pack(folder)
     art = load_art(pack, cache_dir) if fetch is None else load_art(pack, cache_dir, fetch)
     _check_caps(pack, art)
-    return pack, write_pack(pack, art)
+    return pack, write_pack(pack, art, extra_sections=rich_art_sections(pack))
+
+
+RICH_SETS = {"pmd": "pmd"}    # art source -> the name of its rich art set on a card
+
+
+def rich_art_sections(pack):
+    """The RART section of a pack whose art source has rich art on a card: the set's name
+    and each creature's number in it (tools/packs/rich_art.py makes the card files).
+    char set[8], u16 count, u16 zero, then count x (u16 creature id, u16 number)."""
+    art_set = RICH_SETS.get(pack.source)
+    if art_set is None:
+        return []
+    rows = [(c.id, c.art[pack.source]) for c in pack.creatures
+            if isinstance(c.art.get(pack.source), int) and 0 <= c.art[pack.source] <= 0xFFFF]
+    if not rows:
+        return []
+    return [(b"RART", rart_blob(art_set, rows))]
+
+
+def rart_blob(art_set, rows):
+    blob = _ascii(art_set, 8) + struct.pack("<HH", len(rows), 0)
+    for cid, number in rows:
+        blob += struct.pack("<HH", cid, number)
+    return blob

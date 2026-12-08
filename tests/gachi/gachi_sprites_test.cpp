@@ -85,9 +85,18 @@ static void testIdleOnlyCreatureAnswersIdleForEverything() {
   for (uint8_t a = 0; a < PP_SANIM_COUNT; ++a) {
     CHECK(ppGachiSpriteAnim(nub, (PpStageAnim)a) == idle);
   }
+  // A pack sprite has no rich art roles: whatever the caller's struct held, they are
+  // cleared, so nothing reads a stale pointer.
+  static const uint16_t kJunk[1] = {5};
   PpStageTimings t;
+  for (uint8_t r = 0; r < PP_ROLE_COUNT; ++r) {
+    t.role[r] = {7, kJunk};
+  }
   ppGachiSpriteTimings(nub, t);
   CHECK(t.anim[PP_SANIM_IDLE].frames == 2 && t.anim[PP_SANIM_HOP].frames == 0);
+  for (uint8_t r = 0; r < PP_ROLE_COUNT; ++r) {
+    CHECK(t.role[r].frames == 0 && t.role[r].ms == nullptr);
+  }
   ppGachiSpriteTimings(nullptr, t);
   CHECK(t.anim[PP_SANIM_IDLE].frames == 0);
 }
@@ -119,11 +128,15 @@ static void testPackFitScale() {
   CHECK(reach > 0 && above > 0);
   uint8_t s = ppGachiPackFitScale(standin, 156, 147);
   CHECK(s >= 1 && s <= 8);
-  CHECK(2 * reach * s <= 156 && above * s <= 147);
-  CHECK(s == 8 || 2 * reach * (s + 1) > 156 || above * (s + 1) > 147);
-  // Exactly fitting boxes keep the scale; one pixel less drops it.
+  // The height may run one art pixel (s screen pixels) over the box; the width may not.
+  CHECK(2 * reach * s <= 156 && above * s <= 147 + s);
+  CHECK(s == 8 || 2 * reach * (s + 1) > 156 || above * (s + 1) > 147 + (s + 1));
+  // Exactly fitting boxes keep the scale; one pixel less across drops it.
   CHECK(ppGachiPackFitScale(standin, static_cast<int16_t>(2 * reach * s), static_cast<int16_t>(above * s)) == s);
   CHECK(ppGachiPackFitScale(standin, static_cast<int16_t>(2 * reach * s - 1), 147) < s);
+  // A box one art pixel short in height keeps the scale; one screen pixel less than that drops it.
+  CHECK(ppGachiPackFitScale(standin, static_cast<int16_t>(2 * reach * s), static_cast<int16_t>(above * s - s)) == s);
+  CHECK(ppGachiPackFitScale(standin, static_cast<int16_t>(2 * reach * s), static_cast<int16_t>(above * s - s - 1)) < s);
   // Nothing fits a box smaller than the art at 1x.
   CHECK(ppGachiPackFitScale(standin, 1, 1) == 0);
 }

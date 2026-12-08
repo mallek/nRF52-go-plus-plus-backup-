@@ -11,6 +11,40 @@
 enum PpStageBase : uint8_t { PP_STAGE_EMPTY, PP_STAGE_IDLE, PP_STAGE_ASLEEP, PP_STAGE_SIGN };
 enum PpStageSign : uint8_t { PP_SIGN_NONE, PP_SIGN_BOX_FULL, PP_SIGN_NO_BALLS, PP_SIGN_BAG_FULL };
 enum PpStageAnim : uint8_t { PP_SANIM_IDLE, PP_SANIM_HOP, PP_SANIM_SLEEP, PP_SANIM_EAT, PP_SANIM_WALK, PP_SANIM_COUNT };
+// What an animation means. Rich art (the tall screen, read from the art store) holds a
+// pool of animations for each role and the stage asks for a role, not a name. A pet
+// without rich art has no role timings: the five PpStageAnim slots are used, as before.
+enum PpAnimRole : uint8_t {
+  PP_ROLE_IDLE,     // standing; all eight facings
+  PP_ROLE_WALK,     // moving to a new spot; all eight facings
+  PP_ROLE_JUMP,     // a hop on its own
+  PP_ROLE_FIDGET,   // between idles, for life
+  PP_ROLE_PLAY,     // the play chase, once the toy is caught
+  PP_ROLE_HAPPY,    // a win, fed, the catcher is ready
+  PP_ROLE_ALERT,    // a Pokemon is nearby
+  PP_ROLE_SAD,      // kept in the art; nothing asks for it yet
+  PP_ROLE_FAINT,    // a lost match
+  PP_ROLE_EAT,
+  PP_ROLE_REFUSE,   // fed or played with while full
+  PP_ROLE_SLEEP,
+  PP_ROLE_WAKE,
+  PP_ROLE_WAIT,     // stopped by a sign
+  PP_ROLE_EVOLVE,   // kept in the art; nothing asks for it yet
+  // The catch streak's ladder. Exact lists: nothing drawn from behind.
+  PP_ROLE_CHEER,    // a small yes
+  PP_ROLE_SHOWOFF,  // showing off
+  PP_ROLE_BIG,      // the big one
+  PP_ROLE_SAD_BIG,  // a long sad, for a long streak lost
+  PP_ROLE_COUNT,
+  PP_ROLE_NONE = 0xFF
+};
+// Facings of rich art, in the art's own order: 0 toward the viewer, then turning to the
+// pet's left (the viewer's right): 2 faces right, 4 faces away, 6 faces left.
+static constexpr uint8_t PP_FACING_FRONT = 0;
+static constexpr uint8_t PP_FACING_RIGHT = 2;
+static constexpr uint8_t PP_FACING_LEFT = 6;
+static constexpr uint8_t PP_FACING_COUNT = 8;
+
 enum PpStageScene : uint8_t {
   PP_SCENE_MEADOW, PP_SCENE_BEACH, PP_SCENE_FOREST, PP_SCENE_CAMP_NIGHT,   // the four play scenes
   PP_SCENE_MEADOW_NIGHT,                                                  // home while not connected
@@ -56,7 +90,10 @@ static constexpr uint32_t PP_STAGE_CARD_WALK_MS = 1200;
 static constexpr int16_t PP_STAGE_WALK_SPAN = 60;   // how far left and right of centre the walk goes, on a 240 wide stage
 
 struct PpAnimTiming { uint8_t frames; const uint16_t* ms; };   // frames == 0: this pet has no such animation
-struct PpStageTimings { PpAnimTiming anim[PP_SANIM_COUNT]; };
+// role: the animation now chosen for each role of a pet with rich art (frames 0: none,
+// use the slot). The caller may change a role's entry only while the last pose did not
+// show that role.
+struct PpStageTimings { PpAnimTiming anim[PP_SANIM_COUNT]; PpAnimTiming role[PP_ROLE_COUNT]; };
 
 struct PpStagePose {
   PpStageScene scene;
@@ -64,6 +101,10 @@ struct PpStagePose {
   bool oldForm;         // evolve flicker: draw the form the pet is leaving
   PpStageAnim anim;     // already resolved: never an animation with 0 frames unless Idle itself has none
   uint8_t frame;
+  // Rich art: when role is not PP_ROLE_NONE, `frame` counts in that role's animation and
+  // `anim` is what to draw if the rich animation cannot be had (its frame taken modulo).
+  uint8_t role;         // a PpAnimRole
+  uint8_t facing;       // a PP_FACING_ value; mirror turns right into left
   int16_t dx, dy;       // offset from the centre of the ground line, 240-wide units; dy negative is up
   bool mirror;          // drawn facing the other way
   bool tipped;          // lying on its side (Flop)
@@ -108,6 +149,18 @@ struct PpStage {
   uint32_t wanderAt;
   uint32_t wanderDur;
   int16_t wanderFromX, wanderToX;
+  uint8_t wanderFacing;  // rich art: where the pet looks while it stands
+  uint8_t wanderLast;    // rich art: the beat before this one
+  // Rich art: the stance between events, and a role played once on top of it.
+  uint8_t stanceRole;    // a PpAnimRole
+  bool stanceStroll;
+  uint8_t playRole;      // PP_ROLE_NONE: nothing playing
+  uint8_t playTimes;
+  bool playStarted;      // the first pose after the call starts it (it needs the timings)
+  uint32_t playAt;
+  uint32_t playDur;
+  uint8_t pendRole;      // waiting for the one playing; PP_ROLE_NONE: none
+  uint8_t pendTimes;
 };
 
 void ppStageInit(PpStage& st, uint32_t now);                    // EMPTY, animations on, nothing playing
@@ -122,8 +175,20 @@ void ppStageSetSign(PpStage& st, PpStageSign sign);
 // A small event mark beside the pet, which keeps doing what it was doing. Anchored where
 // the pet stands now. Ignored with no pet. Shown only at home: not asleep, not in a moment.
 void ppStageMark(PpStage& st, PpMarkKind kind, uint32_t now);
+// The same, with the pill's count given (the catch streak).
+void ppStageMarkCount(PpStage& st, PpMarkKind kind, uint8_t count, uint32_t now);
 void ppStageStartPlay(PpStage& st, PpStageScene scene, uint32_t now);
 void ppStageStartEvolve(PpStage& st, uint32_t now);
+// Rich art only. What the pet does between events: it loops `role` (the plain stand when
+// it has no such animation), and strolls or stays where it is. After Init: PP_ROLE_IDLE,
+// strolling. A change starts the idle beat again from a short stand; the same stance
+// again changes nothing.
+void ppStageSetStance(PpStage& st, PpAnimRole role, bool stroll, uint32_t now);
+// Rich art only. Plays `role`'s animation `times` times where the pet stands (0 counts as
+// once), then goes back to the stance. If one is already playing this one waits for it,
+// and only the newest waiting one is kept. Ignored unless the base is IDLE with
+// animations on and no moment; dropped when the pet has no animation for the role.
+void ppStagePlayRole(PpStage& st, PpAnimRole role, uint8_t times, uint32_t now);
 // The screen has just been lit: an idle pet sets off on a walk, so a short glance sees it move.
 void ppStageNudge(PpStage& st, uint32_t now);
 PpStageProp ppStagePropFor(PpStageScene scene);

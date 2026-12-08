@@ -39,6 +39,8 @@
 #define PP_HAS_DEVICE_ANIMS 0
 #define PP_HAS_SCREEN_BUFFER 1
 #define PP_HAS_BATTERY_GAUGE 1
+// The 2 MB flash chip and the display board's card socket: the pet's rich art (pp_rich_art.h).
+#define PP_HAS_RICH_ART 1
 // No LED: the old LED pin is the touch interrupt, so nothing may drive it.
 #define PP_LED_PHYSICAL_COUNT 0
 #define PP_HAS_FEEDBACK_LED 0
@@ -75,6 +77,10 @@
 #define PP_CHARGE_RAW_PIN 17
 #define PP_BATTERY_SAMPLE_MS 2000UL
 
+#endif
+
+#ifndef PP_HAS_RICH_ART
+#define PP_HAS_RICH_ART 0
 #endif
 
 // System OFF helpers (pp_board_power.cpp). Arm wakes on every button the board has and

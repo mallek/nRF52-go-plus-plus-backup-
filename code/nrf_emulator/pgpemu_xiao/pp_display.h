@@ -43,6 +43,14 @@
 // flicker: a tap anywhere closes or skips it, as A does.
 void ppDisplayBegin();
 void ppDisplayUpdate();
+// Test commands typed over serial. True when `cmd` was one of them:
+//   pet <id> [s]      the pet becomes creature <id> of the active pack (s: shiny)
+//   art <number> [s]  the pet's rich art is read from this number of the pack's art set
+//   art off           back to the number the pack names
+//   demo | demo off   plays a fixed 75 s script of GO events on the 1.47 stage (rich art
+//                     only): for a recording. Nothing in it reaches the game or the save,
+//                     and no identity name is shown while it runs.
+bool ppDisplayDebugCommand(const char* cmd);
 void ppDisplayOnEvent(PpFeedbackEvent event);
 void ppDisplayOnFactoryReset();
 // The disconnected System OFF timer, so the screen can show a countdown.

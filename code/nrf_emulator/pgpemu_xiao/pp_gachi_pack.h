@@ -56,6 +56,9 @@ struct PpPack {                    // an opened pack; small, copied by value
   uint32_t creaturesAt; uint16_t creatureStride;
   uint32_t linesAt;     uint16_t lineStride;
   uint32_t spritesAt;   uint16_t spriteStride; uint16_t spriteCount;
+  // Optional: where the creatures' rich art is found on a card (pp_gachi_art.h).
+  char richSet[PP_PACK_ID_MAX + 1];  // "" when the pack names none
+  uint32_t richAt; uint16_t richCount;
 };
 
 struct PpCreature {
@@ -74,6 +77,9 @@ struct PpPackLine { uint8_t baseId; uint8_t finalId; bool starter; };
 void ppPackClear(PpPack& out);                                             // ok = false, counts 0, empty strings
 PpPackError ppPackOpen(const PpPackSource& src, PpPack& out);              // out is cleared on any error
 bool ppPackCreatureAt(const PpPack& p, uint8_t index, PpCreature& out);    // table order; false past the end
+// The number of a creature's rich art in the pack's art set (p.richSet). False when the
+// pack names no set or has no number for it.
+bool ppPackRichArt(const PpPack& p, uint8_t creatureId, uint16_t& number);
 bool ppPackCreatureById(const PpPack& p, uint8_t id, PpCreature& out);     // false for id 0 or unknown
 int16_t ppPackCreatureIndex(const PpPack& p, uint8_t id);                  // -1 when unknown
 bool ppPackLineAt(const PpPack& p, uint8_t line, PpPackLine& out);

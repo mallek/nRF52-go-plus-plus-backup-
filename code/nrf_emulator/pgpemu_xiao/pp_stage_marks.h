@@ -11,11 +11,12 @@
 #include "pp_anim_logic.h"
 
 enum PpMarkKind : uint8_t {
-  PP_MARK_CATCH,        // a cream ball with a teal band, beside the head; holds, counts the run
+  PP_MARK_CATCH,        // a red and white ball in the upper left corner; holds, counts the run
   PP_MARK_FLEE,         // a puff above the head that lingers, then breaks up; a repeat replays it
   PP_MARK_SPIN,         // a berry falls to the feet line; holds, counts the run
   PP_MARK_SPIN_DOWN,    // a turned-down spin: a hollow ring on the grass; no hold
   PP_MARK_SPIN_HOLLOW,  // a spin with the pantry full: a hollow berry; holds 1 s
+  PP_MARK_DISK,         // a spin: a disk right of the ball pops in, spins, fades; no hold
   PP_MARK_KINDS
 };
 
@@ -24,14 +25,17 @@ static constexpr uint32_t PP_MARK_HOLD_MS = 4000;
 // Catches (or spins) less than this apart are one run: each new mark's pill counts the run.
 static constexpr uint32_t PP_MARK_RUN_MS = 30000;
 static constexpr uint32_t PP_MARK_HOLLOW_HOLD_MS = 1000;
-static constexpr uint8_t PP_MARK_COUNT_MAX = 9;
+static constexpr uint8_t PP_MARK_COUNT_MAX = 99;
+// The disk: two steps to pop in, sixteen spinning, two to fade.
+static constexpr uint8_t PP_MARK_DISK_POP = 2;
+static constexpr uint8_t PP_MARK_DISK_STEPS = 20;
 static constexpr uint8_t PP_MARK_GONE = 0xFF;
 
 struct PpMark {
   bool live;
   uint32_t at;       // when the pop-in began
   uint32_t lastAt;   // the last event of this kind
-  uint8_t count;     // 1..9, this kind's run so far; the pill shows from 2
+  uint8_t count;     // 1..99, this kind's run so far; the pill shows from 2
   int16_t dx;        // where the pet stood at the spawn (stage units); the mark stays there
   uint32_t runAt;    // the last event of the run
 };
@@ -53,6 +57,9 @@ void ppMarksInit(PpMarks& marks);
 // PP_MARK_RUN_MS of the last one pops in again with the run's count. A mark with no hold
 // replays from the start.
 void ppMarksAdd(PpMarks& marks, PpMarkKind kind, int16_t dx, bool animationsOn, uint32_t now);
+// The same, but the caller says what the pill counts (1..99, clamped): the mark's own run
+// is not used.
+void ppMarksAddCount(PpMarks& marks, PpMarkKind kind, int16_t dx, uint8_t count, bool animationsOn, uint32_t now);
 // The frame at `now`: the pop-in steps 80 ms each, then the held frame until the hold ends.
 // With animations off a mark is one still picture for its hold.
 PpMarkView ppMarkView(const PpMarks& marks, PpMarkKind kind, bool animationsOn, uint32_t now);

@@ -78,6 +78,9 @@ void ppPackClear(PpPack& out) {
   out.spritesAt = 0;
   out.spriteStride = 0;
   out.spriteCount = 0;
+  out.richSet[0] = 0;
+  out.richAt = 0;
+  out.richCount = 0;
 }
 
 static void copyText(char* dst, const uint8_t* src, uint8_t max) {
@@ -164,7 +167,7 @@ static PpPackError openChecked(const PpPackSource& src, PpPack& out) {
   if (!inside(HEADER_SIZE, (uint64_t)DIR_ENTRY * secCount, src.length)) {
     return PP_PACK_BAD_LAYOUT;
   }
-  uint32_t crtrOff = 0, crtrLen = 0, sprtOff = 0, sprtLen = 0;
+  uint32_t crtrOff = 0, crtrLen = 0, sprtOff = 0, sprtLen = 0, rartOff = 0, rartLen = 0;
   bool haveCrtr = false, haveSprt = false;
   for (uint32_t i = 0; i < secCount; ++i) {
     uint8_t e[DIR_ENTRY];
@@ -179,6 +182,8 @@ static PpPackError openChecked(const PpPackSource& src, PpPack& out) {
       crtrOff = off; crtrLen = len; haveCrtr = true;
     } else if (e[0] == 'S' && e[1] == 'P' && e[2] == 'R' && e[3] == 'T' && !haveSprt) {
       sprtOff = off; sprtLen = len; haveSprt = true;
+    } else if (e[0] == 'R' && e[1] == 'A' && e[2] == 'R' && e[3] == 'T' && rartLen == 0) {
+      rartOff = off; rartLen = len;
     }
   }
   if (!haveCrtr || !haveSprt) {
@@ -265,6 +270,19 @@ static PpPackError openChecked(const PpPackSource& src, PpPack& out) {
   out.spritesAt = sprtOff + 4;
   out.spriteStride = sSize;
   out.spriteCount = sCount;
+  // RART: char set[8], u16 count, u16 zero, then count x (u16 creature id, u16 number).
+  // A section that does not add up is left out: the pack still plays, without rich art.
+  if (rartLen >= 12) {
+    uint8_t rh[12];
+    if (src.read(src.ctx, rartOff, rh, 12)) {
+      uint16_t n = rd16(rh + 8);
+      if (rh[0] != 0 && 12ull + 4ull * n <= rartLen) {
+        copyText(out.richSet, rh, PP_PACK_ID_MAX);
+        out.richAt = rartOff + 12;
+        out.richCount = n;
+      }
+    }
+  }
   return PP_PACK_OK;
 }
 
@@ -284,6 +302,23 @@ static bool readCreatureRec(const PpPack& p, uint8_t index, uint8_t* rec) {
     return false;
   }
   return p.src.read(p.src.ctx, p.creaturesAt + (uint32_t)index * p.creatureStride, rec, CREATURE_REC);
+}
+
+bool ppPackRichArt(const PpPack& p, uint8_t creatureId, uint16_t& number) {
+  if (!p.ok || p.richSet[0] == 0 || creatureId == 0) {
+    return false;
+  }
+  for (uint16_t i = 0; i < p.richCount; ++i) {
+    uint8_t r[4];
+    if (!p.src.read(p.src.ctx, p.richAt + 4u * i, r, 4)) {
+      return false;
+    }
+    if (rd16(r) == creatureId) {
+      number = rd16(r + 2);
+      return true;
+    }
+  }
+  return false;
 }
 
 bool ppPackCreatureAt(const PpPack& p, uint8_t index, PpCreature& out) {

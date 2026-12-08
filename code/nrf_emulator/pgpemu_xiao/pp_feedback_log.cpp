@@ -3,6 +3,7 @@
 #include <InternalFileSystem.h>
 #include <string.h>
 
+#include "pp_display.h"
 #include "pp_feedback_log.h"
 #include "pp_feedback_log_store.h"
 
@@ -205,10 +206,10 @@ static void handleCommand(const char* cmd, uint32_t nowMs)
   } else if (strcmp(cmd, "flush") == 0) {
     writeFile();
     Serial.println("Feedback log: flushed");
-  } else if (cmd[0] != '\0') {
+  } else if (cmd[0] != '\0' && !ppDisplayDebugCommand(cmd)) {
     Serial.print("Feedback log: unknown command '");
     Serial.print(cmd);
-    Serial.println("' (dump | clear | flush)");
+    Serial.println("' (dump | clear | flush | pet <id> [s] | art <number> [s] | art off | demo | demo off)");
   }
 }
 

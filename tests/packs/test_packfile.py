@@ -118,6 +118,18 @@ def test_unknown_section_is_skipped():
     assert len(data) % 4 == 0
 
 
+def test_rich_art_section():
+    from packfile import rart_blob, rich_art_sections
+    from table import Creature, Pack
+    assert rich_art_sections(load_pack(STANDIN)) == []          # shapes have no rich art
+    pack = Pack("x", "poke", "POKE", "pmd", {}, [Creature(1, "A", 5, 0, True, {"pmd": 25}),
+                                                 Creature(2, "B", 5, 0, False, {"pmd": 1007})])
+    (tag, blob), = rich_art_sections(pack)
+    assert tag == b"RART"
+    assert blob == b"pmd" + bytes(5) + bytes([2, 0, 0, 0, 1, 0, 25, 0, 2, 0, 0xEF, 0x03])
+    assert rart_blob("pmd", [(1, 25)])[8:10] == bytes([1, 0])
+
+
 def test_build_is_deterministic():
     assert build_pack(STANDIN, None)[1] == build_pack(STANDIN, None)[1]
 
