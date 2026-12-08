@@ -51,6 +51,9 @@ void ppDisplayUpdate();
 //                     only): for a recording. Nothing in it reaches the game or the save,
 //                     and no identity name is shown while it runs.
 bool ppDisplayDebugCommand(const char* cmd);
+// The scripted demo can play now: the 1.47 home stage, a pet with rich art, Animations on.
+// The settings menu shows its Demo row only then.
+bool ppDisplayDemoAvailable();
 void ppDisplayOnEvent(PpFeedbackEvent event);
 void ppDisplayOnFactoryReset();
 // The disconnected System OFF timer, so the screen can show a countdown.

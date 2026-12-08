@@ -27,7 +27,8 @@ enum PpTrackState : uint8_t {
 enum : uint8_t {
   PP_TF_STAND = 1,      // a stance that stays put (no stroll)
   PP_TF_NO_ALERT = 2,   // in this stance a nearby Pokemon gets no "!"
-  PP_TF_NO_SPIN = 4     // in this stance a spin gets no reaction from the pet
+  PP_TF_NO_SPIN = 4,    // in this stance a spin gets no reaction from the pet
+  PP_TF_FLOP = 8        // a broken streak with nothing sad to play: the plain flop
 };
 
 struct PpTrackPlay {

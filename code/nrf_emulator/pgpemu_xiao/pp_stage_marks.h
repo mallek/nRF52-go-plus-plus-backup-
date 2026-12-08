@@ -53,7 +53,7 @@ struct PpMarkView {
 
 void ppMarksInit(PpMarks& marks);
 // An event of this kind. A held mark that is still showing keeps its place and its pop-in:
-// the count goes up (to 9) and the hold restarts. After it has gone, a counted kind within
+// the count goes up (to 99) and the hold restarts. After it has gone, a counted kind within
 // PP_MARK_RUN_MS of the last one pops in again with the run's count. A mark with no hold
 // replays from the start.
 void ppMarksAdd(PpMarks& marks, PpMarkKind kind, int16_t dx, bool animationsOn, uint32_t now);

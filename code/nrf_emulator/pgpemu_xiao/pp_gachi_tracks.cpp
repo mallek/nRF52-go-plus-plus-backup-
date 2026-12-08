@@ -145,5 +145,8 @@ PpTrackPlay ppTrackResolve(const PpTrack* track, PpTrackState state, uint32_t ro
       return out;
     }
   }
+  if (state == PP_TS_BROKEN_SMALL || state == PP_TS_BROKEN_BIG || state == PP_TS_BROKEN_FAINT) {
+    out.flags = PP_TF_FLOP;
+  }
   return out;
 }

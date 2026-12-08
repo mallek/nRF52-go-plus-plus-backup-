@@ -208,6 +208,8 @@ void ppStageShowPill(PpStage& st, uint32_t now);
 // micros()). A pure function. `current` out of range: any of the `count`.
 uint8_t ppStageNextLocation(uint8_t current, uint8_t count, uint32_t seed);
 void ppStageCancel(PpStage& st);                                // drops the reaction and the moment
+// Drops a role being played once and one waiting (ppStagePlayRole), nothing else.
+void ppStageDropPlay(PpStage& st);
 uint32_t ppStageReactionMs(PpPetReaction reaction);             // lengths from Global Constraints; NONE is 0
 bool ppStageBusy(const PpStage& st, uint32_t now);              // a reaction or moment is still playing
 bool ppStageMomentDone(const PpStage& st, uint32_t now);        // a moment was started and its time has passed

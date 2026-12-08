@@ -7,6 +7,7 @@
 // answer from. The preview code sets these before it builds a menu view.
 extern PpGachiState gStubGachi;
 extern bool gStubGachiEnabled;
+extern bool gStubDemoAvailable;                  // the Demo row of PokeGachi > Settings shows
 
 // The packs the menu lists (the pack list page, the Pack row, "no pack"). The active pack the
 // drawing code reads is the real one set through ppGachiSetActivePack; these only feed the menu.

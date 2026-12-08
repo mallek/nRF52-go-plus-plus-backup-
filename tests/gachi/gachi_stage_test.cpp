@@ -1347,6 +1347,16 @@ static void testPlayRoleIgnored()
   ppStagePlayRole(st, PP_ROLE_JUMP, 2, 200);
   ppStageSetBase(st, PP_STAGE_ASLEEP, 210);
   CHECK(!ppStageBusy(st, 220));
+  // Dropping the play alone (another pet's art came in) leaves a reaction be.
+  PpStage dp;
+  idleStage(dp, 0);
+  ppStagePlayRole(dp, PP_ROLE_JUMP, 2, 100);
+  ppStagePlayRole(dp, PP_ROLE_HAPPY, 1, 110);
+  ppStageDropPlay(dp);
+  CHECK(!ppStageBusy(dp, 120) && rat(dp, 150).role != PP_ROLE_JUMP && rat(dp, 2000).role != PP_ROLE_HAPPY);
+  ppStageReact(dp, PP_REACT_BUBBLE, 3000);
+  ppStageDropPlay(dp);
+  CHECK(ppStageBusy(dp, 3100) && dp.reaction == PP_REACT_BUBBLE);
   // A reaction takes over from a played role.
   PpStage r;
   idleStage(r, 0);
