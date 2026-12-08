@@ -151,6 +151,16 @@ struct PpStage {
   int16_t wanderFromX, wanderToX;
   uint8_t wanderFacing;  // rich art: where the pet looks while it stands
   uint8_t wanderLast;    // rich art: the beat before this one
+  // Rich art: the stance between events, and a role played once on top of it.
+  uint8_t stanceRole;    // a PpAnimRole
+  bool stanceStroll;
+  uint8_t playRole;      // PP_ROLE_NONE: nothing playing
+  uint8_t playTimes;
+  bool playStarted;      // the first pose after the call starts it (it needs the timings)
+  uint32_t playAt;
+  uint32_t playDur;
+  uint8_t pendRole;      // waiting for the one playing; PP_ROLE_NONE: none
+  uint8_t pendTimes;
 };
 
 void ppStageInit(PpStage& st, uint32_t now);                    // EMPTY, animations on, nothing playing
@@ -167,6 +177,16 @@ void ppStageSetSign(PpStage& st, PpStageSign sign);
 void ppStageMark(PpStage& st, PpMarkKind kind, uint32_t now);
 void ppStageStartPlay(PpStage& st, PpStageScene scene, uint32_t now);
 void ppStageStartEvolve(PpStage& st, uint32_t now);
+// Rich art only. What the pet does between events: it loops `role` (the plain stand when
+// it has no such animation), and strolls or stays where it is. After Init: PP_ROLE_IDLE,
+// strolling. A change starts the idle beat again from a short stand; the same stance
+// again changes nothing.
+void ppStageSetStance(PpStage& st, PpAnimRole role, bool stroll, uint32_t now);
+// Rich art only. Plays `role`'s animation `times` times where the pet stands (0 counts as
+// once), then goes back to the stance. If one is already playing this one waits for it,
+// and only the newest waiting one is kept. Ignored unless the base is IDLE with
+// animations on and no moment; dropped when the pet has no animation for the role.
+void ppStagePlayRole(PpStage& st, PpAnimRole role, uint8_t times, uint32_t now);
 // The screen has just been lit: an idle pet sets off on a walk, so a short glance sees it move.
 void ppStageNudge(PpStage& st, uint32_t now);
 PpStageProp ppStagePropFor(PpStageScene scene);

@@ -5,6 +5,7 @@
 // Or all host tests: bash tests/run.sh
 
 #include <cstdio>
+#include <initializer_list>
 
 #include "pp_gachi_stage.h"
 
@@ -1075,6 +1076,7 @@ static PpStageTimings richFixture()
 }
 
 static const PpStageTimings RT = richFixture();
+static const uint32_t OLD_WANDER_HASH = 3372343683u;
 
 static PpStagePose rat(PpStage& st, uint32_t now)
 {
@@ -1097,83 +1099,246 @@ static void testNoRolesWithoutRichArt()
   CHECK(at(st, 61100).role == PP_ROLE_NONE);
 }
 
-static void testRichIdleBeats()
+static uint32_t totalOf(const PpAnimTiming& t)
 {
-  // With rich art the pet breathes while it stands, looks around, strolls, fidgets and hops.
+  uint32_t sum = 0;
+  for (uint8_t i = 0; i < t.frames; ++i) {
+    sum += t.ms[i];
+  }
+  return sum;
+}
+
+// The fixture plus the streak ladder's roles.
+static PpStageTimings ladderFixture()
+{
+  PpStageTimings t = richFixture();
+  t.role[PP_ROLE_SHOWOFF] = {6, kRFidget};
+  t.role[PP_ROLE_BIG] = {4, kRHappy};
+  return t;
+}
+
+static const PpStageTimings LT = ladderFixture();
+
+static PpStagePose lat(PpStage& st, uint32_t now)
+{
+  PpStagePose p = {};
+  ppStagePose(st, LT, now, p);
+  return p;
+}
+
+static void testOldWanderUnchanged()
+{
+  // Without rich art the idle wander is what it always was: this number was recorded
+  // before the calm idle was written.
   PpStage st;
   idleStage(st, 1000);
+  st.rng = 7;
+  uint32_t h = 2166136261u;
+  for (uint32_t t = 1000; t < 61000; t += 100) {
+    PpStagePose p = at(st, t);
+    for (uint32_t v : {(uint32_t)p.anim, (uint32_t)p.frame, (uint32_t)(uint16_t)p.dx, (uint32_t)p.mirror}) {
+      h = (h ^ v) * 16777619u;
+    }
+  }
+  if (h != OLD_WANDER_HASH) {
+    std::printf("old wander hash is %uu\n", h);
+  }
+  CHECK(h == OLD_WANDER_HASH);
+}
+
+static void testCalmIdle()
+{
+  // With rich art the pet strolls and rests, and sometimes sits a rest out. Nothing else:
+  // no looks, fidgets or hops out of nowhere.
+  PpStage st;
+  idleStage(st, 1000);
+  st.rng = 4242;
   PpStagePose p = rat(st, 1000);
   CHECK(p.role == PP_ROLE_IDLE && p.facing == PP_FACING_FRONT && p.dx == 0);
   bool sawRole[PP_ROLE_COUNT] = {};
-  bool sawLook = false;
   bool sawIdleFrame[3] = {};
   uint8_t lastRole = PP_ROLE_NONE;
-  int fidgetRuns = 0;
-  int jumpRuns = 0;
-  int walkRuns = 0;
-  for (uint32_t t = 1000; t < 1000 + 20u * 60u * 1000u; t += 20) {
+  int changes = 0;
+  for (uint32_t t = 1000; t < 121000; t += 80) {
     p = rat(st, t);
-    CHECK(p.role != PP_ROLE_NONE);            // always drawn from the rich art
-    CHECK(p.role < PP_ROLE_COUNT);
-    sawRole[p.role] = true;
+    CHECK(p.role == PP_ROLE_IDLE || p.role == PP_ROLE_WALK || p.role == PP_ROLE_WAIT);
     CHECK(p.dx >= -PP_STAGE_WALK_SPAN && p.dx <= PP_STAGE_WALK_SPAN);
+    if (p.role < PP_ROLE_COUNT) {
+      sawRole[p.role] = true;
+    }
     if (p.role == PP_ROLE_IDLE) {
-      CHECK(p.frame < 3);
+      CHECK(p.facing == PP_FACING_FRONT && p.frame < 3);
       sawIdleFrame[p.frame] = true;
-      if (p.facing != PP_FACING_FRONT) {
-        sawLook = true;
-        CHECK(p.facing == 1 || p.facing == 7 || p.facing == PP_FACING_RIGHT || p.facing == PP_FACING_LEFT);
-      }
     } else if (p.role == PP_ROLE_WALK) {
-      CHECK(p.facing == PP_FACING_RIGHT);     // mirror says which way
-      CHECK(p.frame < 4);
-    } else {
-      CHECK(p.facing == PP_FACING_FRONT);
+      CHECK(p.facing == PP_FACING_RIGHT && p.frame < 4);
     }
     if (p.role != lastRole) {
-      // A stroll is followed by a stand: never straight into a fidget or a hop.
       if (lastRole == PP_ROLE_WALK) {
-        CHECK(p.role == PP_ROLE_IDLE);
+        CHECK(p.role != PP_ROLE_WALK);
       }
-      if (p.role == PP_ROLE_FIDGET) {
-        ++fidgetRuns;
-      } else if (p.role == PP_ROLE_JUMP) {
-        ++jumpRuns;
-      } else if (p.role == PP_ROLE_WALK) {
-        ++walkRuns;
-      }
+      ++changes;
       lastRole = p.role;
     }
   }
-  CHECK(sawRole[PP_ROLE_IDLE] && sawRole[PP_ROLE_WALK] && sawRole[PP_ROLE_FIDGET] && sawRole[PP_ROLE_JUMP]);
-  CHECK(sawLook);
+  CHECK(sawRole[PP_ROLE_IDLE] && sawRole[PP_ROLE_WALK]);
   CHECK(sawIdleFrame[0] && sawIdleFrame[1] && sawIdleFrame[2]);
-  // Twenty minutes: strolls about every 13 s, fidgets about every 27 s, hops about every 40 s.
-  CHECK(walkRuns > 40 && walkRuns < 200);
-  CHECK(fidgetRuns > 15 && fidgetRuns < 120);
-  CHECK(jumpRuns > 8 && jumpRuns < 90);
-  CHECK(walkRuns > fidgetRuns && fidgetRuns > jumpRuns);
+  CHECK(changes >= 12 && changes <= 40);       // two minutes: a change every 3 to 10 s
+  // Over twenty minutes some rests are sat out.
+  for (uint32_t t = 121000; t < 1321000; t += 80) {
+    p = rat(st, t);
+    CHECK(p.role == PP_ROLE_IDLE || p.role == PP_ROLE_WALK || p.role == PP_ROLE_WAIT);
+    if (p.role == PP_ROLE_WAIT) {
+      sawRole[PP_ROLE_WAIT] = true;
+      CHECK(p.frame < 2);
+    }
+  }
+  CHECK(sawRole[PP_ROLE_WAIT]);
 }
 
-static void testRichFidgetPlaysOnce()
+static void testStanceStand()
 {
-  // Find a fidget and follow it: it runs through its frames once, in order.
   PpStage st;
   idleStage(st, 1000);
-  uint32_t t = 1000;
-  while (t < 600000 && rat(st, t).role != PP_ROLE_FIDGET) {
-    t += 10;
+  rat(st, 1000);
+  ppStageSetStance(st, PP_ROLE_IDLE, false, 2000);
+  const int16_t x = rat(st, 2000).dx;
+  for (uint32_t t = 2000; t < 32000; t += 80) {
+    PpStagePose p = rat(st, t);
+    CHECK(p.dx == x && p.role == PP_ROLE_IDLE);
   }
-  CHECK(t < 600000);
-  uint8_t last = 0;
-  uint32_t ran = 0;
-  for (; rat(st, t).role == PP_ROLE_FIDGET; t += 10, ran += 10) {
-    uint8_t f = rat(st, t).frame;
-    CHECK(f >= last && f < 6);
-    last = f;
+  // A nudge does not send a standing pet on a walk.
+  ppStageNudge(st, 32000);
+  CHECK(rat(st, 32200).role == PP_ROLE_IDLE && rat(st, 32200).dx == x);
+  // Strolling again, it walks within a few seconds.
+  ppStageSetStance(st, PP_ROLE_IDLE, true, 33000);
+  bool walked = false;
+  for (uint32_t t = 33000; t < 50000; t += 80) {
+    walked = walked || rat(st, t).role == PP_ROLE_WALK;
   }
-  CHECK(last == 5);
-  CHECK(ran >= 580 && ran <= 620);      // one pass of 600 ms
+  CHECK(walked);
+}
+
+static void testStanceRole()
+{
+  // A stance can be another role: asleep on the spot, by day, with no Zzz.
+  PpStage st;
+  idleStage(st, 1000);
+  ppStageSetStance(st, PP_ROLE_SLEEP, false, 1000);
+  bool sawFrame[2] = {};
+  for (uint32_t t = 1000; t < 21000; t += 80) {
+    PpStagePose p = rat(st, t);
+    CHECK(p.role == PP_ROLE_SLEEP && !p.night && p.symbol == PP_SYM_NONE && p.dx == 0);
+    CHECK(p.frame < 2);
+    sawFrame[p.frame] = true;
+  }
+  CHECK(sawFrame[0] && sawFrame[1]);
+  // A stance role the pet lacks: it stands in the plain way.
+  ppStageSetStance(st, PP_ROLE_EAT, false, 21000);
+  CHECK(rat(st, 21500).role == PP_ROLE_IDLE);
+  // The same stance again restarts nothing.
+  ppStageSetStance(st, PP_ROLE_SLEEP, false, 22000);
+  PpStagePose a = rat(st, 22500);
+  ppStageSetStance(st, PP_ROLE_SLEEP, false, 22500);
+  PpStagePose b = rat(st, 22500);
+  CHECK(a.frame == b.frame && a.role == b.role);
+}
+
+static void testPlayRole()
+{
+  PpStage st;
+  idleStage(st, 1000);
+  rat(st, 1000);
+  const uint32_t jump = totalOf(RT.role[PP_ROLE_JUMP]);
+  CHECK(!ppStageBusy(st, 5000));
+  ppStagePlayRole(st, PP_ROLE_JUMP, 2, 5000);
+  CHECK(ppStageBusy(st, 5000));
+  const int16_t x = rat(st, 5000).dx;
+  uint8_t lastFrame = 0;
+  int wraps = 0;
+  for (uint32_t t = 5000; t < 5000 + 2 * jump; t += 10) {
+    PpStagePose p = rat(st, t);
+    CHECK(p.role == PP_ROLE_JUMP && p.dx == x && p.symbol == PP_SYM_NONE);
+    CHECK(p.frame < 5);
+    if (p.frame < lastFrame) {
+      ++wraps;
+    }
+    lastFrame = p.frame;
+  }
+  CHECK(wraps == 1 && lastFrame == 4);          // twice through, in order
+  PpStagePose after = rat(st, 5000 + 2 * jump + 50);
+  CHECK(after.role == PP_ROLE_IDLE && after.dx == x);
+  CHECK(!ppStageBusy(st, 5000 + 2 * jump + 50));
+  // times 0 plays once.
+  ppStagePlayRole(st, PP_ROLE_JUMP, 0, 20000);
+  rat(st, 20000);       // it starts at the first pose after the call
+  CHECK(rat(st, 20000 + jump - 10).role == PP_ROLE_JUMP);
+  CHECK(rat(st, 20000 + jump + 10).role != PP_ROLE_JUMP);
+  // A role the pet has no animation for is dropped at once.
+  ppStagePlayRole(st, PP_ROLE_EAT, 1, 30000);
+  CHECK(rat(st, 30000).role != PP_ROLE_EAT);
+  CHECK(!ppStageBusy(st, 30010));
+}
+
+static void testPlayRoleQueue()
+{
+  // One waits behind the one playing; only the newest waiting one is kept.
+  PpStage st;
+  idleStage(st, 1000);
+  lat(st, 1000);
+  const uint32_t jump = totalOf(LT.role[PP_ROLE_JUMP]);
+  const uint32_t big = totalOf(LT.role[PP_ROLE_BIG]);
+  ppStagePlayRole(st, PP_ROLE_JUMP, 2, 5000);
+  lat(st, 5000);
+  ppStagePlayRole(st, PP_ROLE_SHOWOFF, 1, 5100);
+  ppStagePlayRole(st, PP_ROLE_BIG, 1, 5200);
+  bool sawShowoff = false;
+  bool sawBig = false;
+  uint32_t bigFrom = 0;
+  for (uint32_t t = 5000; t < 5000 + 2 * jump + big + 2000; t += 10) {
+    PpStagePose p = lat(st, t);
+    sawShowoff = sawShowoff || p.role == PP_ROLE_SHOWOFF;
+    if (p.role == PP_ROLE_BIG && !sawBig) {
+      sawBig = true;
+      bigFrom = t;
+    }
+    if (t < 5000 + 2 * jump) {
+      CHECK(p.role == PP_ROLE_JUMP);
+    }
+  }
+  CHECK(!sawShowoff && sawBig);
+  CHECK(bigFrom >= 5000 + 2 * jump && bigFrom <= 5000 + 2 * jump + 20);
+  CHECK(!ppStageBusy(st, 5000 + 2 * jump + big + 2000));
+}
+
+static void testPlayRoleIgnored()
+{
+  PpStage asleep;
+  ppStageInit(asleep, 0);
+  ppStageSetBase(asleep, PP_STAGE_ASLEEP, 0);
+  ppStagePlayRole(asleep, PP_ROLE_JUMP, 1, 100);
+  CHECK(rat(asleep, 150).role == PP_ROLE_SLEEP && !ppStageBusy(asleep, 150));
+  PpStage still;
+  idleStage(still, 0);
+  ppStageSetAnimations(still, false);
+  ppStagePlayRole(still, PP_ROLE_JUMP, 1, 100);
+  CHECK(rat(still, 150).role != PP_ROLE_JUMP && !ppStageBusy(still, 150));
+  // A base change and a cancel drop a played role and a waiting one.
+  PpStage st;
+  idleStage(st, 0);
+  ppStagePlayRole(st, PP_ROLE_JUMP, 2, 100);
+  ppStagePlayRole(st, PP_ROLE_HAPPY, 1, 110);
+  ppStageCancel(st);
+  CHECK(!ppStageBusy(st, 120) && rat(st, 150).role != PP_ROLE_JUMP);
+  ppStagePlayRole(st, PP_ROLE_JUMP, 2, 200);
+  ppStageSetBase(st, PP_STAGE_ASLEEP, 210);
+  CHECK(!ppStageBusy(st, 220));
+  // A reaction takes over from a played role.
+  PpStage r;
+  idleStage(r, 0);
+  ppStagePlayRole(r, PP_ROLE_JUMP, 2, 100);
+  rat(r, 100);
+  ppStageReact(r, PP_REACT_HAPPY, 200);
+  CHECK(rat(r, 300).role == PP_ROLE_HAPPY);
 }
 
 static void testRichReactions()
@@ -1294,8 +1459,13 @@ int main()
   testPetWithHopFramesIsUnchanged();
   testCodeHopReportsChanges();
   testNoRolesWithoutRichArt();
-  testRichIdleBeats();
-  testRichFidgetPlaysOnce();
+  testOldWanderUnchanged();
+  testCalmIdle();
+  testStanceStand();
+  testStanceRole();
+  testPlayRole();
+  testPlayRoleQueue();
+  testPlayRoleIgnored();
   testRichReactions();
   testRichWaitBySign();
   testRichStillWhenAnimationsOff();

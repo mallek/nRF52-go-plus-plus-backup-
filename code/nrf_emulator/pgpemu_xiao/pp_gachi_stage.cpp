@@ -18,24 +18,18 @@ constexpr int32_t kCodeHopDy = -12;
 
 // Idle wander.
 // Look, Fidget and Hop are beats of a pet with rich art only.
-enum : uint8_t { kWanderStand, kWanderBob, kWanderWalk, kWanderLook, kWanderFidget, kWanderHop };
+enum : uint8_t { kWanderStand, kWanderBob, kWanderWalk, kWanderLook, kWanderFidget, kWanderHop, kWanderSit };
 constexpr uint32_t kWanderFirstStandMs = 600;
 constexpr uint32_t kWanderStandMinMs = 800;
 constexpr uint32_t kWanderStandSpreadMs = 1700;
 constexpr int32_t kWanderSpeed = 30;        // 240-wide units per second
 constexpr int16_t kWanderMinStep = 20;
-// Rich art beats: how long a stand and a look last, and each beat's share out of 100.
+// Rich art is calm: a stroll, then a rest, and now and then the rest is sat out.
 // Starting values, to tune on the device.
-constexpr uint32_t kRichStandMinMs = 3000;
-constexpr uint32_t kRichStandSpreadMs = 3000;
-constexpr uint32_t kRichAfterWalkMinMs = 2000;
-constexpr uint32_t kRichAfterWalkSpreadMs = 2000;
-constexpr uint32_t kRichLookMinMs = 1000;
-constexpr uint32_t kRichLookSpreadMs = 500;
-constexpr uint8_t kRichShareStand = 35;
-constexpr uint8_t kRichShareLook = 20;
-constexpr uint8_t kRichShareWalk = 25;
-constexpr uint8_t kRichShareFidget = 12;   // the rest is a hop
+constexpr uint32_t kRichRestMinMs = 4000;
+constexpr uint32_t kRichRestSpreadMs = 6001;
+constexpr uint32_t kRichSitOneIn = 4;
+constexpr uint32_t kStanceSettleMs = 1500;  // stands this long after a change of stance
 constexpr uint32_t kReactionSettleMs = 400; // stands a moment after a reaction before wandering on
 constexpr uint32_t kSignLookPeriodMs = 6000;   // by a sign: one look every this long
 constexpr uint32_t kSignLookMs = 1500;         // how long the look lasts
@@ -283,67 +277,85 @@ void startWalk(PpStage& st, int16_t x, uint32_t at)
   st.wanderToX = (int16_t)target;
 }
 
-// The next beat of a pet with rich art, after the beat that ended at `at`. A stroll is
-// always followed by a stand; no other beat but a stand comes twice in a row.
+// The next beat of a pet with rich art, after the beat that ended at `at`: a stroll, then
+// a rest. A stance that stays put only rests.
 void nextRichBeat(PpStage& st, const PpStageTimings& timings, int16_t x, uint32_t at)
 {
   const uint8_t last = st.wanderKind;
   st.wanderLast = last;
-  if (last == kWanderWalk) {
-    startStand(st, x, at, kRichAfterWalkMinMs + nextRandom(st) % kRichAfterWalkSpreadMs);
+  if (!st.stanceStroll) {
+    startStand(st, x, at, kRichRestMinMs);
     return;
   }
-  uint8_t kind = kWanderStand;
-  for (uint8_t tries = 0; tries < 4; ++tries) {
-    const uint32_t roll = nextRandom(st) % 100;
-    if (roll < kRichShareStand) {
-      kind = kWanderStand;
-    } else if (roll < kRichShareStand + kRichShareLook) {
-      kind = kWanderLook;
-    } else if (roll < kRichShareStand + kRichShareLook + kRichShareWalk) {
-      kind = kWanderWalk;
-    } else if (roll < kRichShareStand + kRichShareLook + kRichShareWalk + kRichShareFidget) {
-      kind = hasRole(timings, PP_ROLE_FIDGET) ? kWanderFidget : kWanderLook;
-    } else {
-      kind = hasRole(timings, PP_ROLE_JUMP) ? kWanderHop : kWanderStand;
-    }
-    if (kind == kWanderStand || kind != last) {
-      break;
-    }
-    kind = kWanderStand;
+  if (last != kWanderWalk) {
+    startWalk(st, x, at);
+    return;
   }
-  switch (kind) {
-    case kWanderWalk: {
-      startWalk(st, x, at);
-      break;
-    }
-    case kWanderLook: {
-      static const uint8_t kLooks[4] = {1, 7, PP_FACING_RIGHT, PP_FACING_LEFT};
-      uint8_t facing = kLooks[nextRandom(st) % 4];
-      if (facing == st.wanderFacing) {
-        facing = kLooks[(nextRandom(st) % 3 + 1 + (facing == 1 ? 0 : facing == 7 ? 1 : facing == PP_FACING_RIGHT ? 2 : 3)) % 4];
+  startStand(st, x, at, kRichRestMinMs + nextRandom(st) % kRichRestSpreadMs);
+  if (st.stanceRole == PP_ROLE_IDLE && hasRole(timings, PP_ROLE_WAIT) && nextRandom(st) % kRichSitOneIn == 0) {
+    st.wanderKind = kWanderSit;
+  }
+}
+
+int16_t wanderX(const PpStage& st, uint32_t now);
+
+void dropPlay(PpStage& st)
+{
+  st.playRole = PP_ROLE_NONE;
+  st.pendRole = PP_ROLE_NONE;
+  st.playStarted = false;
+}
+
+bool canPlayRole(const PpStage& st)
+{
+  return st.base == PP_STAGE_IDLE && st.animationsOn && st.moment == PP_MOMENT_NONE;
+}
+
+bool reactionActive(const PpStage& st, uint32_t now);
+
+// A role played once: starts it (the timings are known only here), ends it, and brings on
+// the one that waited. A reaction that starts meanwhile takes over.
+void updatePlay(PpStage& st, const PpStageTimings& timings, uint32_t now)
+{
+  for (uint8_t guard = 0; guard < 3; ++guard) {
+    if (st.playRole == PP_ROLE_NONE) {
+      if (st.pendRole == PP_ROLE_NONE) {
+        return;
       }
-      startStand(st, x, at, kRichLookMinMs + nextRandom(st) % kRichLookSpreadMs);
-      st.wanderKind = kWanderLook;
-      st.wanderFacing = facing;
-      break;
+      st.playRole = st.pendRole;
+      st.playTimes = st.pendTimes;
+      st.pendRole = PP_ROLE_NONE;
+      st.playStarted = false;
     }
-    case kWanderFidget: {
-      startStand(st, x, at, loopTotal(timings.role[PP_ROLE_FIDGET]));
-      st.wanderKind = kWanderFidget;
-      break;
+    if (!canPlayRole(st)) {
+      dropPlay(st);
+      return;
     }
-    case kWanderHop: {
-      // Once or twice in place.
-      startStand(st, x, at, loopTotal(timings.role[PP_ROLE_JUMP]) * (1 + nextRandom(st) % 2));
-      st.wanderKind = kWanderHop;
-      break;
+    if (reactionActive(st, now)) {
+      if (st.playStarted) {
+        dropPlay(st);
+      }
+      return;       // not started: it waits for the reaction
     }
-    case kWanderStand:
-    default: {
-      startStand(st, x, at, kRichStandMinMs + nextRandom(st) % kRichStandSpreadMs);
-      break;
+    if (!st.playStarted) {
+      const uint32_t one = st.playRole < PP_ROLE_COUNT ? loopTotal(timings.role[st.playRole]) : 0;
+      if (one == 0) {
+        st.playRole = PP_ROLE_NONE;
+        continue;
+      }
+      st.playAt = now;
+      st.playDur = one * (st.playTimes == 0 ? 1u : st.playTimes);
+      st.playStarted = true;
+      // Where it stands, and it stays there a moment afterwards.
+      startStand(st, wanderX(st, now), now, st.playDur + kReactionSettleMs);
+      st.hasLast = false;
+      return;
     }
+    if (elapsedSince(now, st.playAt) < st.playDur) {
+      return;
+    }
+    st.playRole = PP_ROLE_NONE;
+    st.playStarted = false;
   }
 }
 
@@ -504,6 +516,9 @@ void ppStageInit(PpStage& st, uint32_t now)
   }
   st.wanderFacing = PP_FACING_FRONT;
   st.wanderLast = kWanderStand;
+  st.stanceRole = PP_ROLE_IDLE;
+  st.stanceStroll = true;
+  dropPlay(st);
   startStand(st, 0, now, kWanderFirstStandMs);
 }
 
@@ -516,6 +531,7 @@ void ppStageSetBase(PpStage& st, PpStageBase base, uint32_t now)
   st.baseAt = now;
   st.reaction = PP_REACT_NONE;
   st.hasLast = false;
+  dropPlay(st);
   startStand(st, 0, now, kWanderFirstStandMs);
 }
 
@@ -525,6 +541,7 @@ void ppStageSetAnimations(PpStage& st, bool on)
   if (!on) {
     st.reaction = PP_REACT_NONE;
     st.moment = PP_MOMENT_NONE;
+    dropPlay(st);
   }
   st.hasLast = false;
 }
@@ -579,9 +596,38 @@ void ppStageSetSign(PpStage& st, PpStageSign sign)
   st.hasLast = false;
 }
 
+void ppStageSetStance(PpStage& st, PpAnimRole role, bool stroll, uint32_t now)
+{
+  if (st.stanceRole == role && st.stanceStroll == stroll) {
+    return;
+  }
+  st.stanceRole = role;
+  st.stanceStroll = stroll;
+  st.hasLast = false;
+  if (wandering(st) && !reactionActive(st, now) && !(st.playRole != PP_ROLE_NONE && st.playStarted)) {
+    startStand(st, wanderX(st, now), now, kStanceSettleMs);
+  }
+}
+
+void ppStagePlayRole(PpStage& st, PpAnimRole role, uint8_t times, uint32_t now)
+{
+  (void)now;
+  if (role >= PP_ROLE_COUNT || !canPlayRole(st)) {
+    return;
+  }
+  if (st.playRole == PP_ROLE_NONE) {
+    st.playRole = role;
+    st.playTimes = times;
+    st.playStarted = false;
+  } else {
+    st.pendRole = role;
+    st.pendTimes = times;
+  }
+}
+
 void ppStageNudge(PpStage& st, uint32_t now)
 {
-  if (!wandering(st) || reactionActive(st, now)) {
+  if (!wandering(st) || reactionActive(st, now) || !st.stanceStroll || st.playRole != PP_ROLE_NONE) {
     return;
   }
   startWalk(st, wanderX(st, now), now);
@@ -691,6 +737,7 @@ void ppStageStartEvolve(PpStage& st, uint32_t now)
 
 void ppStageCancel(PpStage& st)
 {
+  dropPlay(st);
   st.reaction = PP_REACT_NONE;
   st.moment = PP_MOMENT_NONE;
   st.card = PP_SCARD_NONE;
@@ -725,6 +772,9 @@ bool ppStageBusy(const PpStage& st, uint32_t now)
   if (st.moment != PP_MOMENT_NONE && elapsedSince(now, st.momentAt) < momentLengthOf(st)) {
     return true;
   }
+  if (st.playRole != PP_ROLE_NONE || st.pendRole != PP_ROLE_NONE) {
+    return true;
+  }
   return reactionActive(st, now);
 }
 
@@ -742,6 +792,7 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
   const bool tall = st.homeLocation != PP_STAGE_NO_LOCATION;
   p.location = st.homeLocation;
   p.night = tall && st.base == PP_STAGE_ASLEEP;
+  updatePlay(st, timings, now);
   if (wandering(st)) {
     advanceWander(st, timings, now);
   }
@@ -926,6 +977,14 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
       default:
         break;
     }
+  } else if (st.playRole != PP_ROLE_NONE && st.playStarted && st.base == PP_STAGE_IDLE) {
+    // A role played once (or a few times) where the pet stands.
+    const uint32_t one = loopTotal(timings.role[st.playRole]);
+    p.dx = wanderX(st, now);
+    if (one > 0) {
+      p.role = st.playRole;
+      p.frame = onceFrame(timings.role[st.playRole], elapsedSince(now, st.playAt) % one);
+    }
   } else if (st.base == PP_STAGE_ASLEEP) {
     const uint32_t e = elapsedSince(now, st.baseAt);
     resolveLoop(timings, PP_SANIM_SLEEP, e, p);
@@ -954,9 +1013,14 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
       roleOnce(timings, PP_ROLE_FIDGET, e, false, p);
     } else if (st.wanderKind == kWanderHop) {
       resolveHop(timings, e, p);
+    } else if (st.wanderKind == kWanderSit && hasRole(timings, PP_ROLE_IDLE) &&
+               roleOnce(timings, PP_ROLE_WAIT, e, true, p)) {
+      // rich art: this rest is sat out
     } else if (hasRole(timings, PP_ROLE_IDLE)) {
-      // Rich art breathes while it stands; a look turns it to another facing.
-      roleLoop(timings, PP_ROLE_IDLE, elapsedSince(now, st.baseAt), p);
+      // Rich art breathes while it stands, or does what its stance says.
+      const PpAnimRole stance = static_cast<PpAnimRole>(st.stanceRole);
+      roleLoop(timings, st.stanceRole < PP_ROLE_COUNT && hasRole(timings, stance) ? stance : PP_ROLE_IDLE,
+               elapsedSince(now, st.baseAt), p);
       if (st.wanderKind == kWanderLook) {
         p.facing = st.wanderFacing;
       }
