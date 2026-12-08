@@ -27,10 +27,11 @@ declare -A SRC=(
   [gachisprites]="gachi_sprites_test.cpp:$SK/pp_gachi_sprites.cpp $SK/pp_gachi_pack.cpp ../support/pack_file.cpp"
   [gachipack]="gachi_pack_test.cpp:$SK/pp_gachi_pack.cpp ../support/pack_file.cpp"
   [gachistreak]="gachi_streak_test.cpp:$SK/pp_gachi_streak.cpp"
+  [gachitracks]="gachi_tracks_test.cpp:$SK/pp_gachi_tracks.cpp"
   [gachiart]="gachi_art_test.cpp:$SK/pp_gachi_art.cpp $SK/pp_gachi_roles.cpp $SK/pp_gachi_rich.cpp $SK/pp_gachi_art_store.cpp $SK/pp_gachi_pack.cpp"
 )
 fail=0
-for dir in "${@:-anim settings menu menuitems touch battery layout feedback logstore sleep gachilogic gachibattle gachisave gachiflow gachitext gachistage stagemarks gachipack gachisession gachisprites gachiart gachistreak}"; do
+for dir in "${@:-anim settings menu menuitems touch battery layout feedback logstore sleep gachilogic gachibattle gachisave gachiflow gachitext gachistage stagemarks gachipack gachisession gachisprites gachiart gachistreak gachitracks}"; do
   for d in $dir; do
     entry="${SRC[$d]:-}"
     if [[ -z "$entry" ]]; then echo "unknown test folder: $d"; fail=1; continue; fi
@@ -38,7 +39,7 @@ for dir in "${@:-anim settings menu menuitems touch battery layout feedback logs
     folder="$d"; if [[ "$d" == "logstore" ]]; then folder="feedback"; fi
     extra=""
     if [[ "$d" == "menuitems" ]]; then folder="menu"; extra="-I../preview -I../preview/stub -DARDUINO=100 -DARDUINO_NRF52840_CLUE"; fi
-    if [[ "$d" == "gachilogic" || "$d" == "gachibattle" || "$d" == "gachisave" || "$d" == "gachiflow" || "$d" == "gachitext" || "$d" == "gachistage" || "$d" == "stagemarks" || "$d" == "gachipack" || "$d" == "gachisession" || "$d" == "gachisprites" || "$d" == "gachiart" || "$d" == "gachistreak" ]]; then folder="gachi"; fi
+    if [[ "$d" == "gachilogic" || "$d" == "gachibattle" || "$d" == "gachisave" || "$d" == "gachiflow" || "$d" == "gachitext" || "$d" == "gachistage" || "$d" == "stagemarks" || "$d" == "gachipack" || "$d" == "gachisession" || "$d" == "gachisprites" || "$d" == "gachiart" || "$d" == "gachistreak" || "$d" == "gachitracks" ]]; then folder="gachi"; fi
     ( cd "$folder" && g++ -std=c++17 -Wall -Wextra -Werror -I"$SK" -I../support $extra "$test" $sources -o /tmp/pp_test_$d && /tmp/pp_test_$d ) || fail=1
   done
 done
