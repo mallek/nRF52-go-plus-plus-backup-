@@ -296,6 +296,49 @@ static void testWakeBriefDozesOff()
   CHECK(!ppStageBusy(st, 1000));
 }
 
+static void testMarksOnThePose()
+{
+  PpStage st;
+  ppStageInit(st, 0);
+  // No pet: no mark.
+  ppStageMark(st, PP_MARK_CATCH, 0);
+  CHECK(at(st, 0).marks[PP_MARK_CATCH].frame == PP_MARK_GONE);
+  ppStageSetBase(st, PP_STAGE_IDLE, 0);
+  ppStageMark(st, PP_MARK_CATCH, 1000);
+  PpStagePose p = at(st, 1000);
+  CHECK(p.marks[PP_MARK_CATCH].frame == 0);
+  CHECK(p.marks[PP_MARK_FLEE].frame == PP_MARK_GONE);
+  // The pet keeps doing what it was doing: no reaction, no symbol.
+  CHECK(!ppStageBusy(st, 1000));
+  CHECK(p.symbol == PP_SYM_NONE);
+  // A new pop-in frame is a new pose.
+  PpStagePose q = {};
+  ppStagePose(st, T, 1050, q);
+  CHECK(ppStagePose(st, T, 1100, q));
+  CHECK(q.marks[PP_MARK_CATCH].frame == 1);
+  // Gone after the hold.
+  CHECK(at(st, 1000 + PP_MARK_HOLD_MS).marks[PP_MARK_CATCH].frame == PP_MARK_GONE);
+  // Asleep, or in a play scene, marks are not shown.
+  ppStageMark(st, PP_MARK_SPIN, 6000);
+  ppStageSetBase(st, PP_STAGE_ASLEEP, 6000);
+  CHECK(at(st, 6100).marks[PP_MARK_SPIN].frame == PP_MARK_GONE);
+  ppStageSetBase(st, PP_STAGE_IDLE, 6200);
+  CHECK(at(st, 6300).marks[PP_MARK_SPIN].frame != PP_MARK_GONE);
+  ppStageStartPlay(st, PP_SCENE_BEACH, 6400);
+  CHECK(at(st, 6500).marks[PP_MARK_SPIN].frame == PP_MARK_GONE);
+}
+
+static void testBubbleReaction()
+{
+  PpStage st;
+  ppStageInit(st, 0);
+  ppStageSetBase(st, PP_STAGE_IDLE, 0);
+  ppStageReact(st, PP_REACT_BUBBLE, 1000);
+  CHECK(at(st, 1100).symbol == PP_SYM_BUBBLE);
+  CHECK(ppStageBusy(st, 1000 + 1600));
+  CHECK(!ppStageBusy(st, 1000 + 1660));
+}
+
 static void testSignBase()
 {
   CHECK(ppStageBaseFor(true, true, true) == PP_STAGE_SIGN);
@@ -865,6 +908,8 @@ int main()
   testWakeSetsIdle();
   testWakeBriefDozesOff();
   testSignBase();
+  testMarksOnThePose();
+  testBubbleReaction();
   testNoReactionWhenEmpty();
   testBaseChangeDropsReaction();
   testPlayWalk();

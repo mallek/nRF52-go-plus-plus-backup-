@@ -319,7 +319,7 @@ void drawTallFrame(Adafruit_GFX& gfx, const PpGachiTallLayout& L, const PpGachiS
 
 // A slot with a pet: live (orange outline, filled when focused) or a flat tile.
 void drawTallSlot(Adafruit_GFX& gfx, const PpRect& slot, PpHomeCtl ctl, const PpGachiState& st, const TallPet& p,
-                  uint8_t focus, const PpMenuColors& colors)
+                  uint8_t focus, const PpMenuColors& colors, bool flash = false)
 {
   bool live = ppHomeIsLive(p.live, ctl);
   bool on = live && focus == ctl;
@@ -343,6 +343,11 @@ void drawTallSlot(Adafruit_GFX& gfx, const PpRect& slot, PpHomeCtl ctl, const Pp
   bool full = false;
   ppGachiSlotCount(count, sizeof(count), ctl, ctl == PP_HOME_FEED ? st.berries : st.opponentCount, full);
   uint16_t countColor = on ? colors.bg : ((full && live) ? colors.accent : colors.fg);
+  if (flash && full) {
+    // A spin that did not fit: the full line inverts for a moment.
+    gfx.fillRect(rows.count.x, rows.count.y, rows.count.w, rows.count.h, colors.accent);
+    countColor = colors.bg;
+  }
   printInRect(gfx, rows.count, count, PP_GACHI_TALL_TRACK_SIZE, countColor, 1);
 }
 
@@ -417,7 +422,7 @@ void drawTallLines(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiTallLay
   drawTallFrame(gfx, L, st, p, focus, colors);
   drawTallNameRow(gfx, L, st, colors);
   if (st.hasPet) {
-    drawTallSlot(gfx, L.slotFeed, PP_HOME_FEED, st, p, focus, colors);
+    drawTallSlot(gfx, L.slotFeed, PP_HOME_FEED, st, p, focus, colors, lines.feedFlash);
     drawTallSlot(gfx, L.slotFight, PP_HOME_FIGHT, st, p, focus, colors);
   } else {
     drawTallBank(gfx, L.slotFeed, true, st, colors);

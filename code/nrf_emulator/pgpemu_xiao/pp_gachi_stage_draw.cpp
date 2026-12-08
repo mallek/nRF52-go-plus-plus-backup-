@@ -670,12 +670,101 @@ struct PetSpot {
   int16_t tippedW;   // width of the pet lying on its side
 };
 
+// ------------------------------------------------------------------ tall symbols (80 ms steps)
+
+static constexpr uint16_t kMarkInk = 0x0000;
+static constexpr int16_t kMarkFrameMs = 80;
+
+void heartOutline(Adafruit_GFX& gfx, int16_t cx, int16_t cy, int16_t r, uint16_t color)
+{
+  gfx.drawCircle(cx - r, cy, r, color);
+  gfx.drawCircle(cx + r, cy, r, color);
+  gfx.drawLine(cx - 2 * r, cy + 1, cx, cy + 2 * r + 1, color);
+  gfx.drawLine(cx + 2 * r, cy + 1, cx, cy + 2 * r + 1, color);
+}
+
+// HAPPY on the tall stage: up to three 13 x 12 hearts, 160 ms apart, each rising 4 px a
+// step for five steps, then an outline, all gone at 1.2 s.
+void drawTallHearts(Adafruit_GFX& gfx, int16_t sw, int16_t sh, int32_t p, const PetSpot& pet)
+{
+  int32_t ms = p * 1200 / 1000;
+  int16_t ax = static_cast<int16_t>(pet.cx + pet.halfW / 4);
+  int16_t by = static_cast<int16_t>(pet.headY - 6);
+  static const int8_t kOff[3][2] = {{0, 0}, {16, 4}, {-6, 10}};
+  for (int16_t i = 0; i < 3; ++i) {
+    int32_t local = ms - i * 160;
+    if (local < 0 || ms >= 1200) {
+      continue;
+    }
+    int32_t f = local / kMarkFrameMs;
+    int16_t rise = static_cast<int16_t>(4 * (f < 4 ? f : 4));
+    int16_t x = clampI(static_cast<int16_t>(ax + kOff[i][0]), 7, static_cast<int16_t>(sw - 8));
+    int16_t y = clampI(static_cast<int16_t>(by + kOff[i][1] - rise), 4, static_cast<int16_t>(sh - 12));
+    if (f <= 4) {
+      drawHeart(gfx, x, y, 3, rgb(250, 80, 120));
+    } else {
+      heartOutline(gfx, x, y, 3, rgb(250, 80, 120));
+    }
+  }
+}
+
+// ALERT on the tall stage: a white 18 x 22 bubble with a tail and a black "!" over the
+// head. 80 ms in, holds 1.5 s, 80 ms out.
+void drawTallBubble(Adafruit_GFX& gfx, int16_t sw, int32_t p, const PetSpot& pet)
+{
+  int32_t ms = p * 1660 / 1000;
+  int16_t bx = clampI(static_cast<int16_t>(pet.cx + pet.halfW / 4), 11, static_cast<int16_t>(sw - 12));
+  int16_t top = maxI(2, static_cast<int16_t>(pet.headY - 3 - 5 - 22));
+  gfx.fillRoundRect(bx - 10, top - 1, 20, 24, 5, kMarkInk);
+  gfx.fillTriangle(bx - 4, top + 21, bx + 4, top + 21, bx, top + 27, kMarkInk);
+  gfx.fillRoundRect(bx - 9, top, 18, 22, 4, kWhite);
+  gfx.fillTriangle(bx - 3, top + 20, bx + 3, top + 20, bx, top + 25, kWhite);
+  if (ms >= 80 && ms < 1580) {
+    gfx.setTextSize(2);
+    gfx.setTextColor(kMarkInk);
+    gfx.setCursor(bx - 5, top + 4);
+    gfx.print('!');
+  }
+}
+
+// Asleep on the tall stage: three Z glyphs (size 1, 2, 1); one changes every 0.6 s.
+void drawTallZ(Adafruit_GFX& gfx, int16_t sw, int32_t p, const PetSpot& pet)
+{
+  int32_t step = (p * 3 / 600) % 4;
+  int16_t zx = static_cast<int16_t>(pet.cx + pet.halfW / 3);
+  int16_t zy = static_cast<int16_t>(pet.frameTop - 2);
+  struct Z { int16_t x, y; uint8_t size; };
+  const Z small1 = {zx, static_cast<int16_t>(zy - 8), 1};
+  const Z big = {static_cast<int16_t>(zx + 8), static_cast<int16_t>(zy - 8 - 18), 2};
+  const Z small2 = {static_cast<int16_t>(zx + 22), static_cast<int16_t>(zy - 8 - 26), 1};
+  Z shown[3];
+  uint8_t n = 0;
+  if (step < 3) {
+    shown[n++] = small1;
+  }
+  if (step >= 1) {
+    shown[n++] = big;
+  }
+  if (step == 2) {
+    shown[n++] = small2;
+  }
+  for (uint8_t i = 0; i < n; ++i) {
+    int16_t x = clampI(shown[i].x, kEdge, static_cast<int16_t>(sw - 6 * shown[i].size - kEdge));
+    int16_t y = maxI(kEdge, shown[i].y);
+    shadowText(gfx, x, y, "Z", shown[i].size, kWhite);
+  }
+}
+
 void drawSymbol(Adafruit_GFX& gfx, int16_t sw, int16_t sh, const PpStagePose& pose, const PetSpot& pet, const Sky& sky)
 {
   int32_t p = pose.symbolProgress > 1000 ? 1000 : pose.symbolProgress;
   int16_t groundY = groundOf(sw, sh);
   switch (pose.symbol) {
     case PP_SYM_HEARTS: {
+      if (tallStage(sw, sh)) {
+        drawTallHearts(gfx, sw, sh, p, pet);
+        break;
+      }
       // Three hearts, left, right, left, rising past the sides of the head so a hopping
       // pet never covers them.
       int16_t r = maxI(3, sh / 30);
@@ -770,7 +859,15 @@ void drawSymbol(Adafruit_GFX& gfx, int16_t sw, int16_t sh, const PpStagePose& po
       drawExclamation(gfx, clampI(pet.cx, 6, sw - 7), top, height);
       break;
     }
+    case PP_SYM_BUBBLE: {
+      drawTallBubble(gfx, sw, p, pet);
+      break;
+    }
     case PP_SYM_ZZZ: {
+      if (tallStage(sw, sh)) {
+        drawTallZ(gfx, sw, p, pet);
+        break;
+      }
       int16_t x0 = static_cast<int16_t>(pet.cx + pet.halfW / 3);
       int16_t y0 = static_cast<int16_t>(pet.frameTop - 10);
       int16_t rangeX = maxI(8, pet.halfW);
@@ -1166,6 +1263,220 @@ void drawSign(Adafruit_GFX& gfx, int16_t sw, int16_t sh, uint8_t sign)
   }
 }
 
+// ------------------------------------------------------------------ event marks
+
+struct MarkGeo {
+  int16_t halfW;    // half the standing pet's width
+  int16_t headH;    // the standing pet's height above the ground line
+  int16_t groundY;  // the feet line
+  int16_t right;    // the right edge of the room beside the pet (the sign's left edge, or the scene's)
+};
+
+// The pet's centre for a stage dx, as ppGachiStageDraw places it.
+int16_t petCxFor(int16_t dx, int16_t sw, int16_t sh, const PpGachiSprite* sprite, bool sized, uint8_t scale,
+                 uint8_t sign)
+{
+  int16_t cx = static_cast<int16_t>(sw / 2 + dx * sw / 240);
+  if (tallStage(sw, sh) && sized) {
+    int16_t room = walkRoom(sprite, scale, sw);
+    int16_t d = static_cast<int16_t>(static_cast<int32_t>(dx) * room / PP_STAGE_WALK_SPAN);
+    cx = static_cast<int16_t>(sw / 2 + clampI(d, static_cast<int16_t>(-room), room));
+  }
+  if (sign != PP_SIGN_NONE && sized) {
+    int16_t reach = static_cast<int16_t>(sw / 2 - walkRoom(sprite, scale, sw));
+    cx = maxI(static_cast<int16_t>(signSpot(sw, sh).x - 2 - reach), reach);
+  }
+  return cx;
+}
+
+void drawPill(Adafruit_GFX& gfx, int16_t sw, int16_t sh, int16_t x, int16_t y, uint8_t count)
+{
+  x = clampI(x, 1, static_cast<int16_t>(sw - 19));
+  y = clampI(y, 1, static_cast<int16_t>(sh - 13));
+  gfx.fillRoundRect(x, y, 18, 12, 3, kMarkInk);
+  char text[3] = {'x', static_cast<char>('0' + (count > 9 ? 9 : count)), '\0'};
+  gfx.setTextSize(1);
+  gfx.setTextColor(kWhite);
+  gfx.setCursor(x + 3, y + 2);
+  gfx.print(text);
+}
+
+void ringAt(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t r)
+{
+  gfx.drawCircle(x, y, r + 1, rgb(40, 40, 40));
+  gfx.drawCircle(x, y, r, kWhite);
+}
+
+// A cream ball with a teal band and a black outline; radius 4, 7, 10, rising 4 px a step.
+void drawCatchMark(Adafruit_GFX& gfx, int16_t sw, int16_t sh, int16_t mx, int16_t headY, const PpMarkView& v,
+                   bool pillOnly)
+{
+  static const int8_t kR[4] = {4, 7, 10, 10};
+  int16_t r = kR[v.frame > 3 ? 3 : v.frame];
+  int16_t x = clampI(mx, static_cast<int16_t>(12), static_cast<int16_t>(sw - 13));
+  int16_t cy = static_cast<int16_t>(maxI(13, static_cast<int16_t>(headY + 10)) + (3 - minI(v.frame, 3)) * 4);
+  if (pillOnly) {
+    if (v.count >= 2) {
+      drawPill(gfx, sw, sh, static_cast<int16_t>(x - 10 + 2), static_cast<int16_t>(cy + 11 + 3), v.count);
+    }
+    return;
+  }
+  gfx.fillCircle(x, cy, r + 1, kMarkInk);
+  gfx.fillCircle(x, cy, r, rgb(245, 238, 215));
+  int16_t band = maxI(1, static_cast<int16_t>(r * 6 / 10));
+  for (int16_t dy = -band / 2; dy < band - band / 2; ++dy) {
+    int16_t half = halfChord(r, dy);
+    gfx.drawFastHLine(static_cast<int16_t>(x - half), static_cast<int16_t>(cy + dy), static_cast<int16_t>(2 * half + 1),
+                      rgb(0, 150, 170));
+  }
+}
+
+// A puff above the head: one circle, then three that hold a moment, spread to outlines,
+// then break into dots, drifting up 2 px a step. Twice the board's size, so it reads at a
+// glance; drawn over the pet.
+void drawFleeMark(Adafruit_GFX& gfx, int16_t sw, int16_t cx, int16_t headY, const PpMarkView& v)
+{
+  int16_t x = clampI(cx, static_cast<int16_t>(32), static_cast<int16_t>(sw - 33));
+  int16_t b = static_cast<int16_t>(maxI(56, static_cast<int16_t>(headY + 6)) - 2 * v.frame);
+  uint16_t edge = rgb(130, 130, 130);
+  switch (v.frame) {
+    case 0: {
+      gfx.fillCircle(x, b - 10, 10, edge);
+      gfx.fillCircle(x, b - 10, 9, kWhite);
+      break;
+    }
+    case 1: {
+      gfx.fillCircle(x - 16, b - 12, 12, edge);
+      gfx.fillCircle(x + 16, b - 10, 10, edge);
+      gfx.fillCircle(x, b - 22, 14, edge);
+      gfx.fillCircle(x - 16, b - 12, 11, kWhite);
+      gfx.fillCircle(x + 16, b - 10, 9, kWhite);
+      gfx.fillCircle(x, b - 22, 13, kWhite);
+      break;
+    }
+    case 2: {
+      gfx.drawCircle(x - 24, b - 16, 12, kWhite);
+      gfx.drawCircle(x - 24, b - 16, 11, kWhite);
+      gfx.drawCircle(x + 22, b - 14, 10, kWhite);
+      gfx.drawCircle(x + 22, b - 14, 9, kWhite);
+      gfx.drawCircle(x, b - 30, 14, kWhite);
+      gfx.drawCircle(x, b - 30, 13, kWhite);
+      break;
+    }
+    default: {
+      gfx.fillRect(x - 31, b - 27, 4, 4, kWhite);
+      gfx.fillRect(x + 27, b - 25, 4, 4, kWhite);
+      gfx.fillRect(x - 2, b - 47, 4, 4, kWhite);
+      break;
+    }
+  }
+}
+
+// A blue berry falls 40 px to the feet line, squashes for a step, then rests.
+void drawSpinMark(Adafruit_GFX& gfx, int16_t sw, int16_t sh, int16_t mx, int16_t groundY, const PpMarkView& v,
+                  bool pillOnly)
+{
+  const int16_t r = 7;
+  int16_t x = clampI(mx, static_cast<int16_t>(r + 3), static_cast<int16_t>(sw - r - 4));
+  int16_t rest = static_cast<int16_t>(groundY - r - 1);
+  if (pillOnly) {
+    if (v.count >= 2 && v.frame >= 3) {
+      drawPill(gfx, sw, sh, static_cast<int16_t>(x - 9), static_cast<int16_t>(rest - r - 6 - 12), v.count);
+    }
+    return;
+  }
+  if (v.frame == 2) {
+    gfx.fillEllipse(x, groundY - 5, r + 3, 6, kMarkInk);
+    gfx.fillEllipse(x, groundY - 5, r + 2, 5, rgb(70, 60, 200));
+    gfx.fillCircle(x, groundY - 12, 2, rgb(60, 170, 60));
+  } else {
+    int16_t cy = v.frame == 0 ? static_cast<int16_t>(rest - 40) : (v.frame == 1 ? static_cast<int16_t>(rest - 20) : rest);
+    gfx.fillCircle(x, cy, r + 1, kMarkInk);
+    ppGachiDrawBerry(gfx, x, cy, r);
+  }
+}
+
+// A turned-down spin: a hollow ring on the grass, radius 3 then 5, then four pixels.
+void drawSpinDownMark(Adafruit_GFX& gfx, int16_t sw, int16_t mx, int16_t groundY, const PpMarkView& v)
+{
+  int16_t x = clampI(mx, static_cast<int16_t>(8), static_cast<int16_t>(sw - 9));
+  int16_t y = static_cast<int16_t>(groundY - 6);
+  if (v.frame == 0) {
+    ringAt(gfx, x, y, 3);
+  } else if (v.frame == 1) {
+    ringAt(gfx, x, y, 5);
+  } else {
+    gfx.drawPixel(x - 5, y, kWhite);
+    gfx.drawPixel(x + 5, y, kWhite);
+    gfx.drawPixel(x, y - 5, kWhite);
+    gfx.drawPixel(x, y + 5, kWhite);
+  }
+}
+
+// A spin with the pantry full: the berry's outline only, on the ground. Hollow means
+// nothing was gained.
+void drawHollowMark(Adafruit_GFX& gfx, int16_t sw, int16_t mx, int16_t groundY, const PpMarkView& v)
+{
+  int16_t r = v.frame == 0 ? 4 : 7;
+  int16_t x = clampI(mx, static_cast<int16_t>(10), static_cast<int16_t>(sw - 11));
+  int16_t cy = static_cast<int16_t>(groundY - r - 1);
+  ringAt(gfx, x, cy, r);
+  ringAt(gfx, x, static_cast<int16_t>(cy - r - 3), v.frame == 0 ? 1 : 2);
+}
+
+// The marks sit where they spawned, on the roomier side of the pet (the puff above it).
+// Drawn before the pet, so a pet that walks over one covers it; then the over pass
+// (pillsOnly) after the pet: the count pills and the puff, which must never be hidden.
+void drawMarks(Adafruit_GFX& gfx, int16_t sw, int16_t sh, const PpStagePose& pose, const MarkGeo& g,
+               const PpGachiSprite* sprite, bool sized, uint8_t scale, bool pillsOnly)
+{
+  for (uint8_t i = 0; i < PP_MARK_KINDS; ++i) {
+    const PpMarkView& v = pose.marks[i];
+    if (v.frame == PP_MARK_GONE) {
+      continue;
+    }
+    int16_t cx = petCxFor(v.dx, sw, sh, sprite, sized, scale, pose.sign);
+    int16_t roomLeft = static_cast<int16_t>(cx - g.halfW);
+    int16_t roomRight = static_cast<int16_t>(g.right - (cx + g.halfW));
+    int16_t side = roomRight >= roomLeft ? 1 : -1;
+    int16_t headY = static_cast<int16_t>(g.groundY - g.headH);
+    switch (static_cast<PpMarkKind>(i)) {
+      case PP_MARK_CATCH: {
+        drawCatchMark(gfx, sw, sh, static_cast<int16_t>(cx + side * (g.halfW + 12)), headY, v, pillsOnly);
+        break;
+      }
+      case PP_MARK_SPIN: {
+        drawSpinMark(gfx, sw, sh, static_cast<int16_t>(cx + side * (g.halfW + 14)), g.groundY, v, pillsOnly);
+        break;
+      }
+      case PP_MARK_FLEE: {
+        // The puff goes over the pet with the pills: a big pet would hide it.
+        if (pillsOnly) {
+          drawFleeMark(gfx, sw, cx, headY, v);
+        }
+        break;
+      }
+      case PP_MARK_SPIN_DOWN: {
+        if (pillsOnly) {
+          break;
+        }
+        drawSpinDownMark(gfx, sw, static_cast<int16_t>(cx + side * (g.halfW + 14)), g.groundY, v);
+        break;
+      }
+      case PP_MARK_SPIN_HOLLOW: {
+        if (pillsOnly) {
+          break;
+        }
+        drawHollowMark(gfx, sw, static_cast<int16_t>(cx + side * (g.halfW + 14)), g.groundY, v);
+        break;
+      }
+      default: {
+        break;
+      }
+    }
+  }
+}
+
 }  // namespace
 
 void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStagePose& pose,
@@ -1215,6 +1526,25 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
   }
   pet.groundY = static_cast<int16_t>(groundY + pose.dy * sw / 240);
 
+  bool sized = idle != nullptr && scale != 0;
+  MarkGeo g;
+  {
+    g.groundY = groundY;
+    g.right = pose.sign != PP_SIGN_NONE ? static_cast<int16_t>(signSpot(sw, sh).x - 1) : sw;
+    if (sized) {
+      int16_t top = 0;
+      int16_t bottom = 0;
+      frameRows(*idle, 0, top, bottom);
+      g.halfW = static_cast<int16_t>(idle->w * scale / 2);
+      g.headH = static_cast<int16_t>((idle->baseline - top) * scale);
+    } else {
+      int16_t side = static_cast<int16_t>(sh * 60 / 100);
+      g.halfW = static_cast<int16_t>(side / 2);
+      g.headH = side;
+    }
+    drawMarks(canvas, sw, sh, pose, g, sprite, sized, scale, false);
+  }
+
   if (idle == nullptr || anim == nullptr || scale == 0) {
     int16_t side = static_cast<int16_t>(sh * 60 / 100);
     ppGachiDrawPlaceholder(canvas, static_cast<int16_t>(pet.cx - side / 2), static_cast<int16_t>(pet.groundY - side),
@@ -1247,6 +1577,7 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
     fillEllipseIn(canvas, sw, sh, pet.cx, groundY, maxI(2, shadowW), maxI(1, s + s / 2), look.shadow);
     ppGachiDrawFrame(canvas, pet.cx, frameGround, scale, sprite, anim, frame, pose.mirror, pose.tipped);
   }
+  drawMarks(canvas, sw, sh, pose, g, sprite, sized, scale, true);
   if (pose.prop) {
     drawProp(canvas, sw, groundY, pose);
   }

@@ -1554,6 +1554,137 @@ void renderT147States(uint8_t dexA, uint8_t dexDark) {
   tallHome("t147_s2_charging", st, tallLines("CONNECTED", kGood, {true, 70, true}), PP_STAGE_IDLE);
 }
 
+// The tall home with a stage the caller has set up, posed at `now`.
+void tallHomeStage(const char* name, const PpGachiState& st, const PpGachiHomeLines& lines, PpStage& sg, uint32_t now) {
+  Canvas c(kTw, kTh);
+  ppGachiDrawHome(c, kTw, kTh, st, lines, kColors);
+  PpStagePose pose;
+  ppStagePose(sg, timingsFor(st.petDex, st.petShiny), now, pose);
+  drawStage(c, kTw, kTh, pose, st.petDex, st.petShiny, 0);
+  saveTall(c, name);
+}
+
+// Slice 3: the event marks, frame by frame (80 ms steps), and the rare reactions.
+void renderT147Marks(uint8_t dexA, uint8_t dexDark) {
+  const uint32_t t0 = 1000;
+  PpGachiHomeLines l = tallLines("CONNECTED", kGood, kBattery);
+  l.bottom = "caught 12 fled 3 spun 8";
+  for (uint8_t i = 0; i < 2; ++i) {
+    uint8_t dex = i == 0 ? dexA : dexDark;
+    const char* tag = i == 0 ? "" : "_dark";
+    char name[64];
+    PpGachiState st = petWithPips(dex, 4, 2, 3);
+    st.berries = 3;
+    st.opponentCount = 1;
+    // The worst case on the board: all three kinds live after a burst, the ball at x3.
+    PpStage sg;
+    ppStageInit(sg, t0);
+    ppStageSetBase(sg, PP_STAGE_IDLE, t0);
+    ppStageMark(sg, PP_MARK_CATCH, t0);
+    ppStageMark(sg, PP_MARK_CATCH, t0 + 300);
+    ppStageMark(sg, PP_MARK_CATCH, t0 + 600);
+    ppStageMark(sg, PP_MARK_SPIN, t0 + 400);
+    ppStageMark(sg, PP_MARK_FLEE, t0 + 820);
+    std::snprintf(name, sizeof(name), "t147_s3_all_marks%s", tag);
+    tallHomeStage(name, st, l, sg, t0 + 900);
+    // The same marks by the sign.
+    PpGachiHomeLines ls = tallLines("CONNECTED", kGood, kBattery);
+    ls.bottom = "BOX FULL";
+    ls.bottomColor = kBad;
+    ls.bottomIsCondition = true;
+    ppStageInit(sg, t0);
+    ppStageSetSign(sg, PP_SIGN_BOX_FULL);
+    ppStageSetBase(sg, PP_STAGE_SIGN, t0);
+    ppStageMark(sg, PP_MARK_CATCH, t0);
+    ppStageMark(sg, PP_MARK_CATCH, t0 + 300);
+    ppStageMark(sg, PP_MARK_SPIN, t0 + 400);
+    std::snprintf(name, sizeof(name), "t147_s3_marks_by_sign%s", tag);
+    tallHomeStage(name, st, ls, sg, t0 + 900);
+    // HAPPY: hearts.
+    ppStageInit(sg, t0);
+    ppStageSetBase(sg, PP_STAGE_IDLE, t0);
+    ppStageReact(sg, PP_REACT_HAPPY, t0);
+    std::snprintf(name, sizeof(name), "t147_s3_happy%s", tag);
+    tallHomeStage(name, st, l, sg, t0 + 400);
+    // ALERT: the "!" bubble.
+    ppStageInit(sg, t0);
+    ppStageSetBase(sg, PP_STAGE_IDLE, t0);
+    ppStageReact(sg, PP_REACT_BUBBLE, t0);
+    std::snprintf(name, sizeof(name), "t147_s3_alert%s", tag);
+    tallHomeStage(name, st, l, sg, t0 + 600);
+  }
+  PpGachiState st = petWithPips(dexA, 4, 2, 3);
+  st.berries = 3;
+  st.opponentCount = 1;
+  char name[64];
+  struct Kind { PpMarkKind kind; const char* word; uint8_t frames; };
+  const Kind kinds[] = {
+    {PP_MARK_CATCH, "catch", 4}, {PP_MARK_FLEE, "flee", 4}, {PP_MARK_SPIN, "spin", 4},
+    {PP_MARK_SPIN_DOWN, "spin_down", 3}, {PP_MARK_SPIN_HOLLOW, "hollow", 2},
+  };
+  for (const Kind& k : kinds) {
+    for (uint8_t f = 0; f < k.frames; ++f) {
+      PpStage sg;
+      ppStageInit(sg, t0);
+      ppStageSetBase(sg, PP_STAGE_IDLE, t0);
+      ppStageMark(sg, k.kind, t0);
+      PpGachiState s2 = st;
+      PpGachiHomeLines l2 = l;
+      if (k.kind == PP_MARK_SPIN_HOLLOW) {
+        s2.berries = PP_GACHI_BERRY_CAP;
+        l2.feedFlash = f == 0;
+      }
+      std::snprintf(name, sizeof(name), "t147_s3_%s_f%u", k.word, static_cast<unsigned>(f));
+      // The puff's full cloud lingers: its last two frames come later.
+      static const uint16_t kFleeAt[4] = {0, 80, 720, 800};
+      uint32_t when = k.kind == PP_MARK_FLEE ? kFleeAt[f] : f * PP_MARK_FRAME_MS;
+      tallHomeStage(name, s2, l2, sg, t0 + when + 10);
+    }
+  }
+  // Hearts frame by frame.
+  for (uint8_t f = 0; f < 4; ++f) {
+    static const uint16_t kAt[4] = {0, 160, 320, 900};
+    PpStage sg;
+    ppStageInit(sg, t0);
+    ppStageSetBase(sg, PP_STAGE_IDLE, t0);
+    ppStageReact(sg, PP_REACT_HAPPY, t0);
+    std::snprintf(name, sizeof(name), "t147_s3_hearts_f%u", static_cast<unsigned>(f));
+    // HAPPY lasts 1500 ms; the hearts run on 1200 ms of it.
+    tallHomeStage(name, st, l, sg, t0 + kAt[f] * 1500 / 1200 + 10);
+  }
+  // Asleep: the Z glyphs, one step every 0.6 s.
+  PpGachiHomeLines ln = tallLines("NO PHONE", kBad, kBattery);
+  ln.bottom = "OFF IN 4:59";
+  ln.bottomColor = kBad;
+  ln.bottomIsCondition = true;
+  for (uint8_t f = 0; f < 4; ++f) {
+    PpStage sg;
+    ppStageInit(sg, t0);
+    ppStageSetBase(sg, PP_STAGE_ASLEEP, t0);
+    std::snprintf(name, sizeof(name), "t147_s3_z_f%u", static_cast<unsigned>(f));
+    tallHomeStage(name, st, ln, sg, t0 + f * 600 + 10);
+  }
+  // A run of catches 12 s apart: the third pops in with x3.
+  {
+    PpStage sg;
+    ppStageInit(sg, t0);
+    ppStageSetBase(sg, PP_STAGE_IDLE, t0);
+    ppStageMark(sg, PP_MARK_CATCH, t0);
+    ppStageMark(sg, PP_MARK_CATCH, t0 + 12000);
+    ppStageMark(sg, PP_MARK_CATCH, t0 + 24000);
+    tallHomeStage("t147_s3_catch_run_x3", st, l, sg, t0 + 24000 + 400);
+  }
+  // Animations off: the marks are still pictures.
+  PpStage sg;
+  ppStageInit(sg, t0);
+  ppStageSetBase(sg, PP_STAGE_IDLE, t0);
+  ppStageSetAnimations(sg, false);
+  ppStageMark(sg, PP_MARK_CATCH, t0);
+  ppStageMark(sg, PP_MARK_FLEE, t0);
+  ppStageMark(sg, PP_MARK_SPIN, t0);
+  tallHomeStage("t147_s3_anims_off", st, l, sg, t0 + 10);
+}
+
 void renderT147Homes(uint8_t dexA, uint8_t dexShiny, uint8_t dexFinal) {
   {
     PpGachiState st = petWithPips(dexA, 2, 1, 3);
@@ -1963,6 +2094,7 @@ void renderT147() {
   std::printf("1.47 set: pack %s, pet %u, evolves to %u, shiny %u, final %u\n", pack.name, dexA, dexB, dexShiny, dexFinal);
   renderT147Homes(dexA, dexShiny, dexFinal);
   renderT147States(dexA, dexShiny);
+  renderT147Marks(dexA, dexShiny);
   renderT147Moments(dexA, dexB);
   renderT147Cards(dexA, dexShiny, dexFinal);
   renderT147Battles(dexA, pack.creatureCount >= 9 ? 9 : dexB);

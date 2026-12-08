@@ -154,6 +154,12 @@ static PpHomeConditions homeConditions = { false, false };
 // A control pressed while the pet slept: it acts once the wake hop is over.
 static uint8_t pendingHome = PP_HOME_NONE;
 static uint32_t pendingHomeAt = 0;
+// The tall screen's reaction cooldown (pp_stage_marks.h): full-body reactions stay rare.
+static PpReactGate reactGate = { false, 0, false, 0, 0, 0 };
+// A spin that did not fit inverts the FEED full line for a moment.
+static constexpr uint32_t kFeedFlashMs = 160;
+static bool feedFlashOn = false;
+static uint32_t feedFlashUntil = 0;
 static bool tallScreen();
 static void runHome(PpHomeCtl ctl, uint32_t now);
 
@@ -425,6 +431,19 @@ static bool stageOnScreen()
   return started && mode == MODE_STATUS && backlightOn && anim.kind == PP_ANIM_NONE && ppGachiEnabled();
 }
 
+// The tall screen's event marks show: the lit home stage, with the pet on it.
+static bool marksVisible()
+{
+  const PpGachiState& st = ppGachiState();
+  return tallScreen() && stageOnScreen() && st.hasPet && !st.arrivalPending;
+}
+
+// A full-body reaction may start now: marks show, animations are on and nothing else plays.
+static bool reactionCanPlay(uint32_t now)
+{
+  return marksVisible() && ppSettings().animations && stage.moment == PP_MOMENT_NONE && !ppStageBusy(stage, now);
+}
+
 // Draws the stage at `pose` in the stage rectangle: on a buffered screen
 // straight into gfx() at the stage's own origin, else into the shared canvas
 // and pushed. Without either: the still pet (or the empty ball) on a plain
@@ -470,7 +489,9 @@ static bool drawStage(const PpStagePose& pose)
 // Animations is on: redraws only when the pose changed.
 static void tickStage(uint32_t now)
 {
-  if (static_cast<uint32_t>(now - stagePosedAt) < kStageFrameMs) {
+  // The tall screen's marks step every 80 ms; the tick keeps up with them there.
+  uint32_t frameMs = tallScreen() ? PP_MARK_FRAME_MS : kStageFrameMs;
+  if (static_cast<uint32_t>(now - stagePosedAt) < frameMs) {
     return;
   }
   if (!stageCanMove()) {
@@ -560,6 +581,7 @@ static PpGachiHomeLines gachiHomeLines(uint32_t now)
   }
   homeFocus = ppHomeFocusKeep(static_cast<PpHomeCtl>(homeFocus), homeLive());
   lines.focus = homeFocus;
+  lines.feedFlash = tall && feedFlashOn;
   if (tall && countdownVisible()) {
     // Disconnected: the power-off countdown is the red row until the phone is back.
     lines.bottom = countdown;
@@ -1755,6 +1777,17 @@ void ppDisplayUpdate()
     actHome(static_cast<PpHomeCtl>(homeFocus), now);
   }
   updatePendingHome(now);
+  if (feedFlashOn && static_cast<int32_t>(now - feedFlashUntil) >= 0) {
+    feedFlashOn = false;
+    statusDirty = true;
+  }
+  // A burst that has gone quiet gets one reaction to how it went (tall screen).
+  if (tallScreen() && started && ppGachiEnabled() && mode == MODE_STATUS) {
+    PpPetReaction summary = ppReactGateTick(reactGate, reactionCanPlay(now), now);
+    if (summary != PP_REACT_NONE) {
+      playReaction(summary, false, now);
+    }
+  }
 #if PP_HAS_TOUCH
   if (tapped && mode == MODE_STATUS) {
     tapHome(tap, now);
@@ -1800,11 +1833,71 @@ void ppDisplayUpdate()
     }
   }
   // The stage sits above the lines band, clear of the reset bar, so it keeps
-  // moving while A is held. Nothing ticks on a dark screen or with Animations off.
-  if (stageOnScreen() && ppSettings().animations) {
+  // moving while A is held. Nothing ticks on a dark screen or with Animations off,
+  // except on the tall screen, where the marks still come and go as still pictures.
+  if (stageOnScreen() && (ppSettings().animations || tallScreen())) {
     tickStage(now);
   }
   sleepIfDue(now);
+}
+
+// The events the tall screen answers with a small mark and the reaction cooldown.
+static bool tallMarkEvent(PpFeedbackEvent event)
+{
+  switch (event) {
+    case PP_FEEDBACK_CAUGHT:
+    case PP_FEEDBACK_FLED:
+    case PP_FEEDBACK_POKESTOP_SPUN:
+    case PP_FEEDBACK_SPIN_FAILED:
+    case PP_FEEDBACK_POKEMON_NEARBY: {
+      return true;
+    }
+    default: {
+      return false;
+    }
+  }
+}
+
+// Tall screen: every catch, flee and spin gets a small mark while the pet keeps walking.
+// A full-body reaction (hearts, the "!" bubble) plays at most once per cooldown. A dark
+// screen stays dark; the catches still count toward the reaction when it is next lit.
+static void tallEvent(PpFeedbackEvent event, uint32_t now)
+{
+  if (marksVisible()) {
+    switch (event) {
+      case PP_FEEDBACK_CAUGHT: {
+        ppStageMark(stage, PP_MARK_CATCH, now);
+        break;
+      }
+      case PP_FEEDBACK_FLED: {
+        ppStageMark(stage, PP_MARK_FLEE, now);
+        break;
+      }
+      case PP_FEEDBACK_POKESTOP_SPUN: {
+        if (ppGachiLastGrant() == PP_GACHI_GRANT_BERRY) {
+          ppStageMark(stage, PP_MARK_SPIN, now);
+        } else {
+          // The pantry was full: nothing gained.
+          ppStageMark(stage, PP_MARK_SPIN_HOLLOW, now);
+          feedFlashOn = true;
+          feedFlashUntil = now + kFeedFlashMs;
+          statusDirty = true;
+        }
+        break;
+      }
+      case PP_FEEDBACK_SPIN_FAILED: {
+        ppStageMark(stage, PP_MARK_SPIN_DOWN, now);
+        break;
+      }
+      default: {
+        break;
+      }
+    }
+  }
+  PpPetReaction reaction = ppReactGateOnEvent(reactGate, event, reactionCanPlay(now), now);
+  if (reaction != PP_REACT_NONE) {
+    playReaction(reaction, false, now);
+  }
 }
 
 void ppDisplayOnEvent(PpFeedbackEvent event)
@@ -1918,6 +2011,10 @@ void ppDisplayOnEvent(PpFeedbackEvent event)
   }
   // The pet's base state follows every event, on screen or not.
   syncStage(millis());
+  if (started && tallScreen() && ppGachiEnabled() && tallMarkEvent(event)) {
+    tallEvent(event, millis());
+    return;
+  }
   // The menu, a PokeGachi card or a battle is never drawn over: the counts
   // above are kept and the home screen shows them when it comes back. A pet
   // reaction for such a moment is dropped, never played later.

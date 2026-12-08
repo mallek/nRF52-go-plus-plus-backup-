@@ -33,6 +33,7 @@ struct PpGachiHomeLines {
   PpBatteryView battery = {false, 0, false};   // the icon is drawn only when present
   uint8_t focus = PP_HOME_STAGE;               // a PpHomeCtl: the control drawn filled
   bool bottomIsCondition = false;              // bottom is a condition: drawn large when it fits
+  bool feedFlash = false;                      // tall: the FEED count line inverts (a spin that did not fit)
 };
 
 // Home face without its stage: clears and draws the top line (the top bar on a tall

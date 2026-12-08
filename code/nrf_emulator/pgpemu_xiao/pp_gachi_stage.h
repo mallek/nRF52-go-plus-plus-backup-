@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "pp_anim_logic.h"
+#include "pp_stage_marks.h"
 
 // SIGN: the pet waits by a signpost that says what GO needs (storage full, no balls).
 enum PpStageBase : uint8_t { PP_STAGE_EMPTY, PP_STAGE_IDLE, PP_STAGE_ASLEEP, PP_STAGE_SIGN };
@@ -16,7 +17,7 @@ enum PpStageScene : uint8_t {
   PP_SCENE_COUNT
 };
 static constexpr uint8_t PP_SCENE_PLAY_COUNT = 4;
-enum PpStageSymbol : uint8_t { PP_SYM_NONE, PP_SYM_HEARTS, PP_SYM_STARS, PP_SYM_BERRY, PP_SYM_BERRY_BOUNCE, PP_SYM_ALERT, PP_SYM_ZZZ };
+enum PpStageSymbol : uint8_t { PP_SYM_NONE, PP_SYM_HEARTS, PP_SYM_STARS, PP_SYM_BERRY, PP_SYM_BERRY_BOUNCE, PP_SYM_ALERT, PP_SYM_ZZZ, PP_SYM_BUBBLE };
 enum PpStageMoment : uint8_t { PP_MOMENT_NONE, PP_MOMENT_PLAY, PP_MOMENT_EVOLVE };
 // What the pet chases during play. One per play scene for now; more can be added and cycled.
 enum PpStageProp : uint8_t { PP_PROP_BUTTERFLY, PP_PROP_BALL, PP_PROP_LEAF, PP_PROP_FIREFLY, PP_PROP_COUNT };
@@ -43,6 +44,7 @@ struct PpStagePose {
   uint8_t propKind;     // a PpStageProp
   int16_t propX, propY; // where it is, same units and origin as dx, dy
   uint8_t sign;          // a PpStageSign: the signpost the pet stands by
+  PpMarkView marks[PP_MARK_KINDS];   // the small event marks; each is anchored where it spawned
 };
 
 struct PpStage {
@@ -56,6 +58,7 @@ struct PpStage {
   PpStageScene momentScene;
   PpStageScene homeScene;   // where the pet lives when idle; one of the four play scenes
   uint8_t sign;             // a PpStageSign: what the SIGN base's signpost shows
+  PpMarks marks;            // small event marks (the tall screen adds them)
   bool hasLast;
   PpStagePose last;
   // Idle wander: the pet stands, bobs and walks to new spots. One segment at a time.
@@ -75,6 +78,9 @@ void ppStageReact(PpStage& st, PpPetReaction reaction, uint32_t now);
 void ppStageWakeBrief(PpStage& st, uint32_t now);
 // What the SIGN base's signpost shows. Kept while the base changes.
 void ppStageSetSign(PpStage& st, PpStageSign sign);
+// A small event mark beside the pet, which keeps doing what it was doing. Anchored where
+// the pet stands now. Ignored with no pet. Shown only at home: not asleep, not in a moment.
+void ppStageMark(PpStage& st, PpMarkKind kind, uint32_t now);
 void ppStageStartPlay(PpStage& st, PpStageScene scene, uint32_t now);
 void ppStageStartEvolve(PpStage& st, uint32_t now);
 // The screen has just been lit: an idle pet sets off on a walk, so a short glance sees it move.

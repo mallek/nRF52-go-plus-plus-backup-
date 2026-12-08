@@ -98,12 +98,25 @@ bool reactionActive(const PpStage& st, uint32_t now)
   return elapsedSince(now, st.reactionAt) < ppStageReactionMs(st.reaction);
 }
 
+bool marksEqual(const PpStagePose& a, const PpStagePose& b)
+{
+  for (uint8_t i = 0; i < PP_MARK_KINDS; ++i) {
+    const PpMarkView& x = a.marks[i];
+    const PpMarkView& y = b.marks[i];
+    if (x.frame != y.frame || x.count != y.count || x.dx != y.dx) {
+      return false;
+    }
+  }
+  return true;
+}
+
 bool poseEqual(const PpStagePose& a, const PpStagePose& b)
 {
   return a.scene == b.scene && a.emptyBall == b.emptyBall && a.oldForm == b.oldForm && a.anim == b.anim &&
          a.frame == b.frame && a.dx == b.dx && a.dy == b.dy && a.mirror == b.mirror && a.tipped == b.tipped &&
          a.symbol == b.symbol && a.symbolProgress == b.symbolProgress && a.prop == b.prop &&
-         a.propKind == b.propKind && a.propX == b.propX && a.propY == b.propY && a.sign == b.sign;
+         a.propKind == b.propKind && a.propX == b.propX && a.propY == b.propY && a.sign == b.sign &&
+         marksEqual(a, b);
 }
 
 uint32_t nextRandom(PpStage& st)
@@ -272,6 +285,9 @@ PpStagePose blankPose(PpStageScene scene)
   p.scene = scene;
   p.anim = PP_SANIM_IDLE;
   p.symbol = PP_SYM_NONE;
+  for (uint8_t i = 0; i < PP_MARK_KINDS; ++i) {
+    p.marks[i] = {PP_MARK_GONE, 0, 0};
+  }
   return p;
 }
 
@@ -288,6 +304,7 @@ void ppStageInit(PpStage& st, uint32_t now)
   st.momentScene = PP_SCENE_MEADOW;
   st.homeScene = PP_SCENE_MEADOW;
   st.hasLast = false;
+  ppMarksInit(st.marks);
   st.rng = (now * 2654435761u) ^ 0x9E3779B9u;
   if (st.rng == 0) {
     st.rng = 0x9E3779B9u;
@@ -347,6 +364,15 @@ void ppStageWakeBrief(PpStage& st, uint32_t now)
     return;
   }
   startReaction(st, PP_REACT_WAKE, now);
+}
+
+void ppStageMark(PpStage& st, PpMarkKind kind, uint32_t now)
+{
+  if (st.base == PP_STAGE_EMPTY) {
+    return;
+  }
+  int16_t dx = (st.base == PP_STAGE_IDLE) ? wanderX(st, now) : 0;
+  ppMarksAdd(st.marks, kind, dx, st.animationsOn, now);
 }
 
 void ppStageSetSign(PpStage& st, PpStageSign sign)
@@ -440,6 +466,8 @@ uint32_t ppStageReactionMs(PpPetReaction reaction)
       return 1000;
     case PP_REACT_WAKE:
       return 800;
+    case PP_REACT_BUBBLE:
+      return 80 + 1500 + 80;
     case PP_REACT_NONE:
     default:
       return 0;
@@ -540,6 +568,14 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
         p.symbol = PP_SYM_ALERT;
         p.symbolProgress = progress;
         break;
+      case PP_REACT_BUBBLE:
+        // The pet looks up (a small rise) while the bubble pops in over its head.
+        if (e < kAlertRiseMs) {
+          p.dy = kAlertDy;
+        }
+        p.symbol = PP_SYM_BUBBLE;
+        p.symbolProgress = progress;
+        break;
       case PP_REACT_WAKE:
         p.scene = st.homeScene;
         resolveHop(timings, e, p);
@@ -576,6 +612,13 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
   // The sign stands by the pet in its home scene, not in a play scene or the evolve.
   if (st.base == PP_STAGE_SIGN && st.moment == PP_MOMENT_NONE) {
     p.sign = st.sign;
+  }
+  // Marks show at home with the pet up: not asleep, not in a play scene or the evolve.
+  ppMarksExpire(st.marks, st.animationsOn, now);
+  if ((st.base == PP_STAGE_IDLE || st.base == PP_STAGE_SIGN) && st.moment == PP_MOMENT_NONE) {
+    for (uint8_t i = 0; i < PP_MARK_KINDS; ++i) {
+      p.marks[i] = ppMarkView(st.marks, static_cast<PpMarkKind>(i), st.animationsOn, now);
+    }
   }
   const bool changed = !st.hasLast || !poseEqual(st.last, p);
   st.last = p;

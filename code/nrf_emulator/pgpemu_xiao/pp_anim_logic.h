@@ -73,7 +73,8 @@ enum PpPetReaction : uint8_t {
   PP_REACT_BERRY,
   PP_REACT_BERRY_FULL,
   PP_REACT_ALERT,
-  PP_REACT_WAKE
+  PP_REACT_WAKE,
+  PP_REACT_BUBBLE   // the tall screen's ALERT: a "!" bubble over the head that holds 1.5 s
 };
 
 struct PpScreenAction {
