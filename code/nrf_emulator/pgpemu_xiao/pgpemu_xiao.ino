@@ -1,3 +1,4 @@
+#include "pp_version.h"
 #include <bluefruit.h>
 #include <nrf_soc.h>
 #include <Adafruit_LittleFS.h>
@@ -268,6 +269,10 @@ void setup()
   ppSettingsBegin();
   ppGachiBegin();
   ppRunBootSequence(makeAppBootRefs());
+  Serial.print("Firmware ");
+  Serial.print(PP_FIRMWARE_VERSION);
+  Serial.print(" on ");
+  Serial.println(PP_BOARD_NAME);
   ppBoardBringupLog();
   ppFeedbackBegin();
   ppDisplayBegin();

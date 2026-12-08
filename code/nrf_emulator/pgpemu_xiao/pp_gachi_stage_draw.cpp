@@ -3,6 +3,7 @@
 #if PP_HAS_DISPLAY
 
 #include <math.h>
+#include <string.h>
 
 #include "pp_gachi_ui.h"
 
@@ -72,16 +73,31 @@ uint16_t blend(uint16_t a, uint16_t b, int32_t t)
   return static_cast<uint16_t>((r << 11) | (g << 5) | bl);
 }
 
-// Where the pet's feet rest: the same fraction of the stage in every scene.
-int16_t groundOf(int16_t sh)
+// The 1.47's scene (frame v3, 156 x 149) is about as tall as it is wide; the CLUE's
+// stage is about twice as wide as tall. Only the tall scene uses frame v3's ground.
+bool tallStage(int16_t sw, int16_t sh)
 {
+  return static_cast<int32_t>(sh) * 4 >= static_cast<int32_t>(sw) * 3;
+}
+
+// Where the pet's feet rest: the same fraction of the stage in every scene, or on the
+// tall scene the feet line of frame v3, just above the action bar.
+int16_t groundOf(int16_t sw, int16_t sh)
+{
+  if (tallStage(sw, sh)) {
+    return static_cast<int16_t>(sh - PP_GACHI_TALL_FEET_INSET);
+  }
   return static_cast<int16_t>(sh - sh * 18 / 100);
 }
 
-// Top of the ground band; the feet stand a little way into it.
-int16_t groundTopOf(int16_t sh)
+// Top of the ground band; the feet stand a little way into it. On the tall scene the
+// band is the lower third, so the pet walks on grass with the horizon behind it.
+int16_t groundTopOf(int16_t sw, int16_t sh)
 {
-  return static_cast<int16_t>(groundOf(sh) - sh * 8 / 100);
+  if (tallStage(sw, sh)) {
+    return static_cast<int16_t>(sh * 66 / 100);
+  }
+  return static_cast<int16_t>(groundOf(sw, sh) - sh * 8 / 100);
 }
 
 // ------------------------------------------------------------------ scenes
@@ -216,7 +232,7 @@ struct MeadowColors {
 
 void drawMeadow(Adafruit_GFX& gfx, int16_t sw, int16_t sh, const MeadowColors& c)
 {
-  int16_t gt = groundTopOf(sh);
+  int16_t gt = groundTopOf(sw, sh);
   drawSky(gfx, sw, c.sky);
   if (c.night) {
     drawStars(gfx, sw, gt - sh / 8, 26, 7u);
@@ -285,7 +301,7 @@ void drawPalm(Adafruit_GFX& gfx, int16_t baseX, int16_t baseY, int16_t height, i
 
 void drawBeach(Adafruit_GFX& gfx, int16_t sw, int16_t sh, Sky& sky)
 {
-  int16_t gt = groundTopOf(sh);
+  int16_t gt = groundTopOf(sw, sh);
   int16_t horizon = static_cast<int16_t>(gt - sh * 16 / 100);
   sky = {{rgb(90, 170, 240), rgb(120, 190, 245), rgb(155, 210, 250), rgb(190, 230, 252)}, horizon};
   drawSky(gfx, sw, sky);
@@ -312,7 +328,7 @@ void drawBeach(Adafruit_GFX& gfx, int16_t sw, int16_t sh, Sky& sky)
 
 void drawForest(Adafruit_GFX& gfx, int16_t sw, int16_t sh, Sky& sky)
 {
-  int16_t gt = groundTopOf(sh);
+  int16_t gt = groundTopOf(sw, sh);
   sky = {{rgb(40, 85, 55), rgb(32, 72, 46), rgb(26, 62, 40), rgb(22, 54, 34)}, gt};
   drawSky(gfx, sw, sky);
   const uint16_t far = rgb(55, 45, 32);
@@ -353,7 +369,7 @@ void drawForest(Adafruit_GFX& gfx, int16_t sw, int16_t sh, Sky& sky)
 
 void drawCamp(Adafruit_GFX& gfx, int16_t sw, int16_t sh, Sky& sky)
 {
-  int16_t gt = groundTopOf(sh);
+  int16_t gt = groundTopOf(sw, sh);
   sky = {{rgb(8, 10, 35), rgb(12, 16, 48), rgb(18, 24, 62), rgb(26, 32, 75)}, gt};
   drawSky(gfx, sw, sky);
   drawStars(gfx, sw, gt - sh / 8, 30, 21u);
@@ -376,7 +392,12 @@ void drawCamp(Adafruit_GFX& gfx, int16_t sw, int16_t sh, Sky& sky)
 
   // Small fire on the right.
   int16_t fx = sw * 87 / 100;
-  int16_t fy = static_cast<int16_t>(groundOf(sh) - 1);
+  int16_t fy = static_cast<int16_t>(groundOf(sw, sh) - 1);
+  if (tallStage(sw, sh)) {
+    // The tall scene's feet line is at its bottom edge: the fire sits further back on
+    // the ground, behind the pet's walk.
+    fy = static_cast<int16_t>(gt + (groundOf(sw, sh) - gt) / 3);
+  }
   int16_t fw = maxI(4, sh * 6 / 100);
   int16_t fh = maxI(8, sh * 15 / 100);
   gfx.fillEllipse(fx, fy, fw * 2, maxI(2, fw / 2), rgb(85, 60, 32));
@@ -399,7 +420,7 @@ struct SceneLook {
 SceneLook drawScene(Adafruit_GFX& gfx, int16_t sw, int16_t sh, PpStageScene scene)
 {
   SceneLook look;
-  int16_t gt = groundTopOf(sh);
+  int16_t gt = groundTopOf(sw, sh);
   switch (scene) {
     case PP_SCENE_BEACH:
       drawBeach(gfx, sw, sh, look.sky);
@@ -480,10 +501,11 @@ void frameRows(const PpGachiAnim& a, uint8_t frame, int16_t& top, int16_t& botto
 // inside the stage, under a top margin of a tenth of the stage. Frames on the ground are
 // not moved; airborne frames are lowered in proportion to their height, so the motion is
 // kept, only flattened.
-int16_t keepInsideShift(const PpGachiAnim& a, uint8_t frame, uint8_t scale, int16_t groundY, int16_t sh)
+int16_t keepInsideShift(const PpGachiAnim& a, uint8_t frame, uint8_t scale, int16_t groundY, int16_t sw, int16_t sh)
 {
   int32_t extent = static_cast<int32_t>(a.baseline) * scale;
-  int32_t limit = groundY - maxI(kEdge, static_cast<int16_t>(sh / 10));
+  // The tall scene has no top margin: its pack scale already fits the tallest frame.
+  int32_t limit = groundY - (tallStage(sw, sh) ? 0 : maxI(kEdge, static_cast<int16_t>(sh / 10)));
   if (extent <= limit || a.frames == 0) {
     return 0;
   }
@@ -514,11 +536,38 @@ int16_t keepInsideShift(const PpGachiAnim& a, uint8_t frame, uint8_t scale, int1
 // form drawn bigger looks bigger), else the Idle frame at about 60% of the stage height. Either way
 // made smaller only when the pet would not fit across the stage (walking to the ends of its span)
 // or its Idle frame would not fit above the ground line.
+// The tall scene's scale: the largest at which every creature of the active pack fits
+// the scene from its top to the feet line (ppGachiPackFitScale). Worked out once per pack
+// and scene size.
+uint8_t tallPackScale(int16_t sw, int16_t groundY)
+{
+  static char forPack[PP_PACK_ID_MAX + 1] = "";
+  static int16_t forW = -1;
+  static int16_t forGround = -1;
+  static uint8_t scale = 0;
+  const PpPack& pack = ppGachiActivePack();
+  if (strcmp(forPack, pack.id) != 0 || forW != sw || forGround != groundY) {
+    scale = ppGachiPackFitScale(pack, sw, groundY);
+    strncpy(forPack, pack.id, sizeof(forPack) - 1);
+    forPack[sizeof(forPack) - 1] = '\0';
+    forW = sw;
+    forGround = groundY;
+  }
+  return scale;
+}
+
 uint8_t petScale(const PpGachiSprite* sprite, int16_t sw, int16_t sh, int16_t groundY, uint8_t fixed)
 {
   const PpGachiAnim* idle = ppGachiSpriteAnim(sprite, PP_SANIM_IDLE);
   if (idle == nullptr) {
     return 0;
+  }
+  if (tallStage(sw, sh)) {
+    // One scale for the whole pack; the walk fits whatever room is left (walkRoom).
+    uint8_t packScale = tallPackScale(sw, groundY);
+    if (packScale != 0) {
+      return packScale;
+    }
   }
   uint8_t s = fixed != 0 ? fixed : ppGachiSpriteScale(sprite, sw, static_cast<int16_t>(sh * 60 / 100));
   if (s == 0) {
@@ -540,6 +589,22 @@ uint8_t petScale(const PpGachiSprite* sprite, int16_t sw, int16_t sh, int16_t gr
     --s;
   }
   return s;
+}
+
+// How far the pet's centre may move from the middle of the stage before any of its
+// animations would leave it: half the stage less the widest reach, never below 0.
+int16_t walkRoom(const PpGachiSprite* sprite, uint8_t scale, int16_t sw)
+{
+  int16_t reach = 0;
+  for (uint8_t i = 0; i < PP_SANIM_COUNT; ++i) {
+    const PpGachiAnim* a = ppGachiSpriteAnim(sprite, static_cast<PpStageAnim>(i));
+    if (a == nullptr) {
+      continue;
+    }
+    int16_t half = maxI(a->originX, static_cast<int16_t>(a->w - a->originX));
+    reach = maxI(reach, static_cast<int16_t>(half * scale));
+  }
+  return maxI(0, static_cast<int16_t>(sw / 2 - reach));
 }
 
 // ------------------------------------------------------------------ symbols
@@ -599,7 +664,7 @@ struct PetSpot {
 void drawSymbol(Adafruit_GFX& gfx, int16_t sw, int16_t sh, const PpStagePose& pose, const PetSpot& pet, const Sky& sky)
 {
   int32_t p = pose.symbolProgress > 1000 ? 1000 : pose.symbolProgress;
-  int16_t groundY = groundOf(sh);
+  int16_t groundY = groundOf(sw, sh);
   switch (pose.symbol) {
     case PP_SYM_HEARTS: {
       // Three hearts, left, right, left, rising past the sides of the head so a hopping
@@ -788,10 +853,10 @@ void ppGachiStageRect(int16_t w, int16_t h, int16_t& x, int16_t& y, int16_t& sw,
 {
   PpGachiTallLayout tall;
   if (ppGachiTallHome(w, h, tall)) {
-    x = tall.stage.x;
-    y = tall.stage.y;
-    sw = tall.stage.w;
-    sh = tall.stage.h;
+    x = tall.scene.x;
+    y = tall.scene.y;
+    sw = tall.scene.w;
+    sh = tall.scene.h;
     return;
   }
   x = 0;
@@ -971,6 +1036,50 @@ void ppGachiDrawBerry(Adafruit_GFX& gfx, int16_t cx, int16_t cy, int16_t r)
   gfx.drawFastVLine(cx, cy - r - lh, lh + 1, rgb(90, 70, 40));
 }
 
+namespace {
+
+// No pet yet on the tall scene (board 1): a clump of tall grass in the middle of the
+// meadow and a "?" above it, where the first pet will turn up. Eight dark green blades
+// (triangles) in a 62 x 46 box, the "?" at size 3. Positions are the design's on the
+// 156 x 149 scene, kept centred on other widths.
+void drawTallGrass(Adafruit_GFX& gfx, int16_t sw, int16_t sh)
+{
+  static const int8_t kBlades[8][3] = {
+      // x of the base centre, half base width, height; in the 62 x 46 box
+      {6, 4, 26}, {15, 5, 38}, {24, 5, 46}, {31, 4, 30}, {38, 5, 40}, {46, 4, 24}, {52, 5, 34}, {58, 3, 20},
+  };
+  const uint16_t dark = rgb(40, 110, 45);
+  const uint16_t light = rgb(55, 135, 55);
+  int16_t boxX = static_cast<int16_t>(sw / 2 - 31);
+  int16_t baseY = static_cast<int16_t>(sh * 128 / 149);
+  for (uint8_t i = 0; i < 8; ++i) {
+    int16_t bx = static_cast<int16_t>(boxX + kBlades[i][0]);
+    int16_t hw = kBlades[i][1];
+    int16_t top = static_cast<int16_t>(baseY - kBlades[i][2]);
+    gfx.fillTriangle(static_cast<int16_t>(bx - hw), baseY, static_cast<int16_t>(bx + hw), baseY, bx, top,
+                     (i % 2 == 0) ? dark : light);
+  }
+  // The "?": size 3 text, 18 x 24, white with a dark outline so it reads on the sky.
+  int16_t qx = static_cast<int16_t>(sw / 2 - 9);
+  int16_t qy = static_cast<int16_t>(sh * 44 / 149);
+  gfx.setTextSize(3);
+  gfx.setTextColor(rgb(30, 40, 60));
+  for (int16_t oy = -1; oy <= 1; ++oy) {
+    for (int16_t ox = -1; ox <= 1; ++ox) {
+      if (ox == 0 && oy == 0) {
+        continue;
+      }
+      gfx.setCursor(static_cast<int16_t>(qx + ox), static_cast<int16_t>(qy + oy));
+      gfx.write('?');
+    }
+  }
+  gfx.setTextColor(0xFFFF);
+  gfx.setCursor(qx, qy);
+  gfx.write('?');
+}
+
+}  // namespace
+
 void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStagePose& pose,
                       uint8_t dex, bool shiny, uint8_t oldDex, const PpMenuColors& colors)
 {
@@ -979,8 +1088,12 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
   }
   canvas.setTextWrap(false);
   SceneLook look = drawScene(canvas, sw, sh, pose.scene);
-  int16_t groundY = groundOf(sh);
+  int16_t groundY = groundOf(sw, sh);
 
+  if (pose.emptyBall && tallStage(sw, sh)) {
+    drawTallGrass(canvas, sw, sh);
+    return;
+  }
   if (pose.emptyBall) {
     int16_t r = minI(static_cast<int16_t>(sh * 28 / 100), static_cast<int16_t>(sw * 28 / 100));
     fillEllipseIn(canvas, sw, sh, sw / 2, groundY, r, maxI(2, r / 6), look.shadow);
@@ -996,6 +1109,13 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
 
   PetSpot pet;
   pet.cx = static_cast<int16_t>(sw / 2 + pose.dx * sw / 240);
+  if (tallStage(sw, sh) && idle != nullptr && scale != 0) {
+    // A big pet on the 156 px scene: the wander's span shrinks to the room left, so the
+    // pet never walks out of the frame.
+    int16_t room = walkRoom(sprite, scale, sw);
+    int16_t dx = static_cast<int16_t>(static_cast<int32_t>(pose.dx) * room / PP_STAGE_WALK_SPAN);
+    pet.cx = static_cast<int16_t>(sw / 2 + clampI(dx, static_cast<int16_t>(-room), room));
+  }
   pet.groundY = static_cast<int16_t>(groundY + pose.dy * sw / 240);
 
   if (idle == nullptr || anim == nullptr || scale == 0) {
@@ -1020,7 +1140,7 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
     uint8_t frame = static_cast<uint8_t>(pose.frame % anim->frames);
     int16_t frameGround = pet.groundY;
     if (!pose.tipped) {
-      frameGround = static_cast<int16_t>(frameGround + keepInsideShift(*anim, frame, scale, groundY, sh));
+      frameGround = static_cast<int16_t>(frameGround + keepInsideShift(*anim, frame, scale, groundY, sw, sh));
     }
     frameRows(*anim, frame, top, bottom);
     pet.frameTop = pose.tipped ? static_cast<int16_t>(pet.groundY - pet.tippedH)

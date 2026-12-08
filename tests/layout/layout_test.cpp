@@ -11,6 +11,7 @@
 
 #include "pp_gachi_layout.h"
 #include "pp_gachi_tuning.h"
+#include "pp_home_focus.h"
 #include "pp_touch_logic.h"
 
 static int failures = 0;
@@ -47,6 +48,11 @@ static bool sameRect(const PpTouchZone& z, const PpRect& r)
   return z.x == r.x && z.y == r.y && z.w == r.w && z.h == r.h;
 }
 
+static bool sameRect(const PpRect& a, int16_t x, int16_t y, int16_t w, int16_t h)
+{
+  return a.x == x && a.y == y && a.w == w && a.h == h;
+}
+
 static void testIsTall()
 {
   CHECK(!ppGachiLayoutIsTall(240, 240));
@@ -54,154 +60,186 @@ static void testIsTall()
   CHECK(ppGachiLayoutIsTall(172, 320));
   CHECK(ppGachiLayoutIsTall(200, 250));   // exactly 5:4
   CHECK(!ppGachiLayoutIsTall(200, 249));
-  // The home picks the tall layout only on a tall screen it fits on.
   PpGachiTallLayout L;
+  PpGachiTallLayout M;
   CHECK(!ppGachiTallHome(240, 240, L));
   CHECK(!ppGachiTallHome(240, 200, L));
   CHECK(ppGachiTallHome(172, 320, L));
-  PpGachiTallLayout M;
   CHECK(ppGachiTallLayout(172, 320, PP_GACHI_TALL_MARGIN, M));
-  CHECK(L.stage.x == M.stage.x && L.stage.y == M.stage.y && L.stage.w == M.stage.w && L.stage.h == M.stage.h);
+  CHECK(L.scene.x == M.scene.x && L.scene.y == M.scene.y && L.scene.w == M.scene.w && L.scene.h == M.scene.h);
   CHECK(!ppGachiTallHome(60, 120, L));   // tall, but too small: the CLUE layout
+}
+
+// Every number of the design's home layout spec (frame v3), on 172 x 320 with 6 px.
+static void testFrameV3Spec()
+{
+  PpGachiTallLayout L;
+  CHECK(ppGachiTallLayout(kW, kH, kM, L));
+  CHECK(sameRect(L.header, 6, 6, 160, 12));
+  CHECK(L.identityX == 10);
+  CHECK(L.linkRight == 132);
+  CHECK(sameRect(L.bolt, 136, 6, 7, 12));
+  CHECK(sameRect(L.battery, 145, 7, 18, 9));
+  CHECK(sameRect(L.frame, 6, 20, 160, 175));
+  CHECK(sameRect(L.scene, 8, 22, 156, 149));
+  CHECK(L.feetY == 169);
+  CHECK(sameRect(L.bar, 8, 171, 156, 22));
+  CHECK(L.barLabel.x == 14 && L.barLabel.y == 174 && L.barLabel.h == 16);
+  CHECK(sameRect(L.barTrack, 96, 178, 64, 8));
+  CHECK(sameRect(L.nameRow, 10, 199, 152, 16));
+  CHECK(sameRect(L.slotFeed, 6, 220, 77, 60));
+  CHECK(sameRect(L.slotFight, 89, 220, 77, 60));
+  CHECK(sameRect(L.counterRow, 6, 284, 160, 16));
+  CHECK(sameRect(L.hintRow, 10, 302, 152, 8));
+  CHECK(sameRect(L.zoneStage, 0, 18, 172, 179));
+  CHECK(sameRect(L.zoneFeed, 0, 217, 86, 68));
+  CHECK(sameRect(L.zoneFight, 86, 217, 86, 68));
+  PpGachiSlotRows rows = ppGachiSlotRows(L.slotFeed);
+  CHECK(rows.label.y == 226 && rows.track.y == 246 && rows.count.y == 262);
+  PpGachiBankRows bank = ppGachiBankRows(L.slotFight);
+  CHECK(bank.label.y == 226 && bank.banked.y == 240 && bank.source.y == 264);
+  // The scene holds the tallest pack frame at 3x: 147 px from its top to the feet line.
+  CHECK(L.feetY - L.scene.y == 147);
 }
 
 static void testFitsAndSafeArea()
 {
   PpGachiTallLayout L;
   CHECK(ppGachiTallLayout(kW, kH, kM, L));
-  const PpRect all[] = {L.topBar, L.identity, L.battery, L.linkWord, L.stage, L.nameLine, L.trackFood,
-                        L.trackJoy, L.trackXp, L.feed, L.play, L.battle, L.bottomLine};
-  for (const PpRect& r : all) {
+  const PpRect drawn[] = {L.header, L.bolt, L.battery, L.frame, L.scene, L.bar, L.nameRow,
+                          L.slotFeed, L.slotFight, L.counterRow, L.hintRow};
+  for (const PpRect& r : drawn) {
     CHECK(inside(r, kW, kH, kM));
   }
-  // The top bar holds its children.
-  CHECK(contains(L.topBar, L.identity));
-  CHECK(contains(L.topBar, L.battery));
-  CHECK(contains(L.topBar, L.linkWord));
-  // Nothing but the top bar and its own children overlap.
-  const PpRect parts[] = {L.identity, L.battery, L.linkWord, L.stage, L.nameLine, L.trackFood, L.trackJoy,
-                          L.trackXp, L.feed, L.play, L.battle, L.bottomLine};
-  const int n = static_cast<int>(sizeof(parts) / sizeof(parts[0]));
-  for (int i = 0; i < n; ++i) {
-    for (int j = i + 1; j < n; ++j) {
-      if (overlap(parts[i], parts[j])) {
-        std::printf("  overlap %d %d\n", i, j);
-      }
-      CHECK(!overlap(parts[i], parts[j]));
+  CHECK(contains(L.frame, L.scene));
+  CHECK(contains(L.frame, L.bar));
+  CHECK(contains(L.bar, L.barLabel));
+  CHECK(contains(L.bar, L.barTrack));
+  CHECK(!overlap(L.scene, L.bar));
+  CHECK(contains(L.header, L.bolt));
+  const PpRect rows[] = {L.header, L.frame, L.nameRow, L.slotFeed, L.counterRow, L.hintRow};
+  for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
+    for (size_t j = i + 1; j < sizeof(rows) / sizeof(rows[0]); ++j) {
+      CHECK(!overlap(rows[i], rows[j]));
     }
   }
-  CHECK(!overlap(L.topBar, L.stage));
-  // Finger-sized buttons of one width.
-  CHECK(L.feed.w == L.play.w && L.play.w == L.battle.w);
-  CHECK(L.feed.h >= 36 && L.play.h >= 36 && L.battle.h >= 36);
-  // The stage keeps its size.
-  CHECK(L.stage.h >= 120);
-  CHECK(L.stage.w >= 160);
-  // A name line holds one line at the name's largest size.
-  CHECK(L.nameLine.h >= 8 * PP_GACHI_TALL_NAME_SIZE);
-  CHECK(L.bottomLine.h >= 8 * PP_GACHI_TALL_BOTTOM_SIZE);
-  CHECK(L.linkWord.h >= 8 * PP_GACHI_TALL_TOP_SIZE);
-  CHECK(L.identity.h >= 8 * PP_GACHI_TALL_TOP_SIZE);
-  CHECK(L.battery.w >= PP_GACHI_BATTERY_ICON_W && L.battery.h >= PP_GACHI_BATTERY_ICON_H);
+  CHECK(!overlap(L.slotFeed, L.slotFight));
+  CHECK(!overlap(L.bolt, L.battery));
 }
 
 static void testTooSmall()
 {
   PpGachiTallLayout L;
-  CHECK(!ppGachiTallLayout(172, 150, kM, L));
+  CHECK(!ppGachiTallLayout(172, 200, kM, L));
   CHECK(!ppGachiTallLayout(60, 320, kM, L));
-  // A larger margin found at bring-up still fits.
+  // A wider margin still fits on the 1.47.
   CHECK(ppGachiTallLayout(kW, kH, 10, L));
 }
 
+// Three zones, each at least 68 px in its smaller side; nothing on the name row or below
+// the slots.
 static void testZones()
 {
   PpGachiTallLayout L;
   CHECK(ppGachiTallLayout(kW, kH, kM, L));
-  PpTouchZone z[4];
-  CHECK(ppGachiTallZones(L, z) == 4);
-  CHECK(z[0].id == PP_TOUCH_FEED && sameRect(z[0], L.feed));
-  CHECK(z[1].id == PP_TOUCH_PLAY && sameRect(z[1], L.play));
-  CHECK(z[2].id == PP_TOUCH_BATTLE && sameRect(z[2], L.battle));
-  CHECK(z[3].id == PP_TOUCH_PET && sameRect(z[3], L.stage));
-  CHECK(ppTouchZoneAt(z, 4, L.feed.x + L.feed.w / 2, L.feed.y + L.feed.h / 2) == PP_TOUCH_FEED);
-  CHECK(ppTouchZoneAt(z, 4, L.play.x, L.play.y) == PP_TOUCH_PLAY);
-  CHECK(ppTouchZoneAt(z, 4, L.battle.x + L.battle.w - 1, L.battle.y + L.battle.h - 1) == PP_TOUCH_BATTLE);
-  CHECK(ppTouchZoneAt(z, 4, L.stage.x + L.stage.w / 2, L.stage.y + L.stage.h / 2) == PP_TOUCH_PET);
-  // A track row and the gap between buttons are no zone.
-  CHECK(ppTouchZoneAt(z, 4, L.trackFood.x + 2, L.trackFood.y + 2) == 0);
-  CHECK(ppTouchZoneAt(z, 4, L.feed.x + 2, L.feed.y + L.feed.h + 1) == 0);
+  PpTouchZone z[3];
+  CHECK(ppGachiTallZones(L, z) == 3);
+  CHECK(z[0].id == PP_HOME_STAGE && sameRect(z[0], L.zoneStage));
+  CHECK(z[1].id == PP_HOME_FEED && sameRect(z[1], L.zoneFeed));
+  CHECK(z[2].id == PP_HOME_FIGHT && sameRect(z[2], L.zoneFight));
+  for (const PpTouchZone& t : z) {
+    CHECK(t.w >= 68 && t.h >= 68);
+  }
+  CHECK(contains(L.zoneStage, L.frame));
+  CHECK(contains(L.zoneFeed, L.slotFeed));
+  CHECK(contains(L.zoneFight, L.slotFight));
+  CHECK(ppTouchZoneAt(z, 3, 86, 100) == PP_HOME_STAGE);
+  CHECK(ppTouchZoneAt(z, 3, 40, 250) == PP_HOME_FEED);
+  CHECK(ppTouchZoneAt(z, 3, 130, 250) == PP_HOME_FIGHT);
+  // The name row and the rows under the slots take no taps.
+  for (int16_t y = 197; y < 217; ++y) {
+    CHECK(ppTouchZoneAt(z, 3, 86, y) == 0);
+  }
+  CHECK(ppTouchZoneAt(z, 3, 86, 285) == 0);
+  CHECK(ppTouchZoneAt(z, 3, 30, 305) == 0);
 }
 
-static void testButtonLabels()
+static void testSlotCount()
 {
   char buf[16];
-  ppGachiTallButtonLabel(buf, sizeof(buf), PP_TOUCH_FEED, 3);
-  CHECK(std::strcmp(buf, "FEED 3") == 0);
-  ppGachiTallButtonLabel(buf, sizeof(buf), PP_TOUCH_FEED, 0);
-  CHECK(std::strcmp(buf, "FEED 0") == 0);
-  ppGachiTallButtonLabel(buf, sizeof(buf), PP_TOUCH_FEED, PP_GACHI_BERRY_CAP);
-  CHECK(std::strcmp(buf, "FULL 10/10") == 0);
-  ppGachiTallButtonLabel(buf, sizeof(buf), PP_TOUCH_PLAY, 7);
-  CHECK(std::strcmp(buf, "PLAY") == 0);
-  ppGachiTallButtonLabel(buf, sizeof(buf), PP_TOUCH_BATTLE, 1);
-  CHECK(std::strcmp(buf, "BATTLE 1") == 0);
-  ppGachiTallButtonLabel(buf, sizeof(buf), PP_TOUCH_BATTLE, PP_GACHI_OPPONENT_CAP);
-  CHECK(std::strcmp(buf, "FULL 5/5") == 0);
-  // A short buffer is cut, never overrun.
+  bool full = true;
+  ppGachiSlotCount(buf, sizeof(buf), PP_HOME_FEED, 3, full);
+  CHECK(std::strcmp(buf, "3 BERRIES") == 0 && !full);
+  ppGachiSlotCount(buf, sizeof(buf), PP_HOME_FEED, 0, full);
+  CHECK(std::strcmp(buf, "0 BERRIES") == 0 && !full);
+  ppGachiSlotCount(buf, sizeof(buf), PP_HOME_FEED, PP_GACHI_BERRY_CAP, full);
+  CHECK(std::strcmp(buf, "10/10 FULL") == 0 && full);
+  ppGachiSlotCount(buf, sizeof(buf), PP_HOME_FIGHT, 1, full);
+  CHECK(std::strcmp(buf, "1 WAITING") == 0 && !full);
+  ppGachiSlotCount(buf, sizeof(buf), PP_HOME_FIGHT, PP_GACHI_OPPONENT_CAP, full);
+  CHECK(std::strcmp(buf, "5/5 FULL") == 0 && full);
+  ppGachiSlotCount(buf, sizeof(buf), PP_HOME_STAGE, 3, full);
+  CHECK(buf[0] == '\0' && !full);
   char tiny[5];
-  ppGachiTallButtonLabel(tiny, sizeof(tiny), PP_TOUCH_FEED, PP_GACHI_BERRY_CAP);
-  CHECK(std::strcmp(tiny, "FULL") == 0);
+  ppGachiSlotCount(tiny, sizeof(tiny), PP_HOME_FEED, PP_GACHI_BERRY_CAP, full);
+  CHECK(std::strcmp(tiny, "10/1") == 0);
 }
 
 static void testStringsFit()
 {
   PpGachiTallLayout L;
   CHECK(ppGachiTallLayout(kW, kH, kM, L));
-  CHECK(ppGachiTextW("FULL", 1) == 24);
-  CHECK(ppGachiTextW("FULL", 2) == 48);
-  // The longest button label, with room to spare on both sides.
-  CHECK(ppGachiTextW("FULL 10/10", PP_GACHI_TALL_BUTTON_SIZE) <= L.feed.w - 4);
-  CHECK(ppGachiTextW("BATTLE 5", PP_GACHI_TALL_BUTTON_SIZE) <= L.battle.w - 4);
-  CHECK(ppGachiTextW("FULL 5/5", PP_GACHI_TALL_BUTTON_SIZE) <= L.battle.w - 4);
-  // Top bar: a 10 character identity with its index, the battery, DISCONNECTED.
-  CHECK(ppGachiTextW("ABCDEFGHIJ 1/3", PP_GACHI_TALL_TOP_SIZE) <= L.identity.w);
-  CHECK(ppGachiTextW("DISCONNECTED", PP_GACHI_TALL_TOP_SIZE) <= L.linkWord.w);
-  CHECK(!overlap(L.identity, L.battery) && !overlap(L.identity, L.linkWord) && !overlap(L.battery, L.linkWord));
-  // Track words and their five pips.
-  CHECK(ppGachiTextW("FOOD", PP_GACHI_TALL_TRACK_SIZE) + 4 + PP_GACHI_TRACK_PIPS * 4 <= L.trackFood.w);
-  // READY spans the track column.
-  CHECK(ppGachiTextW("READY", PP_GACHI_TALL_READY_SIZE) <= L.trackFood.w);
-  // Bottom line.
-  CHECK(ppGachiTextW("sleep in 59:59", PP_GACHI_TALL_BOTTOM_SIZE) <= L.bottomLine.w);
-  CHECK(ppGachiTextW("DISCONNECTED", PP_GACHI_TALL_BOTTOM_SIZE) <= L.bottomLine.w);
-  CHECK(ppGachiTextW("POKEMON FULL", PP_GACHI_TALL_BOTTOM_SIZE) <= L.bottomLine.w);
-  // The CLUE's counters line does not fit 172 px at 999 each: the tall line shortens it.
-  CHECK(ppGachiTextW("caught 999  fled 999  spun 999", PP_GACHI_TALL_BOTTOM_SIZE) > L.bottomLine.w);
+  PpGachiSlotRows rows = ppGachiSlotRows(L.slotFeed);
+  // Slot labels at size 2, counts at size 1, inside a 77 px slot with its 2 px border.
+  CHECK(ppGachiTextW("FIGHT", PP_GACHI_TALL_SLOT_SIZE) <= rows.label.w - 4);
+  CHECK(ppGachiTextW("10/10 FULL", PP_GACHI_TALL_TRACK_SIZE) <= rows.count.w - 4);
+  CHECK(ppGachiTextW("5 WAITING", PP_GACHI_TALL_TRACK_SIZE) <= rows.count.w - 4);
+  // FOOD and its pips.
+  CHECK(ppGachiTextW("FOOD", PP_GACHI_TALL_TRACK_SIZE) + 3 + 4 * PP_GACHI_PIP_PITCH + PP_GACHI_PIP_W <= rows.track.w - 4);
+  // No pet: FROM CATCHES (72 px) in the 77 px tile.
+  CHECK(ppGachiTextW("FROM CATCHES", 1) <= L.slotFight.w - 4);
+  CHECK(ppGachiTextW("OPPONENTS", 1) <= L.slotFight.w - 4);
+  // The bar: EVOLVE / RETIRE at size 2 left of READY.
+  CHECK(L.barLabel.x + ppGachiTextW("EVOLVE", PP_GACHI_TALL_BAR_SIZE) < L.barTrack.x + L.barTrack.w -
+        ppGachiTextW("READY", PP_GACHI_TALL_TRACK_SIZE));
+  CHECK(L.barLabel.x + ppGachiTextW("PLAY", PP_GACHI_TALL_BAR_SIZE) < L.barTrack.x);
+  CHECK(ppGachiTextW("WAITING FOR A CATCH", 1) <= L.bar.w);
+  // Header: a 10 character name with its index left of the link word.
+  CHECK(L.identityX + ppGachiTextW("TRAVIS 1/3", PP_GACHI_TALL_TOP_SIZE) + 6 <=
+        L.linkRight - ppGachiTextW("CONNECTED", PP_GACHI_TALL_TOP_SIZE));
+  // Name row: the longest critter name and a stage count at size 2.
+  CHECK(ppGachiTextW("ROCKRHINO", PP_GACHI_TALL_NAME_SIZE) + 6 + ppGachiTextW("3/3", PP_GACHI_TALL_NAME_SIZE) <= L.nameRow.w);
+  CHECK(ppGachiTextW("NO PET YET", PP_GACHI_TALL_NAME_SIZE) <= L.nameRow.w);
+  // Counter row.
+  CHECK(ppGachiTextW("sleep in 59:59", PP_GACHI_TALL_COUNTER_SIZE) <= L.counterRow.w);
+  CHECK(ppGachiTextW("POKEMON FULL", PP_GACHI_TALL_CONDITION_SIZE) <= L.counterRow.w);
+  CHECK(ppGachiTextW("caught 999  fled 999  spun 999", PP_GACHI_TALL_COUNTER_SIZE) > L.counterRow.w);
+  // Hints.
+  CHECK(ppGachiTextW("A:retire", PP_GACHI_TALL_HINT_SIZE) + 6 + ppGachiTextW("B:next", PP_GACHI_TALL_HINT_SIZE) <= L.hintRow.w);
 }
 
 static void testCounters()
 {
   PpGachiTallLayout L;
   CHECK(ppGachiTallLayout(kW, kH, kM, L));
-  const int16_t room = L.bottomLine.w / ppGachiCharW(PP_GACHI_TALL_BOTTOM_SIZE);
+  const int16_t room = L.counterRow.w / ppGachiCharW(PP_GACHI_TALL_COUNTER_SIZE);
   char buf[40];
   // Small numbers read as on the CLUE.
   ppGachiCountersText(buf, sizeof(buf), 12, 3, 8, room);
   CHECK(std::strcmp(buf, "caught 12  fled 3  spun 8") == 0);
   ppGachiCountersText(buf, sizeof(buf), 99, 99, 99, room);
   CHECK(std::strcmp(buf, "caught 99  fled 99  spun 99") == 0 || std::strcmp(buf, "caught 99 fled 99 spun 99") == 0);
-  CHECK(ppGachiTextW(buf, PP_GACHI_TALL_BOTTOM_SIZE) <= L.bottomLine.w);
+  CHECK(ppGachiTextW(buf, PP_GACHI_TALL_COUNTER_SIZE) <= L.counterRow.w);
   // Single spaces before letters.
   ppGachiCountersText(buf, sizeof(buf), 120, 30, 8, room);
   CHECK(std::strcmp(buf, "caught 120 fled 30 spun 8") == 0);
   // 999 each: the short form.
   ppGachiCountersText(buf, sizeof(buf), 999, 999, 999, room);
   CHECK(std::strcmp(buf, "C 999  F 999  S 999") == 0);
-  CHECK(ppGachiTextW(buf, PP_GACHI_TALL_BOTTOM_SIZE) <= L.bottomLine.w);
+  CHECK(ppGachiTextW(buf, PP_GACHI_TALL_COUNTER_SIZE) <= L.counterRow.w);
   // The largest counts still fit.
   ppGachiCountersText(buf, sizeof(buf), 65535, 65535, 65535, room);
-  CHECK(ppGachiTextW(buf, PP_GACHI_TALL_BOTTOM_SIZE) <= L.bottomLine.w);
+  CHECK(ppGachiTextW(buf, PP_GACHI_TALL_COUNTER_SIZE) <= L.counterRow.w);
   // A wide room keeps the CLUE format whatever the numbers.
   ppGachiCountersText(buf, sizeof(buf), 999, 999, 999, 100);
   CHECK(std::strcmp(buf, "caught 999  fled 999  spun 999") == 0);
@@ -228,26 +266,6 @@ static void testPips()
   CHECK(ppGachiTrackPips(50, 100) == 2);
   CHECK(ppGachiTrackPips(5, 10) == 2);
   CHECK(ppGachiTrackPips(10, 10) == 5);
-}
-
-// The no-pet text: two small lines around the name line, with clear rows between them.
-static void testWaitLines()
-{
-  PpGachiTallLayout L;
-  CHECK(ppGachiTallLayout(kW, kH, kM, L));
-  CHECK(inside(L.waitUpper, kW, kH, kM));
-  CHECK(inside(L.waitLower, kW, kH, kM));
-  CHECK(L.waitUpper.h >= 8 && L.waitLower.h >= 8);
-  // The font's ink is 7 rows of its 8: at least 4 clear rows between the two lines.
-  CHECK(L.waitLower.y >= L.waitUpper.y + 7 + 4);
-  const PpRect others[] = {L.topBar, L.stage, L.trackFood, L.trackJoy, L.trackXp, L.feed, L.play, L.battle, L.bottomLine};
-  for (const PpRect& r : others) {
-    CHECK(!overlap(L.waitUpper, r));
-    CHECK(!overlap(L.waitLower, r));
-  }
-  CHECK(!overlap(L.waitUpper, L.waitLower));
-  CHECK(ppGachiTextW("to meet your first pet", 1) <= L.waitLower.w);
-  CHECK(ppGachiTextW("Your next pet is", 1) <= L.waitUpper.w);
 }
 
 static void testTallTextSize()
@@ -317,19 +335,101 @@ static void testStatusLayout()
   CHECK(ppGachiTextW("A hold: reset  A+B: menu  B: wake", PP_STATUS_TALL_HINT_SIZE) > S.hintsTop.w);
 }
 
-// The buttons are live (drawn enabled, tappable) exactly when there is a pet; a FULL
-// pantry does not change that. The pet zone always is.
-static void testButtonLive()
+// What can act, by state (boards 1 to 6).
+static void testHomeLive()
 {
-  CHECK(ppGachiTallButtonLive(PP_TOUCH_PET, false));
-  CHECK(ppGachiTallButtonLive(PP_TOUCH_PET, true));
-  CHECK(!ppGachiTallButtonLive(PP_TOUCH_FEED, false));
-  CHECK(!ppGachiTallButtonLive(PP_TOUCH_PLAY, false));
-  CHECK(!ppGachiTallButtonLive(PP_TOUCH_BATTLE, false));
-  CHECK(ppGachiTallButtonLive(PP_TOUCH_FEED, true));
-  CHECK(ppGachiTallButtonLive(PP_TOUCH_PLAY, true));
-  CHECK(ppGachiTallButtonLive(PP_TOUCH_BATTLE, true));
-  CHECK(!ppGachiTallButtonLive(static_cast<PpGachiTouchId>(0), true));   // no zone
+  PpHomeLive l = ppHomeLive(false, false, 3, 1);   // no pet: nothing
+  CHECK(!l.stage && !l.feed && !l.fight && ppHomeLiveCount(l) == 0);
+  l = ppHomeLive(true, false, 3, 1);               // board 2
+  CHECK(l.stage && l.feed && l.fight && ppHomeLiveCount(l) == 3);
+  l = ppHomeLive(true, false, 10, 1);              // board 3: a full pantry stays live
+  CHECK(l.feed);
+  l = ppHomeLive(true, false, 0, 0);               // board 4: flat tiles, PLAY live
+  CHECK(l.stage && !l.feed && !l.fight && ppHomeLiveCount(l) == 1);
+  l = ppHomeLive(true, true, 3, 1);                // boards 5 and 6: FEED is a FULL tile
+  CHECK(l.stage && !l.feed && l.fight);
+  l = ppHomeLive(true, true, 3, 0);
+  CHECK(l.stage && !l.feed && !l.fight);
+  CHECK(!ppHomeIsLive(ppHomeLive(true, false, 3, 1), PP_HOME_NONE));
+}
+
+static void testFocus()
+{
+  PpHomeLive all = ppHomeLive(true, false, 3, 1);
+  CHECK(ppHomeFocusStart(all) == PP_HOME_STAGE);
+  CHECK(ppHomeFocusNext(PP_HOME_STAGE, all) == PP_HOME_FEED);
+  CHECK(ppHomeFocusNext(PP_HOME_FEED, all) == PP_HOME_FIGHT);
+  CHECK(ppHomeFocusNext(PP_HOME_FIGHT, all) == PP_HOME_STAGE);
+  // Flat tiles are skipped.
+  PpHomeLive noFeed = ppHomeLive(true, true, 3, 1);
+  CHECK(ppHomeFocusStart(noFeed) == PP_HOME_STAGE);
+  CHECK(ppHomeFocusNext(PP_HOME_STAGE, noFeed) == PP_HOME_FIGHT);
+  CHECK(ppHomeFocusNext(PP_HOME_FIGHT, noFeed) == PP_HOME_STAGE);
+  // One live control: B has nowhere to go.
+  PpHomeLive onlyStage = ppHomeLive(true, false, 0, 0);
+  CHECK(ppHomeFocusNext(PP_HOME_STAGE, onlyStage) == PP_HOME_STAGE);
+  // Nothing live.
+  PpHomeLive none = ppHomeLive(false, false, 0, 0);
+  CHECK(ppHomeFocusStart(none) == PP_HOME_NONE);
+  CHECK(ppHomeFocusNext(PP_HOME_NONE, none) == PP_HOME_NONE);
+  CHECK(ppHomeFocusNext(PP_HOME_FEED, none) == PP_HOME_NONE);
+  // A control that went flat under the focus: back to the start.
+  CHECK(ppHomeFocusKeep(PP_HOME_FEED, onlyStage) == PP_HOME_STAGE);
+  CHECK(ppHomeFocusKeep(PP_HOME_FIGHT, all) == PP_HOME_FIGHT);
+  CHECK(ppHomeFocusNext(PP_HOME_FEED, noFeed) == PP_HOME_STAGE);
+}
+
+static void testWords()
+{
+  CHECK(std::strcmp(ppHomeStageWord(false, false), "PLAY") == 0);
+  CHECK(std::strcmp(ppHomeStageWord(false, true), "PLAY") == 0);
+  CHECK(std::strcmp(ppHomeStageWord(true, false), "EVOLVE") == 0);
+  CHECK(std::strcmp(ppHomeStageWord(true, true), "RETIRE") == 0);
+  CHECK(std::strcmp(ppHomeActionWord(PP_HOME_STAGE, false, false), "play") == 0);
+  CHECK(std::strcmp(ppHomeActionWord(PP_HOME_STAGE, true, false), "evolve") == 0);
+  CHECK(std::strcmp(ppHomeActionWord(PP_HOME_STAGE, true, true), "retire") == 0);
+  CHECK(std::strcmp(ppHomeActionWord(PP_HOME_FEED, true, true), "feed") == 0);
+  CHECK(std::strcmp(ppHomeActionWord(PP_HOME_FIGHT, false, false), "fight") == 0);
+  CHECK(ppHomeActionWord(PP_HOME_NONE, false, false)[0] == '\0');
+}
+
+// A acts on the release of a short press alone.
+static void testPress()
+{
+  PpHomePress p;
+  ppHomePressReset(p);
+  // Nothing without a press that may act.
+  CHECK(!ppHomePressUpdate(p, false, true, false, 0));
+  CHECK(!ppHomePressUpdate(p, false, false, false, 10));
+  // A short tap.
+  CHECK(!ppHomePressUpdate(p, true, true, false, 100));
+  CHECK(!ppHomePressUpdate(p, false, true, false, 300));
+  CHECK(ppHomePressUpdate(p, false, false, false, 400));
+  CHECK(!ppHomePressUpdate(p, false, false, false, 410));   // once
+  // Held past the limit (the reset hold included): nothing.
+  CHECK(!ppHomePressUpdate(p, true, true, false, 1000));
+  CHECK(!ppHomePressUpdate(p, false, true, false, 2000));
+  CHECK(!ppHomePressUpdate(p, false, false, false, 2001));
+  // Exactly at the limit is too long.
+  CHECK(!ppHomePressUpdate(p, true, true, false, 3000));
+  CHECK(!ppHomePressUpdate(p, false, false, false, 3000 + PP_HOME_PRESS_MAX_MS));
+  // B joins in: a chord does nothing, even after B lets go first.
+  CHECK(!ppHomePressUpdate(p, true, true, false, 5000));
+  CHECK(!ppHomePressUpdate(p, false, true, true, 5100));
+  CHECK(!ppHomePressUpdate(p, false, true, false, 5200));
+  CHECK(!ppHomePressUpdate(p, false, false, false, 5300));
+  // B already down when A went down.
+  CHECK(!ppHomePressUpdate(p, true, true, true, 6000));
+  CHECK(!ppHomePressUpdate(p, false, false, false, 6100));
+  // A press started and released in one loop still acts.
+  CHECK(ppHomePressUpdate(p, true, false, false, 7000));
+  // A reset forgets a press in progress.
+  CHECK(!ppHomePressUpdate(p, true, true, false, 8000));
+  ppHomePressReset(p);
+  CHECK(!ppHomePressUpdate(p, false, false, false, 8100));
+  // millis() wrap.
+  CHECK(!ppHomePressUpdate(p, true, true, false, 0xFFFFFF00u));
+  CHECK(ppHomePressUpdate(p, false, false, false, 0x00000050u));
 }
 
 // The battle picks: the numbers the drawing has always used, three cells side by side
@@ -396,17 +496,20 @@ static void testBattleLayout()
 int main()
 {
   testIsTall();
+  testFrameV3Spec();
   testFitsAndSafeArea();
   testTooSmall();
   testZones();
-  testButtonLabels();
+  testSlotCount();
   testStringsFit();
   testCounters();
   testPips();
-  testWaitLines();
   testTallTextSize();
   testStatusLayout();
-  testButtonLive();
+  testHomeLive();
+  testFocus();
+  testWords();
+  testPress();
   testBattleLayout();
   if (failures == 0) {
     std::printf("layout: all passed\n");

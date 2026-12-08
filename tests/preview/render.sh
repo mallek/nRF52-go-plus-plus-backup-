@@ -56,6 +56,7 @@ g++ -std=c++17 -Wall -Wextra -Werror $DEFS $INC \
   "$HERE/../support/pack_file.cpp" \
   "$SK/pp_gachi_ui.cpp" \
   "$SK/pp_gachi_layout.cpp" \
+  "$SK/pp_home_focus.cpp" \
   "$SK/pp_battery_logic.cpp" \
   "$SK/pp_gachi_stage.cpp" \
   "$SK/pp_gachi_stage_draw.cpp" \

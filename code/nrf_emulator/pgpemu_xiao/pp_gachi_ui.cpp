@@ -7,6 +7,7 @@
 #include "pp_gachi_sprites.h"
 #include "pp_gachi_stage_draw.h"
 #include "pp_gachi_tuning.h"
+#include "pp_home_focus.h"
 
 namespace {
 
@@ -214,7 +215,11 @@ void drawTracks(Adafruit_GFX& gfx, int16_t w, int16_t y, const PpGachiState& st,
   }
 }
 
-// ---------------------------------------------------------------- tall home layout
+// ---------------------------------------------------------------- tall home layout (frame v3)
+
+static constexpr uint16_t kGrey = 0x7BEF;       // empty pips, the no-pet frame
+static constexpr uint16_t kTileFlat = 0x2104;   // a slot that cannot act: rgb(34, 34, 34)
+static constexpr int16_t kRadius = 6;
 
 // s inside r, cut to its width and with its ink centred in r's height.
 // align: 0 left, 1 centre, 2 right.
@@ -232,111 +237,268 @@ void printInRect(Adafruit_GFX& gfx, const PpRect& r, const char* s, uint8_t size
   printCut(gfx, x, y, s, n, size, color);
 }
 
-// A track row: its word, then five pips filled by the share of the stage's need.
-void drawTallTrack(Adafruit_GFX& gfx, const PpRect& r, const char* word, uint8_t value, uint8_t need,
-                   const PpMenuColors& colors)
+// A 2 px rounded outline.
+void outline2(Adafruit_GFX& gfx, const PpRect& r, uint16_t color)
 {
-  printInRect(gfx, r, word, PP_GACHI_TALL_TRACK_SIZE, colors.fg, 0);
-  int16_t px = static_cast<int16_t>(r.x + ppGachiTextW("FOOD", PP_GACHI_TALL_TRACK_SIZE) + 6);
-  int16_t pitch = static_cast<int16_t>((r.x + r.w - px) / PP_GACHI_TRACK_PIPS);
-  if (pitch > 12) {
-    pitch = 12;
-  }
-  int16_t pipW = static_cast<int16_t>(pitch - 2);
-  int16_t pipH = 12;
-  int16_t py = static_cast<int16_t>(r.y + (r.h - pipH) / 2);
-  uint8_t on = ppGachiTrackPips(value, need);
+  gfx.drawRoundRect(r.x, r.y, r.w, r.h, kRadius, color);
+  gfx.drawRoundRect(static_cast<int16_t>(r.x + 1), static_cast<int16_t>(r.y + 1), static_cast<int16_t>(r.w - 2),
+                    static_cast<int16_t>(r.h - 2), kRadius - 1, color);
+}
+
+// Five 7 x 8 pips from x: `on` filled, the rest outlined.
+void drawPips(Adafruit_GFX& gfx, int16_t x, int16_t y, uint8_t on, uint16_t full, uint16_t empty)
+{
   for (uint8_t i = 0; i < PP_GACHI_TRACK_PIPS; ++i) {
-    int16_t sx = static_cast<int16_t>(px + i * pitch);
+    int16_t px = static_cast<int16_t>(x + i * PP_GACHI_PIP_PITCH);
     if (i < on) {
-      gfx.fillRect(sx, py, pipW, pipH, colors.fg);
+      gfx.fillRect(px, y, PP_GACHI_PIP_W, PP_GACHI_PIP_H, full);
     } else {
-      gfx.drawRect(sx, py, pipW, pipH, colors.dim);
+      gfx.drawRect(px, y, PP_GACHI_PIP_W, PP_GACHI_PIP_H, empty);
     }
   }
 }
 
-// A touch button: a rounded outline (two pixels when it can be used) and its text.
-void drawTallButton(Adafruit_GFX& gfx, const PpRect& r, const char* label, bool enabled, const PpMenuColors& colors)
+int16_t pipsW()
 {
-  uint16_t edge = enabled ? colors.accent : colors.dim;
-  gfx.drawRoundRect(r.x, r.y, r.w, r.h, 5, edge);
-  if (enabled) {
-    gfx.drawRoundRect(static_cast<int16_t>(r.x + 1), static_cast<int16_t>(r.y + 1), static_cast<int16_t>(r.w - 2),
-                      static_cast<int16_t>(r.h - 2), 4, edge);
+  return static_cast<int16_t>((PP_GACHI_TRACK_PIPS - 1) * PP_GACHI_PIP_PITCH + PP_GACHI_PIP_W);
+}
+
+// A track: its word, 3 px, then the pips. align 1 centres the whole track in r, 2 puts
+// it at r's right edge.
+void drawTrack(Adafruit_GFX& gfx, const PpRect& r, const char* word, uint8_t on, uint16_t wordColor, uint16_t full,
+               uint16_t empty, uint8_t align)
+{
+  int16_t total = static_cast<int16_t>(ppGachiTextW(word, PP_GACHI_TALL_TRACK_SIZE) + 3 + pipsW());
+  int16_t x = align == 2 ? static_cast<int16_t>(r.x + r.w - total) : static_cast<int16_t>(r.x + (r.w - total) / 2);
+  printCut(gfx, x, r.y, word, static_cast<int16_t>(strlen(word)), PP_GACHI_TALL_TRACK_SIZE, wordColor);
+  drawPips(gfx, static_cast<int16_t>(x + total - pipsW()), r.y, on, full, empty);
+}
+
+struct TallPet {
+  bool ready;
+  bool final;
+  uint8_t need;
+  PpHomeLive live;
+};
+
+TallPet tallPet(const PpGachiState& st)
+{
+  TallPet p;
+  const PpPack& pack = ppGachiActivePack();
+  p.ready = st.hasPet && ppGachiReady(st, pack);
+  PpCreature c;
+  p.final = st.hasPet && ppGachiCreature(st.petDex, c) && c.evolvesTo == 0;
+  p.need = st.hasPet ? ppGachiNeed(st, pack) : 0;
+  p.live = ppHomeLive(st.hasPet, p.ready, st.berries, st.opponentCount);
+  return p;
+}
+
+// The stage frame and its action bar. Filled orange when the stage has the focus, else
+// black inside the orange frame; grey frame and a caption with no pet.
+void drawTallFrame(Adafruit_GFX& gfx, const PpGachiTallLayout& L, const PpGachiState& st, const TallPet& p,
+                   uint8_t focus, const PpMenuColors& colors)
+{
+  if (!st.hasPet) {
+    gfx.fillRect(L.bar.x, L.bar.y, L.bar.w, L.bar.h, colors.bg);
+    printInRect(gfx, L.bar, "WAITING FOR A CATCH", 1, colors.fg, 1);
+    outline2(gfx, L.frame, kGrey);
+    return;
   }
-  printInRect(gfx, r, label, PP_GACHI_TALL_BUTTON_SIZE, enabled ? colors.fg : colors.dim, 1);
+  bool on = focus == PP_HOME_STAGE;
+  uint16_t ink = on ? colors.bg : colors.fg;
+  gfx.fillRect(L.bar.x, L.bar.y, L.bar.w, L.bar.h, on ? colors.accent : colors.bg);
+  printInRect(gfx, L.barLabel, ppHomeStageWord(p.ready, p.final), PP_GACHI_TALL_BAR_SIZE, ink, 0);
+  if (p.ready) {
+    printInRect(gfx, L.barTrack, "READY", PP_GACHI_TALL_TRACK_SIZE, on ? colors.bg : kGreen, 2);
+  } else {
+    drawTrack(gfx, L.barTrack, "JOY", ppGachiTrackPips(st.happiness, p.need), on ? colors.bg : colors.dim, ink,
+              on ? colors.bg : kGrey, 2);
+  }
+  outline2(gfx, L.frame, colors.accent);
+}
+
+// A slot with a pet: live (orange outline, filled when focused) or a flat tile.
+void drawTallSlot(Adafruit_GFX& gfx, const PpRect& slot, PpHomeCtl ctl, const PpGachiState& st, const TallPet& p,
+                  uint8_t focus, const PpMenuColors& colors)
+{
+  bool live = ppHomeIsLive(p.live, ctl);
+  bool on = live && focus == ctl;
+  uint16_t fill = on ? colors.accent : (live ? colors.bg : kTileFlat);
+  gfx.fillRoundRect(slot.x, slot.y, slot.w, slot.h, kRadius, fill);
+  if (live) {
+    outline2(gfx, slot, colors.accent);
+  }
+  PpGachiSlotRows rows = ppGachiSlotRows(slot);
+  uint16_t ink = on ? colors.bg : colors.fg;
+  const char* label = ctl == PP_HOME_FEED ? (p.ready ? "FULL" : "FEED") : "FIGHT";
+  printInRect(gfx, rows.label, label, PP_GACHI_TALL_SLOT_SIZE, live ? ink : colors.dim, 1);
+  if (p.ready) {
+    printInRect(gfx, rows.track, "READY", PP_GACHI_TALL_TRACK_SIZE, on ? colors.bg : kGreen, 1);
+  } else {
+    const char* word = ctl == PP_HOME_FEED ? "FOOD" : "XP";
+    uint8_t value = ctl == PP_HOME_FEED ? st.nutrition : st.experience;
+    drawTrack(gfx, rows.track, word, ppGachiTrackPips(value, p.need), ink, ink, on ? colors.bg : kGrey, 1);
+  }
+  char count[16];
+  bool full = false;
+  ppGachiSlotCount(count, sizeof(count), ctl, ctl == PP_HOME_FEED ? st.berries : st.opponentCount, full);
+  uint16_t countColor = on ? colors.bg : ((full && live) ? colors.accent : colors.fg);
+  printInRect(gfx, rows.count, count, PP_GACHI_TALL_TRACK_SIZE, countColor, 1);
+}
+
+// A slot with no pet yet: a flat tile with what is already banking.
+void drawTallBank(Adafruit_GFX& gfx, const PpRect& slot, bool berries, const PpGachiState& st, const PpMenuColors& colors)
+{
+  gfx.fillRoundRect(slot.x, slot.y, slot.w, slot.h, kRadius, kTileFlat);
+  PpGachiBankRows rows = ppGachiBankRows(slot);
+  char banked[12];
+  int16_t pos = 0;
+  banked[0] = '\0';
+  putUint(banked, sizeof(banked), pos, berries ? st.berries : st.opponentCount);
+  putStr(banked, sizeof(banked), pos, "/");
+  putUint(banked, sizeof(banked), pos, berries ? PP_GACHI_BERRY_CAP : PP_GACHI_OPPONENT_CAP);
+  printInRect(gfx, rows.label, berries ? "BERRIES" : "OPPONENTS", 1, colors.dim, 1);
+  printInRect(gfx, rows.banked, banked, PP_GACHI_TALL_SLOT_SIZE, colors.fg, 1);
+  printInRect(gfx, rows.source, berries ? "FROM SPINS" : "FROM CATCHES", 1, colors.dim, 1);
+}
+
+// A small yellow sparkle: a plus with a dot in each corner, centred at (x, y).
+void drawShinySparkle(Adafruit_GFX& gfx, int16_t x, int16_t y)
+{
+  gfx.drawFastHLine(static_cast<int16_t>(x - 3), y, 7, kYellow);
+  gfx.drawFastVLine(x, static_cast<int16_t>(y - 3), 7, kYellow);
+}
+
+void drawTallNameRow(Adafruit_GFX& gfx, const PpGachiTallLayout& L, const PpGachiState& st, const PpMenuColors& colors)
+{
+  if (!st.hasPet) {
+    printInRect(gfx, L.nameRow, "NO PET YET", PP_GACHI_TALL_NAME_SIZE, colors.fg, 1);
+    return;
+  }
+  PpCreature c;
+  char name[PP_CREATURE_NAME_MAX + 1];
+  char count[8];
+  name[0] = '?';
+  name[1] = '\0';
+  count[0] = '\0';
+  if (ppGachiCreature(st.petDex, c)) {
+    strncpy(name, c.name, sizeof(name) - 1);
+    name[sizeof(name) - 1] = '\0';
+    int16_t pos = 0;
+    putUint(count, sizeof(count), pos, c.stage);
+    putStr(count, sizeof(count), pos, "/");
+    putUint(count, sizeof(count), pos, c.stages);
+  }
+  int16_t sparkleW = st.petShiny ? 10 : 0;
+  uint8_t size = PP_GACHI_TALL_NAME_SIZE;
+  if (ppGachiTextW(name, size) + sparkleW + 6 + ppGachiTextW(count, size) > L.nameRow.w) {
+    size = 1;
+  }
+  printInRect(gfx, L.nameRow, count, size, colors.fg, 2);
+  PpRect nameBox = L.nameRow;
+  nameBox.w = static_cast<int16_t>(L.nameRow.w - ppGachiTextW(count, size) - 6 - sparkleW);
+  printInRect(gfx, nameBox, name, size, colors.fg, 0);
+  if (st.petShiny) {
+    int16_t nameW = minI(ppGachiTextW(name, size), nameBox.w);
+    drawShinySparkle(gfx, static_cast<int16_t>(nameBox.x + nameW + 6), static_cast<int16_t>(L.nameRow.y + L.nameRow.h / 2));
+  }
 }
 
 void drawTallLines(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiTallLayout& L, const PpGachiState& st,
                    const PpGachiHomeLines& lines, const PpMenuColors& colors)
 {
-  int16_t top = static_cast<int16_t>(L.stage.y + L.stage.h);
+  // The band from the action bar down; the frame's sides there go with it.
+  int16_t top = L.bar.y;
   gfx.setTextWrap(false);
   gfx.fillRect(0, top, w, static_cast<int16_t>(h - top), colors.bg);
+  TallPet p = tallPet(st);
+  uint8_t focus = lines.focus;
 
-  if (!st.hasPet) {
-    // The waiting text, two small lines around the name line.
-    const char* a = ppGachiDexEmpty(st) ? "Catch a Pokemon" : "Your next pet is";
-    const char* b = ppGachiDexEmpty(st) ? "to meet your first pet" : "one catch away";
-    printInRect(gfx, L.waitUpper, a, 1, colors.fg, 1);
-    printInRect(gfx, L.waitLower, b, 1, colors.dim, 1);
+  drawTallFrame(gfx, L, st, p, focus, colors);
+  drawTallNameRow(gfx, L, st, colors);
+  if (st.hasPet) {
+    drawTallSlot(gfx, L.slotFeed, PP_HOME_FEED, st, p, focus, colors);
+    drawTallSlot(gfx, L.slotFight, PP_HOME_FIGHT, st, p, focus, colors);
   } else {
-    char name[40];
-    petNameText(st, name, sizeof(name));
-    uint8_t size = ppGachiTextW(name, PP_GACHI_TALL_NAME_SIZE) <= L.nameLine.w ? PP_GACHI_TALL_NAME_SIZE : 1;
-    printInRect(gfx, L.nameLine, name, size, colors.fg, 1);
-    const PpPack& pack = ppGachiActivePack();
-    if (ppGachiReady(st, pack)) {
-      PpRect column = {L.trackFood.x, L.trackFood.y, L.trackFood.w,
-                       static_cast<int16_t>(L.trackXp.y + L.trackXp.h - L.trackFood.y)};
-      printInRect(gfx, column, "READY", PP_GACHI_TALL_READY_SIZE, colors.accent, 1);
-    } else {
-      uint8_t need = ppGachiNeed(st, pack);
-      drawTallTrack(gfx, L.trackFood, "FOOD", st.nutrition, need, colors);
-      drawTallTrack(gfx, L.trackJoy, "JOY", st.happiness, need, colors);
-      drawTallTrack(gfx, L.trackXp, "XP", st.experience, need, colors);
-    }
+    drawTallBank(gfx, L.slotFeed, true, st, colors);
+    drawTallBank(gfx, L.slotFight, false, st, colors);
   }
 
-  char feed[16];
-  char play[16];
-  char battle[16];
-  ppGachiTallButtonLabel(feed, sizeof(feed), PP_TOUCH_FEED, st.berries);
-  ppGachiTallButtonLabel(play, sizeof(play), PP_TOUCH_PLAY, 0);
-  ppGachiTallButtonLabel(battle, sizeof(battle), PP_TOUCH_BATTLE, st.opponentCount);
-  // Enabled exactly when a tap on it acts (ppGachiTallButtonLive), FULL included.
-  drawTallButton(gfx, L.feed, lines.feedLabel != nullptr ? lines.feedLabel : feed,
-                 ppGachiTallButtonLive(PP_TOUCH_FEED, st.hasPet), colors);
-  drawTallButton(gfx, L.play, play, ppGachiTallButtonLive(PP_TOUCH_PLAY, st.hasPet), colors);
-  drawTallButton(gfx, L.battle, lines.battleLabel != nullptr ? lines.battleLabel : battle,
-                 ppGachiTallButtonLive(PP_TOUCH_BATTLE, st.hasPet), colors);
-
-  // One bottom line: the countdown when there is one, else the counters or the warning.
+  // The counter row: the countdown while there is one, else a condition (size 2 when
+  // it fits) or the counters.
   if (lines.pantryOverride != nullptr) {
-    printInRect(gfx, L.bottomLine, lines.pantryOverride, PP_GACHI_TALL_BOTTOM_SIZE, colors.fg, 1);
+    printInRect(gfx, L.counterRow, lines.pantryOverride, PP_GACHI_TALL_COUNTER_SIZE, colors.fg, 1);
   } else if (lines.bottom != nullptr) {
-    printInRect(gfx, L.bottomLine, lines.bottom, PP_GACHI_TALL_BOTTOM_SIZE, lines.bottomColor, 1);
+    uint8_t size = PP_GACHI_TALL_COUNTER_SIZE;
+    if (lines.bottomIsCondition && ppGachiTextW(lines.bottom, PP_GACHI_TALL_CONDITION_SIZE) <= L.counterRow.w) {
+      size = PP_GACHI_TALL_CONDITION_SIZE;
+    }
+    printInRect(gfx, L.counterRow, lines.bottom, size, lines.bottomColor, 1);
+  }
+
+  // Hints: what A does on the focus, and B:next while B has somewhere to go.
+  if (st.hasPet && focus != PP_HOME_NONE) {
+    char hint[16];
+    int16_t pos = 0;
+    hint[0] = '\0';
+    putStr(hint, sizeof(hint), pos, "A:");
+    putStr(hint, sizeof(hint), pos, ppHomeActionWord(static_cast<PpHomeCtl>(focus), p.ready, p.final));
+    printInRect(gfx, L.hintRow, hint, PP_GACHI_TALL_HINT_SIZE, colors.dim, 0);
+    if (ppHomeLiveCount(p.live) >= 2) {
+      printInRect(gfx, L.hintRow, "B:next", PP_GACHI_TALL_HINT_SIZE, colors.dim, 2);
+    }
+  }
+}
+
+// The header's battery: an 18 x 9 body with its nub, four segments by charge (red at one,
+// a red outline at none), and the 7 x 12 bolt left of it while charging.
+void drawTallBattery(Adafruit_GFX& gfx, const PpGachiTallLayout& L, const PpBatteryView& b, const PpMenuColors& colors)
+{
+  static const uint8_t kBolt[12] = {0x0E, 0x1C, 0x38, 0x70, 0x7F, 0x0E, 0x1C, 0x18, 0x30, 0x20, 0x40, 0x00};
+  static constexpr int16_t kNubW = 2;
+  const PpRect& r = L.battery;
+  int16_t bodyW = static_cast<int16_t>(r.w - kNubW);
+  uint8_t segments = ppBatteryFillSegments(b.percent);
+  uint16_t edge = segments == 0 ? kRed : colors.fg;
+  gfx.drawRect(r.x, r.y, bodyW, r.h, edge);
+  gfx.fillRect(static_cast<int16_t>(r.x + bodyW), static_cast<int16_t>(r.y + 2), kNubW, static_cast<int16_t>(r.h - 4), edge);
+  uint16_t fill = segments <= 1 ? kRed : kGreen;
+  for (uint8_t i = 0; i < segments; ++i) {
+    gfx.fillRect(static_cast<int16_t>(r.x + 2 + i * 3), static_cast<int16_t>(r.y + 2), 2, static_cast<int16_t>(r.h - 4), fill);
+  }
+  if (b.charging) {
+    for (int16_t row = 0; row < PP_GACHI_TALL_BOLT_H; ++row) {
+      for (int16_t col = 0; col < PP_GACHI_TALL_BOLT_W; ++col) {
+        if ((kBolt[row] & (0x40 >> col)) != 0) {
+          gfx.drawPixel(static_cast<int16_t>(L.bolt.x + col), static_cast<int16_t>(L.bolt.y + row), kYellow);
+        }
+      }
+    }
   }
 }
 
 void drawTallHome(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiTallLayout& L, const PpGachiState& st,
                   const PpGachiHomeLines& lines, const PpMenuColors& colors)
 {
-  // The top band and the strips beside the stage; the stage itself is the caller's.
-  int16_t right = static_cast<int16_t>(L.stage.x + L.stage.w);
-  gfx.fillRect(0, 0, w, L.stage.y, colors.bg);
-  gfx.fillRect(0, L.stage.y, L.stage.x, L.stage.h, colors.bg);
-  gfx.fillRect(right, L.stage.y, static_cast<int16_t>(w - right), L.stage.h, colors.bg);
+  // The header band and the strips beside the scene; the scene itself is the caller's.
+  int16_t right = static_cast<int16_t>(L.scene.x + L.scene.w);
+  gfx.fillRect(0, 0, w, L.scene.y, colors.bg);
+  gfx.fillRect(0, L.scene.y, L.scene.x, L.scene.h, colors.bg);
+  gfx.fillRect(right, L.scene.y, static_cast<int16_t>(w - right), L.scene.h, colors.bg);
   gfx.setTextWrap(false);
+  int16_t textY = static_cast<int16_t>(L.header.y + 2);
+  int16_t linkLeft = L.linkRight;
+  if (lines.topRight != nullptr) {
+    int16_t n = cutLen(lines.topRight, (L.linkRight - L.identityX) / charW(PP_GACHI_TALL_TOP_SIZE));
+    linkLeft = static_cast<int16_t>(L.linkRight - n * charW(PP_GACHI_TALL_TOP_SIZE));
+    printCut(gfx, linkLeft, textY, lines.topRight, n, PP_GACHI_TALL_TOP_SIZE, lines.topRightColor);
+  }
   if (lines.topLeft != nullptr) {
-    printInRect(gfx, L.identity, lines.topLeft, PP_GACHI_TALL_TOP_SIZE, colors.fg, 0);
+    int16_t room = static_cast<int16_t>((linkLeft - 6 - L.identityX) / charW(PP_GACHI_TALL_TOP_SIZE));
+    printCut(gfx, L.identityX, textY, lines.topLeft, cutLen(lines.topLeft, room), PP_GACHI_TALL_TOP_SIZE, colors.fg);
   }
   if (lines.battery.present) {
-    ppGachiDrawBatteryIcon(gfx, L.battery, lines.battery, colors);
-  }
-  if (lines.topRight != nullptr) {
-    printInRect(gfx, L.linkWord, lines.topRight, PP_GACHI_TALL_TOP_SIZE, lines.topRightColor, 2);
+    drawTallBattery(gfx, L, lines.battery, colors);
   }
   drawTallLines(gfx, w, h, L, st, lines, colors);
 }
@@ -378,7 +540,7 @@ int16_t ppGachiHomeLinesTop(int16_t w, int16_t h)
 {
   PpGachiTallLayout tall;
   if (ppGachiTallHome(w, h, tall)) {
-    return static_cast<int16_t>(tall.stage.y + tall.stage.h);
+    return tall.bar.y;
   }
   return static_cast<int16_t>(h * 55 / 100 + 2);
 }

@@ -28,3 +28,9 @@ const PpGachiAnim* ppGachiSpriteAnim(const PpGachiSprite* sprite, PpStageAnim an
 
 // Fills the stage's timing table for a sprite (all zero frames for nullptr).
 void ppGachiSpriteTimings(const PpGachiSprite* sprite, PpStageTimings& out);
+
+// The largest whole-number scale (1 to 8) at which every creature of a pack, in every
+// animation and its shiny art, fits a box: twice its widest reach from the frame's
+// centre in boxW, its height above the ground line in boxH. One scale for the whole
+// pack, so no creature is tuned on its own. 0 when the pack has no art or nothing fits.
+uint8_t ppGachiPackFitScale(const PpPack& p, int16_t boxW, int16_t boxH);

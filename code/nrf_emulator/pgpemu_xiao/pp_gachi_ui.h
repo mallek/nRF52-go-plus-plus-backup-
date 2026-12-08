@@ -18,9 +18,9 @@
 // buttons, no board #ifs: the layout comes from the width and height passed
 // in, so the same code serves a 240x240 and a 172x320 screen. Text that does
 // not fit is cut, never wrapped. All on-screen text is 7-bit ASCII.
-// A tall screen (ppGachiLayoutIsTall) gets the home layout of pp_gachi_layout.h,
-// with track rows, the three touch buttons and the battery icon; any other size
-// keeps the CLUE's home layout.
+// A tall screen (ppGachiLayoutIsTall) gets the home layout of pp_gachi_layout.h
+// (frame v3: the stage control, FEED and FIGHT, the focus and the hints); any other
+// size keeps the CLUE's home layout.
 
 struct PpGachiHomeLines {
   const char* topLeft;         // identity, for example "TRAVIS 1/3"
@@ -29,11 +29,10 @@ struct PpGachiHomeLines {
   const char* pantryOverride;  // nullptr = draw the berries and opponents counts; else this text (the countdown)
   const char* bottom;          // counters, or the last event text
   uint16_t bottomColor;
-  // Tall layout only; the CLUE layout does not read these. Left at their defaults
-  // they draw nothing: no battery icon, the usual button texts.
+  // Tall layout only; the CLUE layout does not read these.
   PpBatteryView battery = {false, 0, false};   // the icon is drawn only when present
-  const char* feedLabel = nullptr;             // nullptr = "FEED n" or "FULL 10/10"
-  const char* battleLabel = nullptr;           // nullptr = "BATTLE n" or "FULL 5/5"
+  uint8_t focus = PP_HOME_STAGE;               // a PpHomeCtl: the control drawn filled
+  bool bottomIsCondition = false;              // bottom is a condition: drawn large when it fits
 };
 
 // Home face without its stage: clears and draws the top line (the top bar on a tall

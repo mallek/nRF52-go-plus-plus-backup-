@@ -1366,7 +1366,7 @@ void renderTallHomes() {
     s.lines.topRightColor = kBad;
     static char counts[40];
     ppGachiCountersText(counts, sizeof(counts), 999, 999, 999,
-                        static_cast<int16_t>(tall.bottomLine.w / ppGachiCharW(PP_GACHI_TALL_BOTTOM_SIZE)));
+                        static_cast<int16_t>(tall.counterRow.w / ppGachiCharW(PP_GACHI_TALL_COUNTER_SIZE)));
     s.lines.bottom = counts;
     s.lines.battery = {true, 100, true};
     stills.push_back(s);
@@ -1514,7 +1514,47 @@ void renderT147Homes(uint8_t dexA, uint8_t dexShiny, uint8_t dexFinal) {
     l.pantryOverride = nullptr;
     l.bottom = "POKEMON FULL";
     l.bottomColor = kBad;
+    l.bottomIsCondition = true;
     tallHome("t147_home_warning", st, l, PP_STAGE_ASLEEP);
+  }
+  {
+    // Frame v3 focus: B moves it from the stage to FEED, then FIGHT.
+    PpGachiState st = petWithPips(dexA, 4, 2, 3);
+    st.berries = 3;
+    st.opponentCount = 1;
+    PpGachiHomeLines l = tallLines("CONNECTED", kGood, kBattery);
+    tallHome("t147_v3_focus_play", st, l, PP_STAGE_IDLE);
+    l.focus = PP_HOME_FEED;
+    tallHome("t147_v3_focus_feed", st, l, PP_STAGE_IDLE);
+    l.focus = PP_HOME_FIGHT;
+    tallHome("t147_v3_focus_fight", st, l, PP_STAGE_IDLE);
+    // Board 3: a full pantry, FEED still live.
+    st.berries = PP_GACHI_BERRY_CAP;
+    l.focus = PP_HOME_STAGE;
+    tallHome("t147_v3_pantry_full", st, l, PP_STAGE_IDLE);
+    // Board 4: nothing banked, FEED and FIGHT are flat tiles.
+    st.berries = 0;
+    st.opponentCount = 0;
+    tallHome("t147_v3_empty", st, l, PP_STAGE_IDLE);
+  }
+  {
+    // Boards 5 and 6: ready. FEED is a flat FULL tile; FIGHT stays live.
+    PpGachiState st = petWithPips(dexA, 5, 5, 5);
+    st.berries = 3;
+    st.opponentCount = 1;
+    PpGachiHomeLines l = tallLines("CONNECTED", kGood, kBattery);
+    tallHome("t147_v3_ready_evolve", st, l, PP_STAGE_IDLE);
+    l.focus = PP_HOME_FIGHT;
+    tallHome("t147_v3_ready_focus_fight", st, l, PP_STAGE_IDLE);
+    PpGachiState fin = basePet(dexFinal, false);
+    uint8_t need = ppGachiNeed(fin, ppGachiActivePack());
+    fin.nutrition = need;
+    fin.happiness = need;
+    fin.experience = need;
+    fin.berries = 3;
+    fin.opponentCount = 1;
+    l.focus = PP_HOME_STAGE;
+    tallHome("t147_v3_ready_retire", fin, l, PP_STAGE_IDLE);
   }
   {
     PpGachiState st;

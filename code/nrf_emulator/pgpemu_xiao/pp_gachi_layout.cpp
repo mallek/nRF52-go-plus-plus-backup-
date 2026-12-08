@@ -7,12 +7,8 @@
 
 namespace {
 
-static constexpr int16_t kGap = 4;           // between the blocks of the layout
-static constexpr int16_t kTopLineGap = 2;    // between the two lines of the top bar
+static constexpr int16_t kGap = 4;           // between the blocks of the text status layout
 static constexpr int16_t kButtonH = 36;      // a finger
-static constexpr int16_t kButtonPad = 8;     // the longest label plus this is the button width
-static constexpr int16_t kStageMinH = 96;    // below this the layout does not fit
-static constexpr int16_t kPipMinPitch = 4;
 
 int16_t lineH(uint8_t size)
 {
@@ -69,50 +65,66 @@ bool ppGachiLayoutIsTall(int16_t w, int16_t h)
 
 bool ppGachiTallLayout(int16_t w, int16_t h, int16_t margin, PpGachiTallLayout& out)
 {
-  const int16_t x0 = margin;
-  const int16_t y0 = margin;
+  // Frame v3. Every number below is the design's layout spec on 172 x 320 with a 6 px
+  // margin; the rows are stacked from both ends so the scene takes what is left.
+  static constexpr int16_t kHeaderH = 12;
+  static constexpr int16_t kTextInset = 4;     // identity, name and hints sit this far in from the margin
+  static constexpr int16_t kFrameEdge = 2;     // the frame's line
+  static constexpr int16_t kBarH = 22;
+  static constexpr int16_t kNameH = 16;
+  static constexpr int16_t kSlotH = 60;
+  static constexpr int16_t kSlotGap = 6;
+  static constexpr int16_t kCounterH = 16;
+  static constexpr int16_t kHintH = 8;
+  static constexpr int16_t kSceneMinH = 96;
   const int16_t innerW = static_cast<int16_t>(w - 2 * margin);
-  const int16_t bottom = static_cast<int16_t>(h - margin);
-  const int16_t topLine = lineH(PP_GACHI_TALL_TOP_SIZE);
-  const int16_t buttonW = static_cast<int16_t>(ppGachiTextW("FULL 10/10", PP_GACHI_TALL_BUTTON_SIZE) + kButtonPad);
-  const int16_t trackW = static_cast<int16_t>(innerW - buttonW - kGap);
-  const int16_t trackMinW = static_cast<int16_t>(ppGachiTextW("FOOD", PP_GACHI_TALL_TRACK_SIZE) + kGap +
-                                                 PP_GACHI_TRACK_PIPS * kPipMinPitch);
-  if (margin < 0 || trackW < trackMinW) {
+  if (margin < 0 || innerW < 2 * ppGachiTextW("FIGHT", PP_GACHI_TALL_SLOT_SIZE) + kSlotGap + 8) {
     return false;
   }
 
-  // Top bar: identity and battery on the first line, the link word on the second.
-  out.topBar = rect(x0, y0, innerW, static_cast<int16_t>(2 * topLine + kTopLineGap));
-  out.battery = rect(static_cast<int16_t>(x0 + innerW - PP_GACHI_BATTERY_ICON_W), y0, PP_GACHI_BATTERY_ICON_W,
-                     PP_GACHI_BATTERY_ICON_H);
-  out.identity = rect(x0, y0, static_cast<int16_t>(innerW - PP_GACHI_BATTERY_ICON_W - kGap), topLine);
-  out.linkWord = rect(x0, static_cast<int16_t>(y0 + topLine + kTopLineGap), innerW, topLine);
+  // Header: identity left; link word, bolt and battery from the right.
+  out.header = rect(margin, margin, innerW, kHeaderH);
+  out.identityX = static_cast<int16_t>(margin + kTextInset);
+  out.battery = rect(static_cast<int16_t>(w - margin - 3 - PP_GACHI_TALL_BATTERY_W), static_cast<int16_t>(margin + 1),
+                     PP_GACHI_TALL_BATTERY_W, PP_GACHI_TALL_BATTERY_H);
+  out.bolt = rect(static_cast<int16_t>(out.battery.x - 2 - PP_GACHI_TALL_BOLT_W), margin, PP_GACHI_TALL_BOLT_W,
+                  PP_GACHI_TALL_BOLT_H);
+  out.linkRight = static_cast<int16_t>(out.bolt.x - 4);
 
-  // From the bottom up: the bottom line, the three track rows with their buttons, the name.
-  const int16_t bottomH = lineH(PP_GACHI_TALL_BOTTOM_SIZE);
-  out.bottomLine = rect(x0, static_cast<int16_t>(bottom - bottomH), innerW, bottomH);
-  const int16_t rowsY = static_cast<int16_t>(out.bottomLine.y - kGap - (3 * kButtonH + 2 * kGap));
-  PpRect* tracks[3] = {&out.trackFood, &out.trackJoy, &out.trackXp};
-  PpRect* buttons[3] = {&out.feed, &out.play, &out.battle};
-  for (int16_t i = 0; i < 3; ++i) {
-    int16_t y = static_cast<int16_t>(rowsY + i * (kButtonH + kGap));
-    *tracks[i] = rect(x0, y, trackW, kButtonH);
-    *buttons[i] = rect(static_cast<int16_t>(x0 + innerW - buttonW), y, buttonW, kButtonH);
-  }
-  const int16_t nameH = lineH(PP_GACHI_TALL_NAME_SIZE);
-  out.nameLine = rect(x0, static_cast<int16_t>(rowsY - kGap - nameH), innerW, nameH);
+  // From the bottom up: hints, counters, the two slots, the name row.
+  out.hintRow = rect(static_cast<int16_t>(margin + kTextInset), static_cast<int16_t>(h - margin - 4 - kHintH),
+                     static_cast<int16_t>(innerW - 2 * kTextInset), kHintH);
+  out.counterRow = rect(margin, static_cast<int16_t>(out.hintRow.y - 2 - kCounterH), innerW, kCounterH);
+  const int16_t slotY = static_cast<int16_t>(out.counterRow.y - 4 - kSlotH);
+  const int16_t slotW = static_cast<int16_t>((innerW - kSlotGap) / 2);
+  out.slotFeed = rect(margin, slotY, slotW, kSlotH);
+  out.slotFight = rect(static_cast<int16_t>(margin + innerW - slotW), slotY, slotW, kSlotH);
+  out.nameRow = rect(static_cast<int16_t>(margin + kTextInset), static_cast<int16_t>(slotY - 5 - kNameH),
+                     static_cast<int16_t>(innerW - 2 * kTextInset), kNameH);
 
-  // The stage takes what is left between the top bar and the name.
-  const int16_t stageY = static_cast<int16_t>(out.topBar.y + out.topBar.h + kGap);
-  out.stage = rect(x0, stageY, innerW, static_cast<int16_t>(out.nameLine.y - kGap - stageY));
+  // The frame fills the rest: the scene on top, the action bar under it.
+  const int16_t frameY = static_cast<int16_t>(out.header.y + out.header.h + 2);
+  out.frame = rect(margin, frameY, innerW, static_cast<int16_t>(out.nameRow.y - 4 - frameY));
+  out.scene = rect(static_cast<int16_t>(margin + kFrameEdge), static_cast<int16_t>(frameY + kFrameEdge),
+                   static_cast<int16_t>(innerW - 2 * kFrameEdge),
+                   static_cast<int16_t>(out.frame.h - 2 * kFrameEdge - kBarH));
+  out.feetY = static_cast<int16_t>(out.scene.y + out.scene.h - PP_GACHI_TALL_FEET_INSET);
+  out.bar = rect(out.scene.x, static_cast<int16_t>(out.scene.y + out.scene.h), out.scene.w, kBarH);
+  out.barLabel = rect(static_cast<int16_t>(out.bar.x + 6), static_cast<int16_t>(out.bar.y + 3),
+                      static_cast<int16_t>(out.bar.w - 12), 16);
+  const int16_t trackW = static_cast<int16_t>(ppGachiTextW("JOY", PP_GACHI_TALL_TRACK_SIZE) + 3 +
+                                              (PP_GACHI_TRACK_PIPS - 1) * PP_GACHI_PIP_PITCH + PP_GACHI_PIP_W);
+  out.barTrack = rect(static_cast<int16_t>(out.bar.x + out.bar.w - 4 - trackW), static_cast<int16_t>(out.bar.y + 7),
+                      trackW, 8);
 
-  // The no-pet text: one small line reaching up into the gap over the name line,
-  // the other down into the gap under it, so there are clear rows between them.
-  const int16_t waitH = lineH(1);
-  out.waitUpper = rect(x0, static_cast<int16_t>(out.nameLine.y - kGap / 2), innerW, waitH);
-  out.waitLower = rect(x0, static_cast<int16_t>(out.nameLine.y + out.nameLine.h + kGap / 2 - waitH), innerW, waitH);
-  return out.stage.h >= kStageMinH;
+  // Touch zones: the stage reaches 2 px around the frame; the slots split the width and
+  // run from just above them to the counter row, so a thumb between them still lands.
+  out.zoneStage = rect(0, static_cast<int16_t>(out.frame.y - 2), w, static_cast<int16_t>(out.frame.h + 4));
+  const int16_t zoneY = static_cast<int16_t>(slotY - 3);
+  const int16_t zoneH = static_cast<int16_t>(out.counterRow.y + 1 - zoneY);
+  out.zoneFeed = rect(0, zoneY, static_cast<int16_t>(w / 2), zoneH);
+  out.zoneFight = rect(static_cast<int16_t>(w / 2), zoneY, static_cast<int16_t>(w - w / 2), zoneH);
+  return out.scene.h >= kSceneMinH;
 }
 
 bool ppGachiTallHome(int16_t w, int16_t h, PpGachiTallLayout& out)
@@ -120,13 +132,30 @@ bool ppGachiTallHome(int16_t w, int16_t h, PpGachiTallLayout& out)
   return ppGachiLayoutIsTall(w, h) && ppGachiTallLayout(w, h, PP_GACHI_TALL_MARGIN, out);
 }
 
-uint8_t ppGachiTallZones(const PpGachiTallLayout& layout, PpTouchZone out[4])
+PpGachiSlotRows ppGachiSlotRows(const PpRect& slot)
 {
-  zone(out[0], layout.feed, PP_TOUCH_FEED);
-  zone(out[1], layout.play, PP_TOUCH_PLAY);
-  zone(out[2], layout.battle, PP_TOUCH_BATTLE);
-  zone(out[3], layout.stage, PP_TOUCH_PET);
-  return 4;
+  PpGachiSlotRows r;
+  r.label = rect(slot.x, static_cast<int16_t>(slot.y + 6), slot.w, 16);
+  r.track = rect(slot.x, static_cast<int16_t>(slot.y + 26), slot.w, 8);
+  r.count = rect(slot.x, static_cast<int16_t>(slot.y + 42), slot.w, 8);
+  return r;
+}
+
+PpGachiBankRows ppGachiBankRows(const PpRect& slot)
+{
+  PpGachiBankRows r;
+  r.label = rect(slot.x, static_cast<int16_t>(slot.y + 6), slot.w, 8);
+  r.banked = rect(slot.x, static_cast<int16_t>(slot.y + 20), slot.w, 16);
+  r.source = rect(slot.x, static_cast<int16_t>(slot.y + 44), slot.w, 8);
+  return r;
+}
+
+uint8_t ppGachiTallZones(const PpGachiTallLayout& layout, PpTouchZone out[3])
+{
+  zone(out[0], layout.zoneStage, PP_HOME_STAGE);
+  zone(out[1], layout.zoneFeed, PP_HOME_FEED);
+  zone(out[2], layout.zoneFight, PP_HOME_FIGHT);
+  return 3;
 }
 
 uint8_t ppGachiTrackPips(uint8_t value, uint8_t need)
@@ -147,39 +176,29 @@ uint8_t ppGachiTrackPips(uint8_t value, uint8_t need)
   return static_cast<uint8_t>(pips);
 }
 
-void ppGachiTallButtonLabel(char* buf, size_t cap, PpGachiTouchId id, uint8_t count)
+void ppGachiSlotCount(char* buf, size_t cap, PpHomeCtl slot, uint8_t count, bool& full)
 {
   char text[16];
-  if (id == PP_TOUCH_FEED) {
-    if (count >= PP_GACHI_BERRY_CAP) {
-      snprintf(text, sizeof(text), "FULL %u/%u", static_cast<unsigned>(count), static_cast<unsigned>(PP_GACHI_BERRY_CAP));
+  full = false;
+  if (slot == PP_HOME_FEED) {
+    full = count >= PP_GACHI_BERRY_CAP;
+    if (full) {
+      snprintf(text, sizeof(text), "%u/%u FULL", static_cast<unsigned>(count), static_cast<unsigned>(PP_GACHI_BERRY_CAP));
     } else {
-      snprintf(text, sizeof(text), "FEED %u", static_cast<unsigned>(count));
+      snprintf(text, sizeof(text), "%u BERRIES", static_cast<unsigned>(count));
     }
-  } else if (id == PP_TOUCH_BATTLE) {
-    if (count >= PP_GACHI_OPPONENT_CAP) {
-      snprintf(text, sizeof(text), "FULL %u/%u", static_cast<unsigned>(count),
+  } else if (slot == PP_HOME_FIGHT) {
+    full = count >= PP_GACHI_OPPONENT_CAP;
+    if (full) {
+      snprintf(text, sizeof(text), "%u/%u FULL", static_cast<unsigned>(count),
                static_cast<unsigned>(PP_GACHI_OPPONENT_CAP));
     } else {
-      snprintf(text, sizeof(text), "BATTLE %u", static_cast<unsigned>(count));
+      snprintf(text, sizeof(text), "%u WAITING", static_cast<unsigned>(count));
     }
-  } else if (id == PP_TOUCH_PLAY) {
-    snprintf(text, sizeof(text), "PLAY");
   } else {
     text[0] = '\0';
   }
   copyCut(buf, cap, text, -1);
-}
-
-bool ppGachiTallButtonLive(PpGachiTouchId id, bool hasPet)
-{
-  if (id == PP_TOUCH_PET) {
-    return true;
-  }
-  if (id == PP_TOUCH_FEED || id == PP_TOUCH_PLAY || id == PP_TOUCH_BATTLE) {
-    return hasPet;
-  }
-  return false;
 }
 
 void ppGachiCountersText(char* buf, size_t cap, unsigned caught, unsigned fled, unsigned spun, int16_t maxChars)

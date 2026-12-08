@@ -12,6 +12,7 @@
 #include "pp_gachi_stage_draw.h"
 #include "pp_gachi_text.h"
 #include "pp_gachi_ui.h"
+#include "pp_home_focus.h"
 #include "pp_identity.h"
 #include "pp_menu_draw.h"
 #include "pp_menu_items.h"
@@ -142,6 +143,11 @@ static PpAnimState anim = { PP_ANIM_NONE, 0 };
 static uint32_t animFrameAt = 0;
 // Five quick B taps on the home screen open the PokeGachi page.
 static PpTapCounter quickTaps = { 0, 0 };
+// The tall home screen's focus (a PpHomeCtl) and the A press that acts on it.
+// NONE means "start over": the next draw puts it on the stage (or the first live
+// control). Every wake starts over.
+static uint8_t homeFocus = PP_HOME_NONE;
+static PpHomePress homePress = { false, false, 0 };
 
 // The card or battle shown in MODE_GACHI, and the mode it returns to.
 static PpGachiFlow flow = {};
@@ -260,6 +266,7 @@ static void setBacklight(bool on)
 #endif
   PpScreen& s = ppScreen();
   if (on) {
+    homeFocus = PP_HOME_NONE;
     s.wakePanel();
     redrawAfterWake();
     s.backlight(backlightLevel());
@@ -465,6 +472,22 @@ static bool gachiFrameStale()
   return st.hasPet && (st.petDex != frameDex || st.petShiny != frameShiny);
 }
 
+// What can act on the tall home screen now (pp_home_focus.h).
+static PpHomeLive homeLive()
+{
+  const PpGachiState& st = ppGachiState();
+  bool ready = st.hasPet && ppGachiReady(st, ppGachiActivePack());
+  return ppHomeLive(st.hasPet, ready, st.berries, st.opponentCount);
+}
+
+// True when the home screen is the tall pet face, so B moves its focus and A acts.
+static bool tallHomeShowing()
+{
+  PpScreen& s = ppScreen();
+  PpGachiTallLayout tall;
+  return mode == MODE_STATUS && ppGachiEnabled() && ppGachiTallHome(s.width(), s.height(), tall);
+}
+
 // The pet face's text lines, built from the same state the text screen shows.
 // The buffers are static so the pointers outlive this call; the draw that
 // uses them follows at once. Records the countdown second it shows.
@@ -490,16 +513,19 @@ static PpGachiHomeLines gachiHomeLines(uint32_t now)
     lines.pantryOverride = countdown;
     countdownShown = secs;
   }
+  homeFocus = ppHomeFocusKeep(static_cast<PpHomeCtl>(homeFocus), homeLive());
+  lines.focus = homeFocus;
   if (lastEventWarns && lastEvent[0] != '\0') {
     lines.bottom = lastEvent;
     lines.bottomColor = lastEventColor;
+    lines.bottomIsCondition = true;
   } else {
     PpScreen& s = ppScreen();
     PpGachiTallLayout tall;
     if (ppGachiTallHome(s.width(), s.height(), tall)) {
-      // The tall bottom line is narrower: the counters shorten to fit it.
+      // The tall counter row is narrower: the counters shorten to fit it.
       ppGachiCountersText(counts, sizeof(counts), caught, fled, spun,
-                          static_cast<int16_t>(tall.bottomLine.w / ppGachiCharW(PP_GACHI_TALL_BOTTOM_SIZE)));
+                          static_cast<int16_t>(tall.counterRow.w / ppGachiCharW(PP_GACHI_TALL_COUNTER_SIZE)));
     } else {
       snprintf(counts, sizeof(counts), "caught %u  fled %u  spun %u", caught, fled, spun);
     }
@@ -1329,6 +1355,57 @@ static void updateCombo(uint32_t now)
   }
 }
 
+// The home screen's controls (PokeGachi on, the tall layout): the stage is PLAY, or
+// EVOLVE / RETIRE when the pet is ready; FEED and FIGHT work as their rows on the
+// PokeGachi page, and their cards come back here. A control that cannot act does nothing.
+// RETIRE opens the PokeGachi page with its Retire row, so a stray press never retires
+// the pet: the confirm card comes with the card screens.
+static void actHome(PpHomeCtl ctl, uint32_t now)
+{
+  if (!ppHomeIsLive(homeLive(), ctl)) {
+    return;
+  }
+  const PpGachiState& st = ppGachiState();
+  bool ready = ppGachiReady(st, ppGachiActivePack());
+  switch (ctl) {
+    case PP_HOME_STAGE: {
+      if (!ready) {
+        runGachiAction(PP_MENU_ACTION_GACHI_PLAY, now, MODE_STATUS);
+        break;
+      }
+      PpCreature c;
+      bool final = ppGachiCreature(st.petDex, c) && c.evolvesTo == 0;
+      if (final) {
+        openMenu(now, ppMenuPagePokegachi());
+      } else {
+        runGachiAction(PP_MENU_ACTION_GACHI_ADVANCE, now, MODE_STATUS);
+      }
+      break;
+    }
+    case PP_HOME_FEED: {
+      runGachiAction(PP_MENU_ACTION_GACHI_FEED, now, MODE_STATUS);
+      break;
+    }
+    case PP_HOME_FIGHT: {
+      runGachiAction(PP_MENU_ACTION_GACHI_BATTLE, now, MODE_STATUS);
+      break;
+    }
+    default: {
+      break;
+    }
+  }
+}
+
+// B on the tall home screen: the focus moves to the next live control.
+static void moveHomeFocus()
+{
+  PpHomeCtl next = ppHomeFocusNext(static_cast<PpHomeCtl>(homeFocus), homeLive());
+  if (next != homeFocus) {
+    homeFocus = next;
+    statusDirty = true;
+  }
+}
+
 #if PP_HAS_TOUCH
 
 // ---- Touch: taps only, on a screen a button lit ---------------------------
@@ -1363,10 +1440,7 @@ static bool pollTap(uint32_t now, PpTouchTap& tap)
   return true;
 }
 
-// The home screen's buttons and pet (PokeGachi on, the tall layout). A button
-// works as choosing its row on the PokeGachi page, FULL or empty pantry alike,
-// and its card comes back here; with no pet the buttons are disabled and do
-// nothing. A tap on the pet does nothing (the menu is buttons only).
+// A tap on the tall home screen: the control under it takes the focus and acts.
 static void tapHome(const PpTouchTap& tap, uint32_t now)
 {
   if (!ppGachiEnabled() || anim.kind != PP_ANIM_NONE || holdShown) {
@@ -1377,37 +1451,17 @@ static void tapHome(const PpTouchTap& tap, uint32_t now)
   if (!ppGachiTallHome(s.width(), s.height(), layout)) {
     return;
   }
-  PpTouchZone zones[4];
+  PpTouchZone zones[3];
   uint8_t n = ppGachiTallZones(layout, zones);
   if (!ppTouchSameZone(zones, n, tap.x, tap.y, touchState.x1, touchState.y1)) {
     return;
   }
-  PpGachiTouchId id = static_cast<PpGachiTouchId>(ppTouchZoneAt(zones, n, tap.x, tap.y));
-  if (!ppGachiTallButtonLive(id, ppGachiState().hasPet)) {
+  PpHomeCtl ctl = static_cast<PpHomeCtl>(ppTouchZoneAt(zones, n, tap.x, tap.y));
+  if (!ppHomeIsLive(homeLive(), ctl)) {
     return;
   }
-  switch (id) {
-    case PP_TOUCH_FEED: {
-      runGachiAction(PP_MENU_ACTION_GACHI_FEED, now, MODE_STATUS);
-      break;
-    }
-    case PP_TOUCH_PLAY: {
-      runGachiAction(PP_MENU_ACTION_GACHI_PLAY, now, MODE_STATUS);
-      break;
-    }
-    case PP_TOUCH_BATTLE: {
-      runGachiAction(PP_MENU_ACTION_GACHI_BATTLE, now, MODE_STATUS);
-      break;
-    }
-    case PP_TOUCH_PET: {
-      // The pet used to open the PokeGachi page. The menu is buttons only now,
-      // so a tap must not lead into it: five quick B presses open that page.
-      break;
-    }
-    default: {
-      break;
-    }
-  }
+  homeFocus = ctl;
+  actHome(ctl, now);
 }
 
 // The settings menu does not take taps (Travis, 12-07 on the real board): a
@@ -1589,9 +1643,21 @@ void ppDisplayUpdate()
   updateResetHold(now);
   // Five quick B taps on the home screen open the PokeGachi page, only while
   // PokeGachi is on. The fifth press waits for release inside the menu.
+  // On the tall pet face each of those presses also moves the focus.
+  bool tallHome = tallHomeShowing() && anim.kind == PP_ANIM_NONE;
+  if (tallHome && buttonB.pressedEdge && !buttonA.down && !holdShown) {
+    moveHomeFocus();
+  }
   if (mode == MODE_STATUS && buttonB.pressedEdge && !buttonA.down && ppGachiEnabled() &&
       ppTapCounterTap(quickTaps, now)) {
     openMenu(now, ppMenuPagePokegachi());
+  }
+  // A short press of A alone acts on the focus (pp_home_focus.h); a hold, a chord or
+  // the press that woke the screen never does.
+  if (!tallHome || mode != MODE_STATUS) {
+    ppHomePressReset(homePress);
+  } else if (ppHomePressUpdate(homePress, buttonA.pressedEdge, buttonA.down, buttonB.down, now)) {
+    actHome(static_cast<PpHomeCtl>(homeFocus), now);
   }
 #if PP_HAS_TOUCH
   if (tapped && mode == MODE_STATUS) {
