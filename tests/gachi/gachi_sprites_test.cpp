@@ -119,11 +119,15 @@ static void testPackFitScale() {
   CHECK(reach > 0 && above > 0);
   uint8_t s = ppGachiPackFitScale(standin, 156, 147);
   CHECK(s >= 1 && s <= 8);
-  CHECK(2 * reach * s <= 156 && above * s <= 147);
-  CHECK(s == 8 || 2 * reach * (s + 1) > 156 || above * (s + 1) > 147);
-  // Exactly fitting boxes keep the scale; one pixel less drops it.
+  // The height may run one art pixel (s screen pixels) over the box; the width may not.
+  CHECK(2 * reach * s <= 156 && above * s <= 147 + s);
+  CHECK(s == 8 || 2 * reach * (s + 1) > 156 || above * (s + 1) > 147 + (s + 1));
+  // Exactly fitting boxes keep the scale; one pixel less across drops it.
   CHECK(ppGachiPackFitScale(standin, static_cast<int16_t>(2 * reach * s), static_cast<int16_t>(above * s)) == s);
   CHECK(ppGachiPackFitScale(standin, static_cast<int16_t>(2 * reach * s - 1), 147) < s);
+  // A box one art pixel short in height keeps the scale; one screen pixel less than that drops it.
+  CHECK(ppGachiPackFitScale(standin, static_cast<int16_t>(2 * reach * s), static_cast<int16_t>(above * s - s)) == s);
+  CHECK(ppGachiPackFitScale(standin, static_cast<int16_t>(2 * reach * s), static_cast<int16_t>(above * s - s - 1)) < s);
   // Nothing fits a box smaller than the art at 1x.
   CHECK(ppGachiPackFitScale(standin, 1, 1) == 0);
 }

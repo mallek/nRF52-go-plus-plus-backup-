@@ -132,8 +132,11 @@ uint8_t ppGachiPackFitScale(const PpPack& p, int16_t boxW, int16_t boxH)
   if (reach == 0 || above == 0) {
     return 0;
   }
+  // The tallest frame may stand one art pixel over the box: that is the top of a hop,
+  // and the stage lowers it to fit. Without this a single tall hop in a pack costs
+  // every creature a whole scale step.
   uint8_t s = kMaxScale;
-  while (s > 0 && (2 * reach * s > boxW || above * s > boxH)) {
+  while (s > 0 && (2 * reach * s > boxW || above * s > boxH + s)) {
     --s;
   }
   return s;

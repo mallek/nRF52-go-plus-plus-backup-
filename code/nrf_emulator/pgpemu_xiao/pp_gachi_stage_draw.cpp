@@ -514,7 +514,8 @@ void frameRows(const PpGachiAnim& a, uint8_t frame, int16_t& top, int16_t& botto
 int16_t keepInsideShift(const PpGachiAnim& a, uint8_t frame, uint8_t scale, int16_t groundY, int16_t sw, int16_t sh)
 {
   int32_t extent = static_cast<int32_t>(a.baseline) * scale;
-  // The tall scene has no top margin: its pack scale already fits the tallest frame.
+  // The tall scene has no top margin: its pack scale fits the tallest frame to within
+  // one art pixel, and that pixel is taken out here.
   int32_t limit = groundY - (tallStage(sw, sh) ? 0 : maxI(kEdge, static_cast<int16_t>(sh / 10)));
   if (extent <= limit || a.frames == 0) {
     return 0;
