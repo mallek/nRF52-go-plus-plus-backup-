@@ -60,7 +60,7 @@ g++ -std=c++17 -Wall -Wextra -Werror $DEFS $INC \
   "$SK/pp_battery_logic.cpp" \
   "$SK/pp_gachi_stage.cpp" \
   "$SK/pp_stage_marks.cpp" \
-  "$SK/pp_gachi_stage_draw.cpp" \
+  "$SK/pp_gachi_stage_draw.cpp"   "$SK/pp_gachi_locations.cpp" \
   "$SK/pp_gachi_text.cpp" \
   "$SK/pp_gachi_logic.cpp" \
   "$SK/pp_gachi_battle.cpp" \

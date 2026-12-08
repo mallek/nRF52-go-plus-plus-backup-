@@ -20,6 +20,7 @@
 #include "Adafruit_GFX.h"
 #include "pp_gachi_battle.h"
 #include "pp_gachi_flow.h"
+#include "pp_gachi_locations.h"
 #include "pp_gachi_layout.h"
 #include "pp_gachi_logic.h"
 #include "pack_file.h"
@@ -951,6 +952,19 @@ void checkTapGeometry() {
         ppGachiBattleNext(b);
       }
       Canvas c(sz.w, sz.h);
+      if (ppGachiLayoutIsTall(sz.w, sz.h)) {
+        // The tall triangle: every button has an orange edge; only the pick's is filled,
+        // and its middle lies in its own zone.
+        ppGachiDrawTallBattle(c, sz.w, sz.h, b, false, 4, false, normalLines(), kColors);
+        for (uint8_t i = 0; i < PP_PICK_COUNT; ++i) {
+          int16_t mx = static_cast<int16_t>(bl.picks[i].x + 4);
+          int16_t my = static_cast<int16_t>(bl.picks[i].y + bl.picks[i].h / 2);
+          CHECK((c.at(mx, my) == kColors.accent) == (i == pick));
+          const PpTouchZone& z = zones[i];
+          CHECK(z.id == i + 1 && mx >= z.x && my >= z.y && mx < z.x + z.w && my < z.y + z.h);
+        }
+        continue;
+      }
       ppGachiDrawBattle(c, sz.w, sz.h, b, false, 4, false, kColors);
       int lit = 0;
       // From just above the tap zones down: the sprites above may hold the accent colour.
@@ -1544,6 +1558,9 @@ void renderT147States(uint8_t dexA, uint8_t dexDark) {
     l.bottom = "NO BALLS";
     std::snprintf(name, sizeof(name), "t147_s2_no_balls%s", tag);
     tallHomeSign(name, st, l, PP_SIGN_NO_BALLS);
+    l.bottom = "BAG FULL?";
+    std::snprintf(name, sizeof(name), "t147_s2_bag_full%s", tag);
+    tallHomeSign(name, st, l, PP_SIGN_BAG_FULL);
   }
   // 10a and 10b: low battery, charging.
   PpGachiState st = petWithPips(dexA, 4, 2, 3);
@@ -1829,79 +1846,270 @@ void renderT147Moments(uint8_t dexA, uint8_t dexB) {
   }
 }
 
-void tallCard(const char* name, const PpGachiCard& card) {
+// A tall card as the display draws it: the card around the stage, then the stage in
+// `location` at its card pose `at` ms after the card showed.
+void tallCard(const char* name, const PpGachiCard& card, uint8_t location = 0, uint32_t at = 600,
+              uint8_t oldDex = 0) {
   Canvas c(kTw, kTh);
-  ppGachiDrawCard(c, kTw, kTh, card, kColors);
+  ppGachiDrawTallCard(c, kTw, kTh, card, tallLines("CONNECTED", kGood, kBattery), kColors);
+  if (card.tall.look == PP_CARD_LOOK_STAGE) {
+    PpStage sg;
+    ppStageInit(sg, 1000);
+    ppStageSetBase(sg, card.dex != 0 ? PP_STAGE_IDLE : PP_STAGE_EMPTY, 1000);
+    ppStageSetHomeLocation(sg, location);
+    ppStageShowCard(sg, static_cast<PpStageCard>(card.tall.stageCard), 1000);
+    PpStagePose pose;
+    ppStagePose(sg, timingsFor(card.dex, card.shiny), 1000 + at, pose);
+    drawStage(c, kTw, kTh, pose, card.dex, card.shiny, oldDex);
+  }
   saveTall(c, name);
 }
 
-void renderT147Cards(uint8_t dexA, uint8_t dexShiny, uint8_t dexFinal) {
-  PpGachiCard card = {};
-  card.dex = dexA;
-  card.spriteAnim = PP_SANIM_EAT;
-  card.berry = true;
-  ppGachiResultText(PP_GACHI_ACT_FEED, PP_GACHI_OK, card.line1, card.line2);
-  tallCard("t147_card_feed", card);
-  card = {};
-  card.dex = dexA;
-  ppGachiResultText(PP_GACHI_ACT_PLAY, PP_GACHI_OK, card.line1, card.line2);
-  tallCard("t147_card_play", card);
-  ppGachiResultText(PP_GACHI_ACT_PLAY, PP_GACHI_PLAY_FULL, card.line1, card.line2);
-  tallCard("t147_card_play_full", card);
-  card.line1 = "You won!";
-  card.line2 = "Experience up";
-  tallCard("t147_card_battle_won", card);
-  card.line1 = "You lost";
-  card.line2 = "Try again";
-  tallCard("t147_card_battle_lost", card);
-  card = {};
-  card.dex = dexShiny;
-  card.shiny = true;
-  static char shinyLine[32];
-  PpCreature sp;
-  std::snprintf(shinyLine, sizeof(shinyLine), "A shiny %s", ppGachiCreature(dexShiny, sp) ? sp.name : "?");
-  card.line1 = shinyLine;
-  card.line2 = "is your new pet!";
-  card.isArrival = true;
-  tallCard("t147_card_arrival", card);
-  card = {};
-  card.dex = dexFinal;
-  ppGachiResultText(PP_GACHI_ACT_ADVANCE, PP_GACHI_RETIRED, card.line1, card.line2);
-  tallCard("t147_card_retire", card);
-  ppGachiResultText(PP_GACHI_ACT_ADVANCE, PP_GACHI_EVOLVED, card.line1, card.line2);
-  tallCard("t147_card_evolved", card);
-  card = {};
-  card.emptyBall = true;
-  ppGachiResultText(PP_GACHI_ACT_BATTLE, PP_GACHI_NO_OPPONENT, card.line1, card.line2);
-  tallCard("t147_card_no_opponent", card);
+// A moment as the display draws it: its card under the stage, the stage `at` ms in.
+void tallMoment(const char* name, const PpGachiCard& during, const std::function<void(PpStage&)>& start,
+                uint8_t dex, uint8_t oldDex, uint32_t at) {
+  Canvas c(kTw, kTh);
+  ppGachiDrawTallCard(c, kTw, kTh, during, tallLines("CONNECTED", kGood, kBattery), kColors);
+  PpStage sg;
+  ppStageInit(sg, 1000);
+  ppStageSetBase(sg, PP_STAGE_IDLE, 1000);
+  ppStageSetHomeLocation(sg, 0);
+  start(sg);
+  PpStagePose pose;
+  ppStagePose(sg, timingsFor(dex, false), 1000 + at, pose);
+  drawStage(c, kTw, kTh, pose, dex, false, oldDex);
+  saveTall(c, name);
 }
 
+PpGachiCard stageCard(uint8_t dex, PpStageCard pose) {
+  PpGachiCard card = {};
+  card.dex = dex;
+  card.tall.look = PP_CARD_LOOK_STAGE;
+  card.tall.stageCard = pose;
+  card.tall.hint = "A:ok";
+  return card;
+}
+
+// Slice 4: the cards, under the stage, as the display builds them.
+void renderT147Cards(uint8_t dexA, uint8_t dexShiny, uint8_t dexFinal) {
+  static char nameA[16];
+  static char line[48];
+  static char line2[48];
+  ppGachiUpperName(dexA, nameA, sizeof(nameA));
+  PpGachiCard card = stageCard(dexA, PP_SCARD_EAT);
+  card.tall.caption = "EATING";
+  card.tall.headline = "YUM!";
+  card.tall.track = PP_CARD_TRACK_FOOD;
+  card.tall.trackPips = 5;
+  card.tall.trackNew = true;
+  card.tall.detail1 = "2 BERRIES LEFT";
+  tallCard("t147_s4_feed", card);
+  card = stageCard(dexA, PP_SCARD_REFUSE);
+  card.tall.caption = "NOT HUNGRY";
+  card.tall.headline = "FULL";
+  card.tall.track = PP_CARD_TRACK_FOOD;
+  card.tall.trackPips = 5;
+  card.tall.detail1 = "NO BERRY USED";
+  card.tall.detail2 = "3 BERRIES LEFT";
+  tallCard("t147_s4_feed_full", card);
+  card = stageCard(dexA, PP_SCARD_STILL);
+  card.tall.caption = "NOBODY TO FIGHT";
+  card.tall.headline = "NO OPPONENT";
+  card.tall.headlineSize = 2;
+  card.tall.detail1 = "CATCH A POKEMON";
+  card.tall.detail2 = "TO FIND ONE";
+  tallCard("t147_s4_no_opponent", card);
+  // Arrival: mid-walk, then in place; and a shiny one.
+  card = stageCard(dexA, PP_SCARD_ARRIVE);
+  card.tall.caption = "A NEW PET ARRIVES";
+  card.tall.headline = nameA;
+  card.tall.detail1 = "STAGE 1 OF 2";
+  card.tall.detail2 = "YOUR NEW PET";
+  tallCard("t147_s4_arrival_walk", card, 0, 400);
+  tallCard("t147_s4_arrival", card, 0, 1500);
+  {
+    static char nameS[16];
+    ppGachiUpperName(dexShiny, nameS, sizeof(nameS));
+    PpGachiCard sc = stageCard(dexShiny, PP_SCARD_ARRIVE);
+    sc.shiny = true;
+    sc.tall.caption = "A NEW PET ARRIVES";
+    sc.tall.headline = nameS;
+    sc.tall.headlineSize = std::strlen(nameS) <= 8 ? 3 : 2;
+    sc.tall.detail1 = "SHINY";
+    sc.tall.detail1Color = 0xFD20;
+    sc.tall.detail2 = "STAGE 1 OF 3";
+    tallCard("t147_s4_arrival_shiny", sc, PP_LOC_CAVE, 1500);
+  }
+  // Evolve: charge, silhouette, then the evolved card.
+  {
+    PpGachiCard during = stageCard(dexA, PP_SCARD_STILL);
+    during.tall.caption = "SOMETHING IS HAPPENING";
+    during.tall.headline = "EVOLVING";
+    during.tall.headlineColor = 0xFD20;
+    during.tall.hint = nullptr;
+    auto evolve = [](PpStage& sg) { ppStageStartEvolve(sg, 1000); };
+    PpCreature cr;
+    uint8_t dexNew = (ppGachiCreature(dexA, cr) && cr.evolvesTo != 0) ? cr.evolvesTo : dexA;
+    tallMoment("t147_s4_evolve_charge", during, evolve, dexNew, dexA, 900);
+    tallMoment("t147_s4_evolve_silhouette_old", during, evolve, dexNew, dexA, 2200);
+    tallMoment("t147_s4_evolve_silhouette_new", during, evolve, dexNew, dexA, 3500);
+    static char nameN[16];
+    ppGachiUpperName(dexNew, nameN, sizeof(nameN));
+    std::snprintf(line, sizeof(line), "%s EVOLVED", nameA);
+    card = stageCard(dexNew, PP_SCARD_EVOLVED);
+    card.tall.caption = "IT EVOLVED";
+    card.tall.headline = nameN;
+    card.tall.headlineSize = std::strlen(nameN) <= 8 ? 3 : 2;
+    card.tall.detail1 = line;
+    card.tall.detail2 = "STAGE 2 OF 2";
+    tallCard("t147_s4_evolved", card, PP_LOC_FOREST);
+  }
+  // Retire: the confirm, then the card with the pet walking off.
+  {
+    Canvas c(kTw, kTh);
+    static char nameF[16];
+    static char cap[48];
+    ppGachiUpperName(dexFinal, nameF, sizeof(nameF));
+    std::snprintf(cap, sizeof(cap), "%s IS READY", nameF);
+    ppGachiDrawTallConfirm(c, kTw, kTh, cap, "RETIRE?", "RETIRE", "OFF TO THE SANCTUARY", 0,
+                           tallLines("CONNECTED", kGood, kBattery), kColors);
+    PpStage sg;
+    ppStageInit(sg, 1000);
+    ppStageSetBase(sg, PP_STAGE_IDLE, 1000);
+    ppStageSetHomeLocation(sg, PP_LOC_POND);
+    ppStageShowCard(sg, PP_SCARD_STILL, 1000);
+    PpStagePose pose;
+    ppStagePose(sg, timingsFor(dexFinal, false), 1600, pose);
+    drawStage(c, kTw, kTh, pose, dexFinal, false, 0);
+    saveTall(c, "t147_s4_retire_confirm");
+    std::snprintf(line2, sizeof(line2), "%s - 3 WINS", nameF);
+    PpGachiCard rc = stageCard(dexFinal, PP_SCARD_RETIRE);
+    rc.tall.caption = "OFF TO THE SANCTUARY";
+    rc.tall.headline = "GOODBYE";
+    rc.tall.detail1 = line2;
+    rc.tall.detail2 = "NOW IN THE SANCTUARY";
+    tallCard("t147_s4_retire", rc, PP_LOC_POND, 1500, dexFinal);
+  }
+  // Battle won and lost: the black screen, the pet alone.
+  {
+    PpGachiCard fc = {};
+    fc.dex = dexA;
+    fc.tall.look = PP_CARD_LOOK_FIGHT;
+    fc.tall.opponentDex = 9;
+    fc.tall.myWins = 2;
+    fc.tall.theirWins = 1;
+    fc.tall.fightMark = 1;
+    fc.tall.headline = "YOU WIN";
+    fc.tall.headlineColor = 0x07E0;
+    fc.tall.track = PP_CARD_TRACK_XP;
+    fc.tall.trackPips = 4;
+    fc.tall.trackNew = true;
+    fc.tall.detail1 = "3 WINS SO FAR";
+    fc.tall.hint = "A:ok";
+    tallCard("t147_s4_battle_won", fc);
+    static char opp[16];
+    static char wait[48];
+    ppGachiUpperName(9, opp, sizeof(opp));
+    std::snprintf(wait, sizeof(wait), "%s IS STILL WAITING", opp);
+    fc.tall.myWins = 1;
+    fc.tall.theirWins = 2;
+    fc.tall.fightMark = 2;
+    fc.tall.headline = "YOU LOSE";
+    fc.tall.headlineColor = 0xF986;
+    fc.tall.track = PP_CARD_TRACK_NONE;
+    fc.tall.detail1 = wait;
+    fc.tall.detail2 = "NOTHING LOST";
+    tallCard("t147_s4_battle_lost", fc);
+  }
+}
+
+// Slice 4: the battle screens, the triangle of picks and a round's result.
 void renderT147Battles(uint8_t dexA, uint8_t dexOpp) {
   auto draw = [dexA](const char* name, const PpGachiBattle& b, bool round) {
     Canvas c(kTw, kTh);
-    ppGachiDrawBattle(c, kTw, kTh, b, round, dexA, false, kColors);
+    ppGachiDrawTallBattle(c, kTw, kTh, b, round, dexA, false, tallLines("CONNECTED", kGood, kBattery), kColors);
     saveTall(c, name);
   };
   PpGachiBattle b;
   ppGachiBattleBegin(b, dexOpp);
-  b.cursor = 1;
-  draw("t147_battle_pick", b, false);
-  b.myPick = PP_PICK_GRASS;
-  b.theirPick = PP_PICK_GRASS;
-  b.lastRound = PP_ROUND_TIE;
-  draw("t147_battle_round", b, true);
-  b.myWins = 2;
-  b.theirWins = 1;
+  draw("t147_s4_battle_pick", b, false);
+  b.cursor = 2;
+  draw("t147_s4_battle_pick_grass", b, false);
+  b.myWins = 1;
   b.myPick = PP_PICK_WATER;
   b.theirPick = PP_PICK_FIRE;
   b.lastRound = PP_ROUND_WIN;
-  draw("t147_battle_win", b, true);
-  b.myWins = 1;
-  b.theirWins = 2;
+  draw("t147_s4_battle_round_win", b, true);
+  b.theirWins = 1;
   b.myPick = PP_PICK_FIRE;
   b.theirPick = PP_PICK_WATER;
   b.lastRound = PP_ROUND_LOSE;
-  draw("t147_battle_lose", b, true);
+  draw("t147_s4_battle_round_lose", b, true);
+  b.myPick = PP_PICK_GRASS;
+  b.theirPick = PP_PICK_GRASS;
+  b.lastRound = PP_ROUND_TIE;
+  draw("t147_s4_battle_round_tie", b, true);
+}
+
+// Slice 5: the ten places, by day (name pill up) and by night (asleep), and the play
+// moving the pet to the beach.
+void renderT147Locations(uint8_t dexA, uint8_t dexDark) {
+  PpGachiState st = petWithPips(dexA, 4, 2, 3);
+  st.berries = 3;
+  st.opponentCount = 1;
+  for (uint8_t loc = 0; loc < PP_LOC_COUNT; ++loc) {
+    for (uint8_t night = 0; night < 2; ++night) {
+      uint8_t dex = night == 0 ? dexA : dexDark;
+      PpGachiState g = st;
+      g.petDex = dex;
+      g.location = loc;
+      Canvas c(kTw, kTh);
+      PpGachiHomeLines l = tallLines(night == 0 ? "CONNECTED" : "NO PHONE", night == 0 ? kGood : kColors.dim, kBattery);
+      ppGachiDrawHome(c, kTw, kTh, g, l, kColors);
+      PpStage sg;
+      ppStageInit(sg, 1000);
+      ppStageSetBase(sg, night == 0 ? PP_STAGE_IDLE : PP_STAGE_ASLEEP, 1000);
+      ppStageSetHomeLocation(sg, loc);
+      ppStageShowPill(sg, 1000);
+      PpStagePose pose;
+      ppStagePose(sg, timingsFor(dex, false), 1500, pose);
+      CHECK(pose.night == (night == 1));
+      CHECK(pose.pill == (night == 0));
+      drawStage(c, kTw, kTh, pose, dex, false, 0);
+      char name[64];
+      std::snprintf(name, sizeof(name), "t147_s5_%s_%s", ppLocationName(loc), night == 0 ? "day" : "night");
+      for (char* p = name; *p != '\0'; ++p) {
+        if (*p >= 'A' && *p <= 'Z') {
+          *p = static_cast<char>(*p - 'A' + 'a');
+        }
+      }
+      saveTall(c, name);
+    }
+  }
+  static char nameA[16];
+  static char lives[48];
+  ppGachiUpperName(dexA, nameA, sizeof(nameA));
+  std::snprintf(lives, sizeof(lives), "%s LIVES HERE NOW", nameA);
+  PpGachiCard card = stageCard(dexA, PP_SCARD_STILL);
+  card.tall.caption = "OFF TO THE BEACH";
+  card.tall.headline = "BEACH";
+  card.tall.track = PP_CARD_TRACK_JOY;
+  card.tall.trackPips = 2;
+  card.tall.detail1 = lives;
+  card.tall.hint = "A:skip";
+  auto play = [](PpStage& sg) { ppStageStartPlayAt(sg, PP_LOC_BEACH, 1000); };
+  tallMoment("t147_s5_play_intro", card, play, dexA, 0, 500);
+  card.tall.caption = ppLocationChaseText(PP_LOC_BEACH);
+  tallMoment("t147_s5_play_chase", card, play, dexA, 0, 2600);
+  card.tall.trackPips = 3;
+  card.tall.trackNew = true;
+  card.tall.hint = "A:ok";
+  tallCard("t147_s5_play_card", card, PP_LOC_BEACH);
+  // JOY already full: the trip all the same, no new pip.
+  card.tall.trackPips = 5;
+  card.tall.trackNew = false;
+  card.tall.detail2 = "JOY IS ALREADY FULL";
+  tallCard("t147_s5_play_card_full", card, PP_LOC_BEACH);
 }
 
 void renderT147Menus(uint8_t dexA) {
@@ -2098,6 +2306,7 @@ void renderT147() {
   renderT147Moments(dexA, dexB);
   renderT147Cards(dexA, dexShiny, dexFinal);
   renderT147Battles(dexA, pack.creatureCount >= 9 ? 9 : dexB);
+  renderT147Locations(dexA, dexShiny);
   renderT147Menus(dexA);
   renderT147Status();
 }

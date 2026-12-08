@@ -31,6 +31,8 @@ const PpGachiState& ppGachiState();
 PpGachiResult ppGachiDoFeed();                // each asks for a save soon when it changed anything
 PpGachiResult ppGachiDoPlay();
 PpGachiResult ppGachiDoAdvance();
+// Where the pet lives (play moves it); out of range is ignored. Asks for a save soon.
+void ppGachiSetLocation(uint8_t location);
 bool ppGachiBattleOpponent(uint8_t& dex);     // the oldest waiting opponent; false with no pet or none waiting
 PpGachiPick ppGachiOpponentPick();            // a random pick for the opponent
 void ppGachiBattleFinish(bool won);           // applies the result, asks for a save soon

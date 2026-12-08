@@ -444,11 +444,13 @@ static void testBattleLayout()
   CHECK(b.pickSize == 2);
   CHECK(b.picks[0].x == 6 && b.picks[0].y == 190 && b.picks[0].w == 76 && b.picks[0].h == 24);
   CHECK(b.picks[1].x == 82 && b.picks[2].x == 158);
-  // The 1.47: both at size 1, the hints inside the safe margin.
+  // The 1.47: the triangle of big buttons (the design's numbers), hints at size 1.
   ppGachiBattleLayout(kW, kH, b);
-  CHECK(b.hintSize == 1 && b.hintY == kH - kM - 8);
-  CHECK(b.pickSize == 1);
-  CHECK(b.picks[0].x == 6 && b.picks[0].y == 284 && b.picks[0].w == 53 && b.picks[0].h == 16);
+  CHECK(b.hintSize == 1 && b.hintY == 302);
+  CHECK(b.pickSize == 2);
+  CHECK(b.picks[0].x == 6 && b.picks[0].y == 180 && b.picks[0].w == 77 && b.picks[0].h == 50);
+  CHECK(b.picks[1].x == 89 && b.picks[1].y == 180 && b.picks[1].w == 77 && b.picks[1].h == 50);
+  CHECK(b.picks[2].x == 47 && b.picks[2].y == 240 && b.picks[2].w == 78 && b.picks[2].h == 50);
   for (uint8_t i = 0; i < PP_GACHI_BATTLE_PICKS; ++i) {
     CHECK(inside(b.picks[i], kW, kH, kM));
     CHECK(b.picks[i].y + b.picks[i].h <= b.hintY);
@@ -456,15 +458,15 @@ static void testBattleLayout()
       CHECK(!overlap(b.picks[i], b.picks[j]));
     }
   }
-  // The tap zones: a finger tall (the cell is 16), from 6 px above the cell (only 30 px
-  // are left below its top) to the safe margin, each the cell's third of the width.
+  // The tap zones: FIRE 0,176 86x60, WATER 86,176 86x60, GRASS 0,236 172x62; each at
+  // least 60 px each way, holding its button.
+  CHECK(b.zones[0].x == 0 && b.zones[0].y == 176 && b.zones[0].w == 86 && b.zones[0].h == 60);
+  CHECK(b.zones[1].x == 86 && b.zones[1].y == 176 && b.zones[1].w == 86 && b.zones[1].h == 60);
+  CHECK(b.zones[2].x == 0 && b.zones[2].y == 236 && b.zones[2].w == 172 && b.zones[2].h == 62);
   for (uint8_t i = 0; i < PP_GACHI_BATTLE_PICKS; ++i) {
     const PpRect& zr = b.zones[i];
-    CHECK(zr.h >= 36);
-    CHECK(zr.y == 278 && zr.y + zr.h == kH - kM);
-    CHECK(zr.x == b.picks[i].x && zr.w == b.picks[i].w);
+    CHECK(zr.h >= 60 && zr.w >= 60);
     CHECK(contains(zr, b.picks[i]));
-    CHECK(inside(zr, kW, kH, kM));
     for (uint8_t j = static_cast<uint8_t>(i + 1); j < PP_GACHI_BATTLE_PICKS; ++j) {
       CHECK(!overlap(zr, b.zones[j]));
     }
@@ -477,17 +479,16 @@ static void testBattleLayout()
     int16_t cx = static_cast<int16_t>(b.picks[i].x + b.picks[i].w / 2);
     int16_t cy = static_cast<int16_t>(b.picks[i].y + b.picks[i].h / 2);
     CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, cx, cy) == i + 1);
-    // Just above the cell and on the hint line under it still count.
+    // Just above the button still counts.
     CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, cx, static_cast<int16_t>(b.picks[i].y - 3)) == i + 1);
-    CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, cx, static_cast<int16_t>(b.hintY + 2)) == i + 1);
   }
-  // The sprites above, the strip over the zones and the margin below hit nothing.
+  // The sprites above and the hint line below hit nothing.
   CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, 86, 100) == 0);
-  CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, 86, 277) == 0);
-  CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, 86, static_cast<int16_t>(kH - kM)) == 0);
+  CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, 86, 175) == 0);
+  CHECK(ppTouchZoneAt(z, PP_GACHI_BATTLE_PICKS, 86, static_cast<int16_t>(b.hintY + 2)) == 0);
   // A press on FIRE released on WATER is no tap on either.
-  CHECK(!ppTouchSameZone(z, PP_GACHI_BATTLE_PICKS, 10, 290, 70, 290));
-  CHECK(ppTouchSameZone(z, PP_GACHI_BATTLE_PICKS, 10, 290, 20, 300));
+  CHECK(!ppTouchSameZone(z, PP_GACHI_BATTLE_PICKS, 10, 200, 120, 200));
+  CHECK(ppTouchSameZone(z, PP_GACHI_BATTLE_PICKS, 10, 200, 20, 210));
   // The CLUE (no touch, but the numbers still hold): already a finger tall below the cell.
   ppGachiBattleLayout(240, 240, b);
   CHECK(b.zones[0].y == b.picks[0].y && b.zones[0].y + b.zones[0].h == 240 && b.zones[0].h >= 36);
@@ -531,16 +532,47 @@ static void testConditions()
   CHECK(ppHomeConditionsOnEvent(c, PP_FEEDBACK_CAUGHT));
   CHECK(ppHomeConditionShown(c) == PP_COND_NONE);
 
-  // The ambiguous signals are not conditions in this pass.
+  // The ambiguous signals are not conditions.
   CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_BAG_FULL));
-  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_SPIN_FAILED));
   CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_STORAGE_FULL));
+
+  // The bag: three turned-down spins in a row make it a guess; a working spin clears it.
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_SPIN_FAILED));
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_SPIN_FAILED));
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_POKESTOP_SPUN));
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_SPIN_FAILED));
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_SPIN_FAILED));
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_CAUGHT));   // a catch does not reset the run
+  CHECK(ppHomeConditionsOnEvent(c, PP_FEEDBACK_SPIN_FAILED));
+  CHECK(ppHomeConditionShown(c) == PP_COND_BAG_FULL);
+  CHECK(std::strcmp(ppHomeConditionText(PP_COND_BAG_FULL), "BAG FULL?") == 0);
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_SPIN_FAILED));
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_DISCONNECTED));
+  // The certain ones show over it, and it is back when they clear.
+  CHECK(ppHomeConditionsOnEvent(c, PP_FEEDBACK_POKEMON_FULL));
+  CHECK(ppHomeConditionShown(c) == PP_COND_BOX_FULL);
+  CHECK(ppHomeConditionsOnEvent(c, PP_FEEDBACK_FLED));
+  CHECK(ppHomeConditionShown(c) == PP_COND_BAG_FULL);
+  CHECK(ppHomeConditionsOnEvent(c, PP_FEEDBACK_POKESTOP_SPUN));
+  CHECK(ppHomeConditionShown(c) == PP_COND_NONE);
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_SPIN_FAILED));
+  // A full bag as logged: every stop ends in stop-passed; mixed with turned-down spins too.
+  ppHomeConditionsOnEvent(c, PP_FEEDBACK_POKESTOP_SPUN);
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_POKESTOP_NEARBY));
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_STOP_PASSED));
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_POKESTOP_NEARBY));
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_SPIN_FAILED));
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_POKESTOP_NEARBY));
+  CHECK(ppHomeConditionsOnEvent(c, PP_FEEDBACK_STOP_PASSED));
+  CHECK(ppHomeConditionShown(c) == PP_COND_BAG_FULL);
+  CHECK(ppHomeConditionsOnEvent(c, PP_FEEDBACK_POKESTOP_SPUN));
 
   // Every condition line fits the counter row at the condition size.
   PpGachiTallLayout L;
   CHECK(ppGachiTallHome(172, 320, L));
   CHECK(ppGachiTextW(ppHomeConditionText(PP_COND_BOX_FULL), PP_GACHI_TALL_CONDITION_SIZE) <= L.counterRow.w);
   CHECK(ppGachiTextW(ppHomeConditionText(PP_COND_NO_BALLS), PP_GACHI_TALL_CONDITION_SIZE) <= L.counterRow.w);
+  CHECK(ppGachiTextW(ppHomeConditionText(PP_COND_BAG_FULL), PP_GACHI_TALL_CONDITION_SIZE) <= L.counterRow.w);
 }
 
 static void testCountdownText()

@@ -57,6 +57,26 @@ void ppGachiDrawBattle(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiBat
 // Idle frame 0, its crop centred in a box at the largest whole-number scale that fits;
 // a placeholder when there is no sprite.
 void ppGachiDrawSprite(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t boxW, int16_t boxH, PpArtRole role, uint8_t dex, bool shiny, const PpMenuColors& colors);
+// ---- The tall screen's (the 1.47's) cards, battle and confirm. Each draws the header
+// from `header` (identity, link word, battery) and its own area. A STAGE card leaves the
+// scene inside the frame to the caller, whose stage draws it, as on the home screen; the
+// FIGHT card, the battle and the confirm's text draw everything but the confirm's scene.
+
+void ppGachiDrawTallCard(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiCard& card,
+                         const PpGachiHomeLines& header, const PpMenuColors& colors);
+// Only the caption band under the scene (the play card names the chase after a second).
+void ppGachiDrawTallCaption(Adafruit_GFX& gfx, int16_t w, int16_t h, const char* caption, const PpMenuColors& colors);
+void ppGachiDrawTallBattle(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiBattle& battle, bool roundShowing,
+                           uint8_t myDex, bool myShiny, const PpGachiHomeLines& header, const PpMenuColors& colors);
+// A yes / no question under the stage: the caption, the question, KEEP (left, the safe
+// choice) and the `yes` word (right) in the two slot places, a detail line, the hints.
+// cursor 0 = KEEP. The tap zones are the home's FEED and FIGHT zones.
+void ppGachiDrawTallConfirm(Adafruit_GFX& gfx, int16_t w, int16_t h, const char* caption, const char* question,
+                            const char* yes, const char* detail, uint8_t cursor, const PpGachiHomeLines& header,
+                            const PpMenuColors& colors);
+// A creature's name in capitals (7-bit ASCII), cut to the buffer; "?" when the pack has none.
+void ppGachiUpperName(uint8_t dex, char* out, int16_t cap);
+
 // The battery icon, right-aligned and vertically centred in r: an outline with four
 // segments by charge (red at one, a red outline at none), its nub, and a bolt to its
 // left while charging. PP_GACHI_BATTERY_ICON_W x PP_GACHI_BATTERY_ICON_H at most.

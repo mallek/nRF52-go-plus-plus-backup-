@@ -6,6 +6,8 @@ void ppHomeConditionsInit(PpHomeConditions& c)
 {
   c.boxFull = false;
   c.noBalls = false;
+  c.spinDowns = 0;
+  c.bagFull = false;
 }
 
 bool ppHomeConditionsOnEvent(PpHomeConditions& c, PpFeedbackEvent event)
@@ -29,6 +31,21 @@ bool ppHomeConditionsOnEvent(PpHomeConditions& c, PpFeedbackEvent event)
       c.boxFull = false;
       break;
     }
+    case PP_FEEDBACK_SPIN_FAILED:
+    case PP_FEEDBACK_STOP_PASSED: {
+      if (c.spinDowns < PP_BAG_FULL_SPIN_DOWNS) {
+        ++c.spinDowns;
+      }
+      if (c.spinDowns >= PP_BAG_FULL_SPIN_DOWNS) {
+        c.bagFull = true;
+      }
+      break;
+    }
+    case PP_FEEDBACK_POKESTOP_SPUN: {
+      c.spinDowns = 0;
+      c.bagFull = false;
+      break;
+    }
     default: {
       break;
     }
@@ -44,6 +61,9 @@ PpHomeCondition ppHomeConditionShown(const PpHomeConditions& c)
   if (c.noBalls) {
     return PP_COND_NO_BALLS;
   }
+  if (c.bagFull) {
+    return PP_COND_BAG_FULL;
+  }
   return PP_COND_NONE;
 }
 
@@ -55,6 +75,9 @@ const char* ppHomeConditionText(PpHomeCondition cond)
     }
     case PP_COND_NO_BALLS: {
       return "NO BALLS";
+    }
+    case PP_COND_BAG_FULL: {
+      return "BAG FULL?";
     }
     default: {
       return "";

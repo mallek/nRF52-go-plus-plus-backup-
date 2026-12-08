@@ -13,14 +13,15 @@
 // Payload, multi-byte values little-endian: pack id (8 bytes, zero padded), hasPet,
 // petDex, petShiny, nutrition, happiness, experience, petBattlesWon (2), arrivalPending,
 // berries, opponentCount, opponents (5), dexRaised (32), dexShiny (32), rng (4),
-// sanctuaryCount, then sanctuaryCount records of dex, shiny, battlesWon (2).
+// sanctuaryCount, then sanctuaryCount records of dex, shiny, battlesWon (2), then location
+// (appended; a record without it loads in the meadow).
 // The ids are creature ids of the pack named by the pack id. Version 1 records (one
 // fixed roster, no pack id) are refused.
 //
 // To add a field: append it to the payload end. Older records keep loading and the
 // new field takes its fresh default.
 //
-// Size with 32 sanctuary entries: 5 + 93 + 128 = 226 bytes, inside the max.
+// Size with 32 sanctuary entries: 5 + 93 + 128 + 1 = 227 bytes, inside the max.
 
 static constexpr uint8_t PP_GACHI_SAVE_VERSION = 2;
 static constexpr size_t PP_GACHI_SAVE_MAX = 320;

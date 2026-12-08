@@ -36,6 +36,14 @@ void ppGachiFlowStartBattle(PpGachiFlow& flow, uint8_t opponentDex)
   flow.screen = PP_GSCREEN_BATTLE;
 }
 
+void ppGachiFlowShowConfirm(PpGachiFlow& flow)
+{
+  flow.confirmCursor = 0;
+  flow.confirmYes = false;
+  flow.roundShowing = false;
+  flow.screen = PP_GSCREEN_CONFIRM;
+}
+
 PpGachiFlowEvent ppGachiFlowUpdate(PpGachiFlow& flow, bool nextEdge, bool selectEdge, PpGachiPick theirPick, uint32_t now)
 {
   if (flow.screen == PP_GSCREEN_CARD) {
@@ -47,8 +55,9 @@ PpGachiFlowEvent ppGachiFlowUpdate(PpGachiFlow& flow, bool nextEdge, bool select
   }
   if (flow.screen == PP_GSCREEN_BATTLE) {
     if (flow.roundShowing) {
-      // Buttons are ignored while the round shows.
-      if (!timePassed(now, flow.roundUntil)) {
+      // Buttons are ignored while the round shows, unless A may end it early.
+      bool skip = flow.roundSkips && selectEdge && !nextEdge;
+      if (!skip && !timePassed(now, flow.roundUntil)) {
         return PP_GFLOW_NOTHING;
       }
       if (flow.battle.finished) {
@@ -71,6 +80,20 @@ PpGachiFlowEvent ppGachiFlowUpdate(PpGachiFlow& flow, bool nextEdge, bool select
       flow.roundShowing = true;
       flow.roundUntil = now + PP_GACHI_ROUND_SHOW_MS;
       return PP_GFLOW_REDRAW;
+    }
+  }
+  if (flow.screen == PP_GSCREEN_CONFIRM) {
+    if (nextEdge && selectEdge) {
+      return PP_GFLOW_NOTHING;
+    }
+    if (nextEdge) {
+      flow.confirmCursor = static_cast<uint8_t>(flow.confirmCursor == 0 ? 1 : 0);
+      return PP_GFLOW_REDRAW;
+    }
+    if (selectEdge) {
+      flow.confirmYes = flow.confirmCursor == 1;
+      flow.screen = PP_GSCREEN_NONE;
+      return PP_GFLOW_CONFIRM_DONE;
     }
   }
   return PP_GFLOW_NOTHING;

@@ -243,6 +243,29 @@ void ppGachiBattleLayout(int16_t w, int16_t h, PpGachiBattleLayout& out)
   out.hintSize = (hintChars * kBigChar <= w - 2 * kSide) ? 2 : 1;
   // A tall screen keeps the hints inside its safe margin.
   bool tall = ppGachiLayoutIsTall(w, h);
+  if (tall) {
+    // The triangle: two 50 px rows of buttons, 10 px apart, 12 px above the hints.
+    static constexpr int16_t kBtnH = 50;
+    static constexpr int16_t kRowGap = 10;
+    static constexpr int16_t kPairGap = 6;
+    const int16_t m = PP_GACHI_TALL_MARGIN;
+    out.hintSize = 1;
+    out.pickSize = 2;
+    out.hintY = static_cast<int16_t>(h - m - 4 - 8);
+    const int16_t lowY = static_cast<int16_t>(out.hintY - 12 - kBtnH);
+    const int16_t highY = static_cast<int16_t>(lowY - kRowGap - kBtnH);
+    const int16_t pairW = static_cast<int16_t>((w - 2 * m - kPairGap) / 2);
+    const int16_t lowW = static_cast<int16_t>(pairW + 1);
+    out.picks[0] = rect(m, highY, pairW, kBtnH);
+    out.picks[1] = rect(static_cast<int16_t>(w - m - pairW), highY, pairW, kBtnH);
+    out.picks[2] = rect(static_cast<int16_t>((w - lowW) / 2), lowY, lowW, kBtnH);
+    const int16_t zoneTop = static_cast<int16_t>(highY - 4);
+    const int16_t zoneMid = static_cast<int16_t>(lowY - 4);
+    out.zones[0] = rect(0, zoneTop, static_cast<int16_t>(w / 2), static_cast<int16_t>(zoneMid - zoneTop));
+    out.zones[1] = rect(static_cast<int16_t>(w / 2), zoneTop, static_cast<int16_t>(w - w / 2), static_cast<int16_t>(zoneMid - zoneTop));
+    out.zones[2] = rect(0, zoneMid, w, static_cast<int16_t>(out.hintY - 4 - zoneMid));
+    return;
+  }
   out.hintY = static_cast<int16_t>(tall ? h - PP_GACHI_TALL_MARGIN - 8 * out.hintSize : h - 8 * out.hintSize - 4);
   int16_t cellW = static_cast<int16_t>((w - 2 * kSide) / 3);
   out.pickSize = (5 * kBigChar <= cellW - 4) ? 2 : 1;

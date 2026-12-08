@@ -163,6 +163,10 @@ void makeSafe(PpGachiState& st, const PpPack& pack, uint32_t freshSeed)
   }
   st.sanctuaryCount = sKept;
 
+  if (st.location >= PP_GACHI_LOCATION_COUNT) {
+    st.location = 0;
+  }
+
   if (st.rng == 0) {
     PpGachiState fresh;
     ppGachiInit(fresh, freshSeed);
@@ -175,7 +179,7 @@ void makeSafe(PpGachiState& st, const PpPack& pack, uint32_t freshSeed)
 size_t ppGachiSaveWrite(const PpGachiState& st, const char* packId, uint8_t* out, size_t cap)
 {
   uint8_t sCount = minU8(st.sanctuaryCount, PP_GACHI_SANCTUARY_CAP);
-  size_t payload = kFixedPayload + kSanctuaryRecord * sCount;
+  size_t payload = kFixedPayload + kSanctuaryRecord * sCount + 1;   // + location
   size_t total = kHeader + payload + kTrailer;
   if (out == nullptr || cap < total) {
     return 0;
@@ -213,6 +217,7 @@ size_t ppGachiSaveWrite(const PpGachiState& st, const char* packId, uint8_t* out
     w.u8(st.sanctuary[i].shiny ? 1 : 0);
     w.u16(st.sanctuary[i].battlesWon);
   }
+  w.u8(st.location);
   w.u16(fletcher16(out, w.pos()));
   return w.pos();
 }
@@ -313,6 +318,11 @@ bool ppGachiSaveRead(const uint8_t* in, size_t len, const PpPack& pack, PpGachiS
       ++got;
     }
     st.sanctuaryCount = got;
+    if (got < take) {
+      break;
+    }
+    // Appended after the sanctuary: an older record has none and stays in the meadow.
+    if (!r.u8(st.location)) { break; }
   } while (false);
 
   makeSafe(st, pack, freshSeed);

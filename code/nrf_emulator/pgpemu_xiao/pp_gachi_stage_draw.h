@@ -52,13 +52,19 @@ bool ppGachiStagePush(Screen& screen, GFXcanvas16& canvas, int16_t x, int16_t y,
 }
 
 // One frame of a sprite with its ground point at (cx, groundY), at a whole-number scale.
-// Draws nothing for a null sprite or animation.
+// Draws nothing for a null sprite or animation. With `solid`, every opaque pixel is that
+// one colour (the evolve's silhouette).
 void ppGachiDrawFrame(Adafruit_GFX& gfx, int16_t cx, int16_t groundY, uint8_t scale,
-                      const PpGachiSprite* sprite, const PpGachiAnim* anim, uint8_t frame, bool mirror, bool tipped);
+                      const PpGachiSprite* sprite, const PpGachiAnim* anim, uint8_t frame, bool mirror, bool tipped,
+                      const uint16_t* solid = nullptr);
 
 // The whole-number scale that fits a species' Idle frame in a box. 0 when there is no
 // Idle frame or it does not fit even at scale 1.
 uint8_t ppGachiSpriteScale(const PpGachiSprite* sprite, int16_t boxW, int16_t boxH);
+
+// The scale the tall stage draws a sprite at (one scale for the whole pack), so a pet
+// drawn off the stage (the battle) matches it. 0 when it cannot be drawn.
+uint8_t ppGachiTallScale(const PpGachiSprite* sprite);
 
 // The empty, open ball, its lower half resting on groundY, centred on cx, radius r.
 void ppGachiDrawEmptyBall(Adafruit_GFX& gfx, int16_t cx, int16_t groundY, int16_t r);

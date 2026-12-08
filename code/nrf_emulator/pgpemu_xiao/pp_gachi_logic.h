@@ -10,6 +10,8 @@
 // allocation. Compiled into the sketch and also by the host tests in tests/gachi/.
 
 static constexpr uint8_t PP_GACHI_DEX_BYTES = 32;      // one bit per creature id, 0..255
+// Where the pet lives (the tall screen's ten locations); 0 is the meadow.
+static constexpr uint8_t PP_GACHI_LOCATION_COUNT = 10;
 
 struct PpGachiRetired {
   uint8_t dex;
@@ -32,6 +34,7 @@ struct PpGachiState {
   uint8_t sanctuaryCount;
   PpGachiRetired sanctuary[PP_GACHI_SANCTUARY_CAP];  // [0] is the oldest
   uint32_t rng;                               // xorshift32 state, never 0
+  uint8_t location;                           // where the pet lives, 0..PP_GACHI_LOCATION_COUNT-1; play moves it
 };
 
 enum PpGachiGrant : uint8_t {

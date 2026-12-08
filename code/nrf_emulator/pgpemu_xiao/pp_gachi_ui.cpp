@@ -487,6 +487,9 @@ void drawTallBattery(Adafruit_GFX& gfx, const PpGachiTallLayout& L, const PpBatt
   }
 }
 
+void drawTallHeader(Adafruit_GFX& gfx, const PpGachiTallLayout& L, const PpGachiHomeLines& lines,
+                    const PpMenuColors& colors);
+
 void drawTallHome(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiTallLayout& L, const PpGachiState& st,
                   const PpGachiHomeLines& lines, const PpMenuColors& colors)
 {
@@ -495,6 +498,14 @@ void drawTallHome(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiTallLayo
   gfx.fillRect(0, 0, w, L.scene.y, colors.bg);
   gfx.fillRect(0, L.scene.y, L.scene.x, L.scene.h, colors.bg);
   gfx.fillRect(right, L.scene.y, static_cast<int16_t>(w - right), L.scene.h, colors.bg);
+  drawTallHeader(gfx, L, lines, colors);
+  drawTallLines(gfx, w, h, L, st, lines, colors);
+}
+
+// The header row: identity, link word and battery. Draws over what is there.
+void drawTallHeader(Adafruit_GFX& gfx, const PpGachiTallLayout& L, const PpGachiHomeLines& lines,
+                    const PpMenuColors& colors)
+{
   gfx.setTextWrap(false);
   int16_t textY = static_cast<int16_t>(L.header.y + 2);
   int16_t linkLeft = L.linkRight;
@@ -510,7 +521,6 @@ void drawTallHome(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiTallLayo
   if (lines.battery.present) {
     drawTallBattery(gfx, L, lines.battery, colors);
   }
-  drawTallLines(gfx, w, h, L, st, lines, colors);
 }
 
 }  // namespace
@@ -811,6 +821,339 @@ void ppGachiDrawBattle(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiBat
       printCentered(gfx, w, wordY, word, 3, wordColor);
     }
   }
+}
+
+// ---------------------------------------------------------------- tall cards and battle
+
+namespace {
+
+constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b)
+{
+  return static_cast<uint16_t>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+}
+
+static constexpr uint16_t kLabel = rgb565(200, 200, 200);    // track labels, hints, small captions
+static constexpr uint16_t kFrameGrey = rgb565(128, 128, 128); // the frame on a card, hollow pips
+static constexpr uint16_t kOrange = rgb565(255, 165, 0);
+static constexpr uint16_t kWinGreen = rgb565(0, 255, 0);
+static constexpr uint16_t kLoseRed = rgb565(255, 48, 48);
+static constexpr uint16_t kStarYellow = rgb565(255, 230, 82);
+static constexpr uint16_t kHeartPink = rgb565(255, 80, 120);
+static constexpr int16_t kCardPipW = 20;
+static constexpr int16_t kCardPipH = 12;
+static constexpr int16_t kCardPipPitch = 24;
+static constexpr int16_t kHintX = 10;
+
+// Centred on the screen at y, cut to the width inside the margins.
+void centreAt(Adafruit_GFX& gfx, int16_t w, int16_t y, const char* s, uint8_t size, uint16_t color)
+{
+  if (s == nullptr) {
+    return;
+  }
+  printCentered(gfx, w, y, s, size, color);
+}
+
+// Right-aligned so its last glyph's ink ends at x = right.
+void printRightAt(Adafruit_GFX& gfx, int16_t right, int16_t y, const char* s, uint8_t size, uint16_t color)
+{
+  int16_t n = static_cast<int16_t>(strlen(s));
+  printCut(gfx, static_cast<int16_t>(right - n * charW(size) + size), y, s, n, size, color);
+}
+
+// A card track: its label (light grey), 6 px, then five 20 x 12 pips; centred.
+void drawCardTrack(Adafruit_GFX& gfx, int16_t w, int16_t y, const PpGachiTallCard& t, const PpMenuColors& colors)
+{
+  const char* word = t.track == PP_CARD_TRACK_FOOD ? "FOOD" : (t.track == PP_CARD_TRACK_JOY ? "JOY" : "XP");
+  if (t.trackReady) {
+    centreAt(gfx, w, static_cast<int16_t>(y + 2), "READY", 1, kWinGreen);
+    return;
+  }
+  int16_t pipsTotal = static_cast<int16_t>(4 * kCardPipPitch + kCardPipW);
+  int16_t total = static_cast<int16_t>(ppGachiTextW(word, 1) + 6 + pipsTotal);
+  int16_t x = static_cast<int16_t>((w - total) / 2);
+  printCut(gfx, x, static_cast<int16_t>(y + 2), word, static_cast<int16_t>(strlen(word)), 1, kLabel);
+  int16_t px0 = static_cast<int16_t>(x + total - pipsTotal);
+  for (uint8_t i = 0; i < PP_GACHI_TRACK_PIPS; ++i) {
+    int16_t px = static_cast<int16_t>(px0 + i * kCardPipPitch);
+    if (i < t.trackPips) {
+      bool newest = t.trackNew && i + 1 == t.trackPips;
+      gfx.fillRect(px, y, kCardPipW, kCardPipH, newest ? kOrange : colors.fg);
+    } else {
+      gfx.drawRect(px, y, kCardPipW, kCardPipH, kFrameGrey);
+    }
+  }
+}
+
+// Headline, track and detail lines from `top` (the headline's y), the hint at the bottom.
+// Without a track the details move up into its place.
+void drawCardBody(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiTallCard& t, int16_t top, int16_t trackY,
+                  const PpMenuColors& colors)
+{
+  uint8_t size = t.headlineSize == 2 ? 2 : 3;
+  if (t.headline != nullptr) {
+    // A size 3 headline that does not fit drops to size 2.
+    if (size == 3 && ppGachiTextW(t.headline, 3) > w - 2 * kMargin) {
+      size = 2;
+    }
+    centreAt(gfx, w, size == 2 ? static_cast<int16_t>(top + 4) : top, t.headline, size,
+             t.headlineColor != 0 ? t.headlineColor : colors.fg);
+  }
+  int16_t detailY = static_cast<int16_t>(trackY + 2);
+  if (t.track != PP_CARD_TRACK_NONE) {
+    drawCardTrack(gfx, w, trackY, t, colors);
+    detailY = static_cast<int16_t>(trackY + 24);
+  }
+  if (t.detail1 != nullptr) {
+    centreAt(gfx, w, detailY, t.detail1, 1, t.detail1Color != 0 ? t.detail1Color : colors.fg);
+    detailY = static_cast<int16_t>(detailY + 14);
+  }
+  centreAt(gfx, w, detailY, t.detail2, 1, colors.fg);
+  if (t.hint != nullptr) {
+    printCut(gfx, kHintX, static_cast<int16_t>(h - PP_GACHI_TALL_MARGIN - 4 - 8), t.hint,
+             static_cast<int16_t>(strlen(t.hint)), 1, kLabel);
+  }
+}
+
+// A 9 x 9 four-point star from its top-left corner.
+void star9(Adafruit_GFX& gfx, int16_t x, int16_t y, uint16_t color)
+{
+  gfx.drawFastVLine(static_cast<int16_t>(x + 4), y, 9, color);
+  gfx.drawFastHLine(x, static_cast<int16_t>(y + 4), 9, color);
+  gfx.fillRect(static_cast<int16_t>(x + 3), static_cast<int16_t>(y + 3), 3, 3, color);
+}
+
+// A 13 x 12 heart from its top-left corner.
+void heart13(Adafruit_GFX& gfx, int16_t x, int16_t y, uint16_t color)
+{
+  gfx.fillCircle(static_cast<int16_t>(x + 3), static_cast<int16_t>(y + 3), 3, color);
+  gfx.fillCircle(static_cast<int16_t>(x + 9), static_cast<int16_t>(y + 3), 3, color);
+  gfx.fillTriangle(x, static_cast<int16_t>(y + 4), static_cast<int16_t>(x + 12), static_cast<int16_t>(y + 4),
+                   static_cast<int16_t>(x + 6), static_cast<int16_t>(y + 11), color);
+}
+
+// "YOU oo - oo THEM" at y: two 7 x 7 dots a side, filled for each round won.
+void drawScoreLine(Adafruit_GFX& gfx, int16_t y, uint8_t mine, uint8_t theirs, const PpMenuColors& colors)
+{
+  printCut(gfx, 34, y, "YOU", 3, 1, colors.fg);
+  printCut(gfx, 116, y, "THEM", 4, 1, colors.fg);
+  static const int16_t kDotX[4] = {58, 68, 96, 106};
+  for (uint8_t i = 0; i < 4; ++i) {
+    bool on = i < 2 ? i < mine : (i - 2) < theirs;
+    int16_t cx = static_cast<int16_t>(kDotX[i] + 3);
+    int16_t cy = static_cast<int16_t>(y + 3);
+    if (on) {
+      gfx.fillCircle(cx, cy, 3, colors.fg);
+    } else {
+      gfx.drawCircle(cx, cy, 3, colors.fg);
+    }
+  }
+  gfx.drawFastHLine(82, static_cast<int16_t>(y + 3), 5, colors.fg);
+}
+
+// A fighter at the tall stage's scale with its feet on groundY. edge: the crop's left
+// edge (align 0), its centre (1) or its right edge (2, drawn facing left).
+void drawFighter(Adafruit_GFX& gfx, PpArtRole role, uint8_t dex, bool shiny, int16_t x, uint8_t align, int16_t groundY,
+                 const PpMenuColors& colors)
+{
+  const PpGachiSprite* spr = ppGachiSpriteFor(role, dex, shiny);
+  const PpGachiAnim* idle = ppGachiSpriteAnim(spr, PP_SANIM_IDLE);
+  uint8_t s = ppGachiTallScale(spr);
+  if (idle == nullptr || s == 0) {
+    int16_t side = 72;
+    int16_t left = align == 0 ? x : (align == 1 ? static_cast<int16_t>(x - side / 2) : static_cast<int16_t>(x - side));
+    ppGachiDrawPlaceholder(gfx, left, static_cast<int16_t>(groundY - side), side, side, dex, true, colors);
+    return;
+  }
+  int16_t cropW = static_cast<int16_t>(idle->w * s);
+  int16_t ox = static_cast<int16_t>(idle->originX * s);
+  if (align == 2) {
+    ppGachiDrawFrame(gfx, static_cast<int16_t>(x - ox), groundY, s, spr, idle, 0, true, false);
+    return;
+  }
+  int16_t left = align == 0 ? x : static_cast<int16_t>(x - cropW / 2);
+  ppGachiDrawFrame(gfx, static_cast<int16_t>(left + ox), groundY, s, spr, idle, 0, false, false);
+}
+
+// "VS NAME" at the top of the battle screens.
+void drawVersus(Adafruit_GFX& gfx, int16_t w, uint8_t opponentDex, const PpMenuColors& colors)
+{
+  char name[16];
+  ppGachiUpperName(opponentDex, name, sizeof(name));
+  char title[24];
+  int16_t pos = 0;
+  title[0] = '\0';
+  putStr(title, sizeof(title), pos, "VS ");
+  putStr(title, sizeof(title), pos, name);
+  printCut(gfx, 10, 22, title, cutLen(title, (w - 16) / charW(2)), 2, colors.fg);
+}
+
+// A battle button: rounded, 2 px orange edge; filled orange with a black label when it
+// has the cursor, else black with a white label.
+void drawPickButton(Adafruit_GFX& gfx, const PpRect& r, const char* label, bool on, const PpMenuColors& colors)
+{
+  gfx.fillRoundRect(r.x, r.y, r.w, r.h, 4, on ? kOrange : colors.bg);
+  gfx.drawRoundRect(r.x, r.y, r.w, r.h, 4, kOrange);
+  gfx.drawRoundRect(static_cast<int16_t>(r.x + 1), static_cast<int16_t>(r.y + 1), static_cast<int16_t>(r.w - 2),
+                    static_cast<int16_t>(r.h - 2), 3, kOrange);
+  printInRect(gfx, r, label, 2, on ? colors.bg : colors.fg, 1);
+}
+
+// The header, the card frame in grey and the black band under it, leaving the scene.
+void drawStageCardFrame(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiTallLayout& L,
+                        const PpGachiHomeLines& header, const char* caption, const PpMenuColors& colors)
+{
+  int16_t right = static_cast<int16_t>(L.scene.x + L.scene.w);
+  gfx.fillRect(0, 0, w, L.scene.y, colors.bg);
+  gfx.fillRect(0, L.scene.y, L.scene.x, L.scene.h, colors.bg);
+  gfx.fillRect(right, L.scene.y, static_cast<int16_t>(w - right), L.scene.h, colors.bg);
+  gfx.fillRect(0, L.bar.y, w, static_cast<int16_t>(h - L.bar.y), colors.bg);
+  drawTallHeader(gfx, L, header, colors);
+  outline2(gfx, L.frame, kFrameGrey);
+  if (caption != nullptr) {
+    printInRect(gfx, L.bar, caption, 1, colors.fg, 1);
+  }
+}
+
+}  // namespace
+
+void ppGachiUpperName(uint8_t dex, char* out, int16_t cap)
+{
+  if (cap <= 0) {
+    return;
+  }
+  PpCreature c;
+  const char* src = ppGachiCreature(dex, c) ? c.name : "?";
+  int16_t i = 0;
+  for (; i < cap - 1 && src[i] != '\0'; ++i) {
+    char ch = src[i];
+    out[i] = (ch >= 'a' && ch <= 'z') ? static_cast<char>(ch - 'a' + 'A') : ch;
+  }
+  out[i] = '\0';
+}
+
+void ppGachiDrawTallCard(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiCard& card,
+                         const PpGachiHomeLines& header, const PpMenuColors& colors)
+{
+  PpGachiTallLayout L;
+  if (!ppGachiTallHome(w, h, L)) {
+    ppGachiDrawCard(gfx, w, h, card, colors);
+    return;
+  }
+  gfx.setTextWrap(false);
+  const PpGachiTallCard& t = card.tall;
+  if (t.look == PP_CARD_LOOK_FIGHT) {
+    gfx.fillScreen(colors.bg);
+    drawTallHeader(gfx, L, header, colors);
+    drawVersus(gfx, w, t.opponentDex, colors);
+    drawFighter(gfx, PP_ART_PET, card.dex, card.shiny, static_cast<int16_t>(w / 2), 1, 164, colors);
+    if (t.fightMark == 1) {
+      heart13(gfx, 90, 45, kHeartPink);
+      heart13(gfx, 118, 47, kHeartPink);
+      heart13(gfx, 104, 61, kHeartPink);
+    } else if (t.fightMark == 2) {
+      star9(gfx, 82, 48, kStarYellow);
+      star9(gfx, 56, 58, kStarYellow);
+      star9(gfx, 108, 58, kStarYellow);
+    }
+    drawScoreLine(gfx, 168, t.myWins, t.theirWins, colors);
+    drawCardBody(gfx, w, h, t, 190, 230, colors);
+    return;
+  }
+  drawStageCardFrame(gfx, w, h, L, header, t.caption, colors);
+  drawCardBody(gfx, w, h, t, 204, 238, colors);
+}
+
+void ppGachiDrawTallCaption(Adafruit_GFX& gfx, int16_t w, int16_t h, const char* caption, const PpMenuColors& colors)
+{
+  PpGachiTallLayout L;
+  if (!ppGachiTallHome(w, h, L)) {
+    return;
+  }
+  gfx.setTextWrap(false);
+  gfx.fillRect(L.bar.x, L.bar.y, L.bar.w, L.bar.h, colors.bg);
+  if (caption != nullptr) {
+    printInRect(gfx, L.bar, caption, 1, colors.fg, 1);
+  }
+}
+
+void ppGachiDrawTallBattle(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiBattle& battle, bool roundShowing,
+                           uint8_t myDex, bool myShiny, const PpGachiHomeLines& header, const PpMenuColors& colors)
+{
+  PpGachiTallLayout L;
+  if (!ppGachiTallHome(w, h, L)) {
+    ppGachiDrawBattle(gfx, w, h, battle, roundShowing, myDex, myShiny, colors);
+    return;
+  }
+  gfx.fillScreen(colors.bg);
+  gfx.setTextWrap(false);
+  drawTallHeader(gfx, L, header, colors);
+  drawVersus(gfx, w, battle.opponentDex, colors);
+  // Fixed anchors on a diagonal: the opponent at the top right facing left, the pet at
+  // the lower left facing right, drawn over it.
+  drawFighter(gfx, PP_ART_GUEST, battle.opponentDex, false, 166, 2, 138, colors);
+  drawFighter(gfx, PP_ART_PET, myDex, myShiny, 6, 0, 164, colors);
+  drawScoreLine(gfx, 168, battle.myWins, battle.theirWins, colors);
+  int16_t hintY = static_cast<int16_t>(h - PP_GACHI_TALL_MARGIN - 4 - 8);
+  if (!roundShowing) {
+    PpGachiBattleLayout bl;
+    ppGachiBattleLayout(w, h, bl);
+    for (uint8_t i = 0; i < PP_PICK_COUNT; ++i) {
+      drawPickButton(gfx, bl.picks[i], ppGachiPickName(static_cast<PpGachiPick>(i)), battle.cursor == i, colors);
+    }
+    printCut(gfx, kHintX, hintY, PP_GACHI_BATTLE_HINT_LEFT, 7, 1, kLabel);
+    printRightAt(gfx, 162, hintY, PP_GACHI_BATTLE_HINT_RIGHT, 1, kLabel);
+    return;
+  }
+  printCut(gfx, 10, 182, "YOU", 3, 1, kLabel);
+  printRightAt(gfx, 162, 182, "THEM", 1, kLabel);
+  const char* mine = ppGachiPickName(battle.myPick);
+  const char* theirs = ppGachiPickName(battle.theirPick);
+  printCut(gfx, 10, 194, mine, static_cast<int16_t>(strlen(mine)), 2, colors.fg);
+  printRightAt(gfx, 162, 194, theirs, 2, colors.fg);
+  const char* word = "TIE";
+  uint16_t color = kLabel;
+  char why[24];
+  int16_t pos = 0;
+  why[0] = '\0';
+  if (battle.lastRound == PP_ROUND_WIN) {
+    word = "WIN";
+    color = kWinGreen;
+    putStr(why, sizeof(why), pos, mine);
+    putStr(why, sizeof(why), pos, " BEATS ");
+    putStr(why, sizeof(why), pos, theirs);
+  } else if (battle.lastRound == PP_ROUND_LOSE) {
+    word = "LOSE";
+    color = kLoseRed;
+    putStr(why, sizeof(why), pos, theirs);
+    putStr(why, sizeof(why), pos, " BEATS ");
+    putStr(why, sizeof(why), pos, mine);
+  } else {
+    putStr(why, sizeof(why), pos, "BOTH PICKED ");
+    putStr(why, sizeof(why), pos, mine);
+  }
+  centreAt(gfx, w, 224, word, 3, color);
+  centreAt(gfx, w, 262, why, 1, colors.fg);
+  printCut(gfx, kHintX, hintY, "A:next", 6, 1, kLabel);
+}
+
+void ppGachiDrawTallConfirm(Adafruit_GFX& gfx, int16_t w, int16_t h, const char* caption, const char* question,
+                            const char* yes, const char* detail, uint8_t cursor, const PpGachiHomeLines& header,
+                            const PpMenuColors& colors)
+{
+  PpGachiTallLayout L;
+  if (!ppGachiTallHome(w, h, L)) {
+    return;
+  }
+  gfx.setTextWrap(false);
+  drawStageCardFrame(gfx, w, h, L, header, caption, colors);
+  printInRect(gfx, L.nameRow, question != nullptr ? question : "", 2, colors.fg, 1);
+  drawPickButton(gfx, L.slotFeed, "KEEP", cursor == 0, colors);
+  drawPickButton(gfx, L.slotFight, yes != nullptr ? yes : "YES", cursor == 1, colors);
+  if (detail != nullptr) {
+    printInRect(gfx, L.counterRow, detail, 1, colors.fg, 1);
+  }
+  printCut(gfx, kHintX, L.hintRow.y, "A:choose", 8, 1, kLabel);
+  printRightAt(gfx, 162, L.hintRow.y, "B:next", 1, kLabel);
 }
 
 #endif  // PP_HAS_DISPLAY

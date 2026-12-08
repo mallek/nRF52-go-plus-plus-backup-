@@ -19,7 +19,7 @@ enum PpFeedbackEvent : uint8_t {
   PP_FEEDBACK_STORAGE_FULL,  // raw full signal; the source is not known from the bytes
   PP_FEEDBACK_POKEMON_FULL,  // derived: full signal that followed a Pokemon alert
   PP_FEEDBACK_BAG_FULL,      // not produced: its real signal is not known yet (see PP_FEEDBACK_SPIN_FAILED)
-  PP_FEEDBACK_STOP_PASSED,   // Pokestop left range without a spin (10 FF FF after in range)
+  PP_FEEDBACK_STOP_PASSED,   // the stop gave nothing: 10 FF FF after in range (every stop with a full bag)
   PP_FEEDBACK_UNKNOWN_SINGLE,
   PP_FEEDBACK_READY,         // GO handshake finished (first pair or reconnect); appended to keep numbering
   PP_FEEDBACK_BALLS_EMPTY,   // red blinks with dark gaps; rule from Jack's emulator, NOT field-verified here

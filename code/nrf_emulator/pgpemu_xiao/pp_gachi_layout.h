@@ -145,6 +145,9 @@ uint8_t ppTallTextSize(const char* s, int16_t roomW, int16_t roomH, uint8_t maxS
 // third of the width and is at least a finger (36 px) tall: from the cell's top (or
 // higher, when the room below is short) down to the bottom edge, or the safe margin
 // on a tall screen.
+// A tall screen instead puts the picks in a triangle of big buttons (FIRE top left,
+// WATER top right, GRASS centred under them) above the hint line, so every tap zone is
+// at least 60 px each way; the zones split the screen's width between them.
 static constexpr char PP_GACHI_BATTLE_HINT_LEFT[] = "A:throw";
 static constexpr char PP_GACHI_BATTLE_HINT_RIGHT[] = "B:next";
 static constexpr uint8_t PP_GACHI_BATTLE_PICKS = 3;

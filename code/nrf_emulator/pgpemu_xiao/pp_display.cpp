@@ -7,6 +7,7 @@
 #include "pp_feedback_battery.h"
 #include "pp_gachi.h"
 #include "pp_gachi_flow.h"
+#include "pp_gachi_locations.h"
 #include "pp_gachi_sprites.h"
 #include "pp_gachi_stage.h"
 #include "pp_gachi_stage_draw.h"
@@ -150,7 +151,7 @@ static PpTapCounter quickTaps = { 0, 0 };
 static uint8_t homeFocus = PP_HOME_NONE;
 static PpHomePress homePress = { false, false, 0 };
 // The lasting conditions of the tall home screen (pp_home_condition.h).
-static PpHomeConditions homeConditions = { false, false };
+static PpHomeConditions homeConditions = { false, false, 0, false };
 // A control pressed while the pet slept: it acts once the wake hop is over.
 static uint8_t pendingHome = PP_HOME_NONE;
 static uint32_t pendingHomeAt = 0;
@@ -180,6 +181,19 @@ static PpGachiCard momentCard = {};
 // The mode that card returns to: the menu page the action came from, or the
 // home screen for a tap on its buttons.
 static Mode momentReturn = MODE_MENU;
+// Tall screen: the card drawn under the stage while a moment plays (the play's "OFF TO
+// THE BEACH", the evolve's "EVOLVING"), whether the play caption has moved on to the
+// chase, and the text the tall cards are built from. Card strings point in here.
+static PpGachiCard momentDuring = {};
+static bool momentCaptionSwitched = false;
+static char tcCaption[48];
+static char tcHeadline[24];
+static char tcDetail1[48];
+static char tcDetail2[48];
+// The retire confirm answered yes: the next Retire runs without asking again.
+static bool retireConfirmed = false;
+// The card that closed was a play card: the name pill shows on the home screen.
+static bool pillAfterCard = false;
 
 static void readButton(Button& b, uint32_t now)
 {
@@ -383,6 +397,9 @@ static PpStageSign stageSignWanted()
     case PP_COND_NO_BALLS: {
       return PP_SIGN_NO_BALLS;
     }
+    case PP_COND_BAG_FULL: {
+      return PP_SIGN_BAG_FULL;
+    }
     default: {
       return PP_SIGN_NONE;
     }
@@ -422,6 +439,9 @@ static void syncStage(uint32_t now)
   }
   ppStageSetSign(stage, stageSignWanted());
   ppStageSetBase(stage, stageBaseWanted(), now);
+  if (tallScreen()) {
+    ppStageSetHomeLocation(stage, st.location < PP_LOC_COUNT ? st.location : 0);
+  }
 }
 
 // True while the stage is what the screen shows: the lit home screen with the
@@ -727,9 +747,54 @@ static void drawMenu()
   presentAll();
 }
 
+// The tall screen's stage inside a card's frame, at its pose now.
+static void drawFlowStage(uint32_t now)
+{
+  syncStage(now);
+  PpStagePose pose;
+  ppStagePose(stage, stageTimings, now, pose);
+  drawStage(pose);
+  stagePosedAt = now;
+}
+
+// The confirm's texts: retiring the pet.
+static void drawConfirm(uint32_t now)
+{
+  PpScreen& s = ppScreen();
+  char name[16];
+  ppGachiUpperName(ppGachiState().petDex, name, sizeof(name));
+  snprintf(tcCaption, sizeof(tcCaption), "%s IS READY", name);
+  ppGachiDrawTallConfirm(s.gfx(), s.width(), s.height(), tcCaption, "RETIRE?", "RETIRE",
+                         "OFF TO THE SANCTUARY", flow.confirmCursor, gachiHomeLines(now), kColors);
+  drawFlowStage(now);
+  presentAll();
+}
+
 static void drawFlow()
 {
   PpScreen& s = ppScreen();
+  if (tallScreen()) {
+    uint32_t now = millis();
+    if (flow.screen == PP_GSCREEN_CARD && flow.card.tall.look != PP_CARD_LOOK_PLAIN) {
+      ppGachiDrawTallCard(s.gfx(), s.width(), s.height(), flow.card, gachiHomeLines(now), kColors);
+      if (flow.card.tall.look == PP_CARD_LOOK_STAGE) {
+        drawFlowStage(now);
+      }
+      presentAll();
+      return;
+    }
+    if (flow.screen == PP_GSCREEN_BATTLE) {
+      const PpGachiState& st = ppGachiState();
+      ppGachiDrawTallBattle(s.gfx(), s.width(), s.height(), flow.battle, flow.roundShowing, st.petDex, st.petShiny,
+                            gachiHomeLines(now), kColors);
+      presentAll();
+      return;
+    }
+    if (flow.screen == PP_GSCREEN_CONFIRM) {
+      drawConfirm(now);
+      return;
+    }
+  }
   if (flow.screen == PP_GSCREEN_CARD) {
     // The whole card, with frame 0 of its sprite's animation.
     ppGachiDrawCard(s.gfx(), s.width(), s.height(), flow.card, kColors);
@@ -748,6 +813,15 @@ static void drawFlow()
 // changed, at most every kStageFrameMs. The battle screen never moves.
 static void tickCard(uint32_t now)
 {
+  if (tallScreen()) {
+    // The stage under a card or the confirm keeps moving; the other tall screens are still.
+    bool stageShown = (flow.screen == PP_GSCREEN_CARD && flow.card.tall.look == PP_CARD_LOOK_STAGE) ||
+                      flow.screen == PP_GSCREEN_CONFIRM;
+    if (stageShown && backlightOn && (ppSettings().animations || stage.moment == PP_MOMENT_CARD)) {
+      tickStage(now);
+    }
+    return;
+  }
   if (flow.screen != PP_GSCREEN_CARD || flow.card.dex == 0 || !backlightOn || !ppSettings().animations) {
     return;
   }
@@ -816,8 +890,12 @@ static void redrawAfterWake()
     // animations; no board has both today.
     return;
   }
-  // The screen has just been lit: an idle pet sets off on a walk.
+  // The screen has just been lit: an idle pet sets off on a walk, and the tall screen
+  // names the place for a moment.
   ppStageNudge(stage, millis());
+  if (tallScreen()) {
+    ppStageShowPill(stage, millis());
+  }
   drawHomeScreen();
 }
 
@@ -938,6 +1016,10 @@ static void showCard(const PpGachiCard& card, Mode from, uint32_t now)
   // The sprite's animation counts from the same moment.
   cardShownAt = shownAt;
   cardPosedAt = shownAt;
+  if (tallScreen() && card.tall.look == PP_CARD_LOOK_STAGE) {
+    syncStage(shownAt);
+    ppStageShowCard(stage, static_cast<PpStageCard>(card.tall.stageCard), shownAt);
+  }
   enterFlow(from);
 }
 
@@ -978,6 +1060,28 @@ static void showArrivalCard(uint32_t now)
   }
   PpGachiCard card = petCard(cardLine, "is your new pet!");
   card.isArrival = true;
+  if (tallScreen()) {
+    PpCreature c;
+    bool known = ppGachiCreature(st.petDex, c);
+    ppGachiUpperName(st.petDex, tcHeadline, sizeof(tcHeadline));
+    snprintf(tcDetail2, sizeof(tcDetail2), "STAGE %u OF %u", static_cast<unsigned>(known ? c.stage : 1),
+             static_cast<unsigned>(known ? c.stages : 1));
+    PpGachiTallCard& t = card.tall;
+    t.look = PP_CARD_LOOK_STAGE;
+    t.stageCard = PP_SCARD_ARRIVE;
+    t.caption = "A NEW PET ARRIVES";
+    t.headline = tcHeadline;
+    t.headlineSize = strlen(tcHeadline) <= 8 ? 3 : 2;
+    if (st.petShiny) {
+      t.detail1 = "SHINY";
+      t.detail1Color = 0xFD20;   // orange
+      t.detail2 = tcDetail2;
+    } else {
+      t.detail1 = tcDetail2;
+      t.detail2 = "YOUR NEW PET";
+    }
+    t.hint = "A:ok";
+  }
   Serial.println("Display: new pet card");
   showCard(card, MODE_STATUS, now);
 }
@@ -1004,6 +1108,9 @@ static bool startMoment(bool evolve, uint8_t oldDex, const PpGachiCard& card, Mo
   syncStage(now);
   if (evolve) {
     ppStageStartEvolve(stage, now);
+  } else if (tallScreen()) {
+    // The game already moved the pet (ppGachiSetLocation); the chase happens there.
+    ppStageStartPlayAt(stage, ppGachiState().location, now);
   } else {
     // A display pick from the clock, not a game roll: the game's random state is untouched.
     PpStageScene playScene = ppStagePlayScene(micros());
@@ -1024,6 +1131,15 @@ static bool startMoment(bool evolve, uint8_t oldDex, const PpGachiCard& card, Mo
   waitForRelease = true;
   touchBacklight(now, playSleepMs());
   Serial.println(evolve ? "Display: evolve moment" : "Display: play moment");
+  if (tallScreen() && momentDuring.tall.look == PP_CARD_LOOK_STAGE) {
+    // The card frame under the stage, the stage already in the moment's first pose.
+    momentCaptionSwitched = false;
+    PpScreen& s = ppScreen();
+    ppGachiDrawTallCard(s.gfx(), s.width(), s.height(), momentDuring, gachiHomeLines(now), kColors);
+    drawFlowStage(now);
+    presentAll();
+    return true;
+  }
   // The home layout, its stage already in the moment's first pose.
   drawStatusFrame();
   return true;
@@ -1034,6 +1150,166 @@ static void endMoment()
 {
   ppStageCancel(stage);
   stageOldDex = 0;
+}
+
+// ---- The tall screen's result cards ----------------------------------------
+//
+// The 1.47 shows each result as a card under the stage (pp_gachi_flow.h,
+// PpGachiTallCard): the pet stays where it is and does the card's pose, and only
+// the area below the stage changes. Text lives in the tc* buffers.
+
+static constexpr uint16_t kTallOrange = 0xFD20;   // rgb(255, 165, 0)
+static constexpr uint16_t kTallGreen = 0x07E0;
+static constexpr uint16_t kTallRed = 0xF986;      // rgb(255, 48, 48)
+
+static void berriesLeft(char* out, size_t cap, uint8_t n)
+{
+  if (n == 0) {
+    snprintf(out, cap, "NO BERRIES LEFT");
+  } else if (n == 1) {
+    snprintf(out, cap, "1 BERRY LEFT");
+  } else {
+    snprintf(out, cap, "%u BERRIES LEFT", static_cast<unsigned>(n));
+  }
+}
+
+static PpGachiCard tallStageCard(PpStageCard pose)
+{
+  PpGachiCard card = petCard("", "");
+  card.tall.look = PP_CARD_LOOK_STAGE;
+  card.tall.stageCard = pose;
+  card.tall.hint = "A:ok";
+  return card;
+}
+
+// A result with no card of its own: its two lines under the stage.
+static void tallGenericCard(PpGachiCard& card, PpGachiAction action, PpGachiResult result)
+{
+  const char* line1 = "";
+  const char* line2 = "";
+  ppGachiResultText(action, result, line1, line2);
+  card.tall.headline = line1;
+  card.tall.headlineSize = 2;
+  card.tall.detail1 = line2;
+}
+
+// The tall card for a feed, play or advance result, with its play or evolve moment.
+// `before` is the game as it was before the action.
+static void runTallResult(PpGachiAction action, PpGachiResult result, const PpGachiState& before, Mode from,
+                          uint32_t now)
+{
+  const PpGachiState& st = ppGachiState();
+  const PpPack& pack = ppGachiActivePack();
+  uint8_t need = ppGachiNeed(st, pack);
+  char name[16];
+  ppGachiUpperName(before.petDex, name, sizeof(name));
+  PpGachiCard card = tallStageCard(PP_SCARD_STILL);
+  PpGachiTallCard& t = card.tall;
+  if (action == PP_GACHI_ACT_FEED) {
+    t.track = PP_CARD_TRACK_FOOD;
+    t.trackPips = ppGachiTrackPips(st.nutrition, need);
+    if (result == PP_GACHI_OK) {
+      t.stageCard = PP_SCARD_EAT;
+      t.caption = "EATING";
+      t.headline = "YUM!";
+      t.trackNew = t.trackPips > ppGachiTrackPips(before.nutrition, need);
+      berriesLeft(tcDetail1, sizeof(tcDetail1), st.berries);
+      t.detail1 = tcDetail1;
+    } else if (result == PP_GACHI_NUTRITION_FULL) {
+      t.stageCard = PP_SCARD_REFUSE;
+      t.caption = "NOT HUNGRY";
+      t.headline = "FULL";
+      t.detail1 = "NO BERRY USED";
+      berriesLeft(tcDetail2, sizeof(tcDetail2), st.berries);
+      t.detail2 = tcDetail2;
+    } else if (result == PP_GACHI_NO_BERRIES) {
+      t.stageCard = PP_SCARD_REFUSE;
+      t.caption = "NOTHING TO EAT";
+      t.headline = "NO BERRY";
+      t.detail1 = "SPIN A STOP";
+      t.detail2 = "TO FIND BERRIES";
+    } else {
+      t.track = PP_CARD_TRACK_NONE;
+      tallGenericCard(card, action, result);
+    }
+    showCard(card, from, now);
+    return;
+  }
+  if (action == PP_GACHI_ACT_PLAY) {
+    t.track = PP_CARD_TRACK_JOY;
+    t.trackPips = ppGachiTrackPips(st.happiness, need);
+    if (result == PP_GACHI_OK || result == PP_GACHI_PLAY_FULL) {
+      // The pet has moved (the caller saved the new place): the chase happens there and
+      // the card names it. During the chase the new pip is not lit yet; with JOY already
+      // full there is no new pip, only the trip.
+      const char* place = ppLocationName(st.location);
+      snprintf(tcCaption, sizeof(tcCaption), "OFF TO THE %s", place);
+      snprintf(tcDetail1, sizeof(tcDetail1), "%s LIVES HERE NOW", name);
+      t.caption = ppLocationChaseText(st.location);
+      t.headline = place;
+      t.trackNew = t.trackPips > ppGachiTrackPips(before.happiness, need);
+      t.detail1 = tcDetail1;
+      if (result == PP_GACHI_PLAY_FULL) {
+        t.detail2 = "JOY IS ALREADY FULL";
+      }
+      momentDuring = card;
+      momentDuring.tall.caption = tcCaption;
+      momentDuring.tall.trackPips = ppGachiTrackPips(before.happiness, need);
+      momentDuring.tall.trackNew = false;
+      momentDuring.tall.hint = "A:skip";
+      pillAfterCard = true;
+      if (startMoment(false, 0, card, from)) {
+        return;
+      }
+    } else {
+      t.track = PP_CARD_TRACK_NONE;
+      tallGenericCard(card, action, result);
+    }
+    showCard(card, from, now);
+    return;
+  }
+  if (result == PP_GACHI_EVOLVED) {
+    PpCreature c;
+    bool known = ppGachiCreature(st.petDex, c);
+    ppGachiUpperName(st.petDex, tcHeadline, sizeof(tcHeadline));
+    snprintf(tcDetail1, sizeof(tcDetail1), "%s EVOLVED", name);
+    snprintf(tcDetail2, sizeof(tcDetail2), "STAGE %u OF %u", static_cast<unsigned>(known ? c.stage : 1),
+             static_cast<unsigned>(known ? c.stages : 1));
+    t.stageCard = PP_SCARD_EVOLVED;
+    t.caption = "IT EVOLVED";
+    t.headline = tcHeadline;
+    t.headlineSize = strlen(tcHeadline) <= 8 ? 3 : 2;
+    t.detail1 = tcDetail1;
+    t.detail2 = tcDetail2;
+    momentDuring = tallStageCard(PP_SCARD_STILL);
+    momentDuring.tall.caption = "SOMETHING IS HAPPENING";
+    momentDuring.tall.headline = "EVOLVING";
+    momentDuring.tall.headlineColor = kTallOrange;
+    momentDuring.tall.hint = nullptr;
+    if (startMoment(true, before.petDex, card, from)) {
+      return;
+    }
+    showCard(card, from, now);
+    return;
+  }
+  if (result == PP_GACHI_RETIRED) {
+    // The pet that left walks off; the stage draws it as the old form.
+    snprintf(tcDetail1, sizeof(tcDetail1), "%s - %u WIN%s", name, static_cast<unsigned>(before.petBattlesWon),
+             before.petBattlesWon == 1 ? "" : "S");
+    t.stageCard = PP_SCARD_RETIRE;
+    t.caption = "OFF TO THE SANCTUARY";
+    t.headline = "GOODBYE";
+    t.detail1 = tcDetail1;
+    t.detail2 = "NOW IN THE SANCTUARY";
+    card.dex = before.petDex;
+    card.shiny = before.petShiny;
+    card.emptyBall = false;
+    stageOldDex = before.petDex;
+    showCard(card, from, now);
+    return;
+  }
+  tallGenericCard(card, action, result);
+  showCard(card, from, now);
 }
 
 // Feed, Play, Battle and Evolve rows of the PokeGachi page, and the home
@@ -1052,14 +1328,41 @@ static void runGachiAction(uint8_t id, uint32_t now, Mode from)
     uint8_t opponent = 0;
     if (ppGachiBattleOpponent(opponent)) {
       ppGachiFlowStartBattle(flow, opponent);
+      // The tall screen lets A (or a tap) move on from a shown round.
+      flow.roundSkips = tallScreen();
       Serial.println("Display: battle");
       enterFlow(from);
       return;
     }
     ppGachiResultText(PP_GACHI_ACT_BATTLE, st.hasPet ? PP_GACHI_NO_OPPONENT : PP_GACHI_NO_PET, line1, line2);
-    showCard(petCard(line1, line2), from, now);
+    PpGachiCard card = petCard(line1, line2);
+    if (tallScreen()) {
+      card = tallStageCard(PP_SCARD_STILL);
+      if (st.hasPet) {
+        card.tall.caption = "NOBODY TO FIGHT";
+        card.tall.headline = "NO OPPONENT";
+        card.tall.headlineSize = 2;
+        card.tall.detail1 = "CATCH A POKEMON";
+        card.tall.detail2 = "TO FIND ONE";
+      } else {
+        tallGenericCard(card, PP_GACHI_ACT_BATTLE, PP_GACHI_NO_PET);
+      }
+    }
+    showCard(card, from, now);
     return;
   }
+  if (id == PP_MENU_ACTION_GACHI_ADVANCE && tallScreen() && !retireConfirmed && st.hasPet &&
+      ppGachiReady(st, ppGachiActivePack()) && ppGachiIsFinalForm(st, ppGachiActivePack())) {
+    // Retiring cannot be undone: ask first, the safe choice under the cursor.
+    ppGachiFlowShowConfirm(flow);
+    syncStage(now);
+    ppStageShowCard(stage, PP_SCARD_STILL, now);
+    Serial.println("Display: retire confirm");
+    enterFlow(from);
+    return;
+  }
+  retireConfirmed = false;
+  const PpGachiState before = st;
   bool hadPet = st.hasPet;
   uint8_t dexBefore = st.petDex;
   bool shinyBefore = st.petShiny;
@@ -1074,6 +1377,11 @@ static void runGachiAction(uint8_t id, uint32_t now, Mode from)
     case PP_MENU_ACTION_GACHI_PLAY: {
       action = PP_GACHI_ACT_PLAY;
       result = ppGachiDoPlay();
+      if ((result == PP_GACHI_OK || result == PP_GACHI_PLAY_FULL) && tallScreen()) {
+        // Play always takes the pet somewhere new, full JOY or not: a display pick from
+        // the clock, not a game roll, so the game's random state is untouched.
+        ppGachiSetLocation(ppStageNextLocation(st.location, PP_LOC_COUNT, micros()));
+      }
       break;
     }
     case PP_MENU_ACTION_GACHI_ADVANCE: {
@@ -1087,6 +1395,10 @@ static void runGachiAction(uint8_t id, uint32_t now, Mode from)
   }
   // The result is applied; its save waits for the screen to go dark
   // (ppDisplayDark). Everything below only shows it.
+  if (tallScreen()) {
+    runTallResult(action, result, before, from, now);
+    return;
+  }
   ppGachiResultText(action, result, line1, line2);
   PpGachiCard card = petCard(line1, line2);
   if (hadPet && !st.hasPet) {
@@ -1117,6 +1429,14 @@ static void runGachiAction(uint8_t id, uint32_t now, Mode from)
 // that closed the card do nothing else there.
 static void returnFromFlow(uint32_t now)
 {
+  if (stage.moment == PP_MOMENT_CARD) {
+    ppStageCancel(stage);
+  }
+  stageOldDex = 0;
+  if (pillAfterCard) {
+    pillAfterCard = false;
+    ppStageShowPill(stage, now);
+  }
   mode = flowReturn;
   waitForRelease = true;
   if (mode == MODE_MENU) {
@@ -1134,6 +1454,49 @@ static void finishBattle(uint32_t now)
   bool won = flow.battle.won;
   uint8_t experienceBefore = ppGachiState().experience;
   ppGachiBattleFinish(won);
+  if (tallScreen()) {
+    // The battle's black screen, the pet alone: hearts and the XP pip for a win, the
+    // FAINT stars for a loss (nothing is lost and the opponent still waits).
+    const PpGachiState& st = ppGachiState();
+    const PpPack& pack = ppGachiActivePack();
+    PpGachiCard card = petCard("", "");
+    PpGachiTallCard& t = card.tall;
+    t.look = PP_CARD_LOOK_FIGHT;
+    t.opponentDex = flow.battle.opponentDex;
+    t.myWins = flow.battle.myWins;
+    t.theirWins = flow.battle.theirWins;
+    t.hint = "A:ok";
+    if (won) {
+      uint8_t need = ppGachiNeed(st, pack);
+      t.fightMark = 1;
+      t.headline = "YOU WIN";
+      t.headlineColor = kTallGreen;
+      t.track = PP_CARD_TRACK_XP;
+      t.trackPips = ppGachiTrackPips(st.experience, need);
+      t.trackNew = t.trackPips > ppGachiTrackPips(experienceBefore, need);
+      t.trackReady = ppGachiReady(st, pack);
+      snprintf(tcDetail1, sizeof(tcDetail1), "%u WIN%s SO FAR", static_cast<unsigned>(st.petBattlesWon),
+               st.petBattlesWon == 1 ? "" : "S");
+      t.detail1 = tcDetail1;
+    } else {
+      char opp[16];
+      ppGachiUpperName(flow.battle.opponentDex, opp, sizeof(opp));
+      t.fightMark = 2;
+      t.headline = "YOU LOSE";
+      t.headlineColor = kTallRed;
+      if (strlen(opp) <= 8) {
+        snprintf(tcDetail1, sizeof(tcDetail1), "%s IS STILL WAITING", opp);
+        snprintf(tcDetail2, sizeof(tcDetail2), "NOTHING LOST");
+      } else {
+        snprintf(tcDetail1, sizeof(tcDetail1), "%s IS STILL", opp);
+        snprintf(tcDetail2, sizeof(tcDetail2), "WAITING. NOTHING LOST");
+      }
+      t.detail1 = tcDetail1;
+      t.detail2 = tcDetail2;
+    }
+    showCard(card, flowReturn, now);
+    return;
+  }
   const char* line1 = "You lost";
   const char* line2 = "Try again";
   if (won) {
@@ -1174,6 +1537,16 @@ static void updateFlow(uint32_t now)
       finishBattle(now);
       break;
     }
+    case PP_GFLOW_CONFIRM_DONE: {
+      ppStageCancel(stage);
+      if (flow.confirmYes) {
+        retireConfirmed = true;
+        runGachiAction(PP_MENU_ACTION_GACHI_ADVANCE, now, flowReturn);
+      } else {
+        returnFromFlow(now);
+      }
+      break;
+    }
     default: {
       break;
     }
@@ -1190,6 +1563,18 @@ static void updateMoment(uint32_t now)
     endMoment();
     Serial.println("Display: moment over");
     showCard(momentCard, momentReturn, now);
+    return;
+  }
+  if (tallScreen() && momentDuring.tall.look == PP_CARD_LOOK_STAGE) {
+    // The card under the stage stays; after a second the play names the chase.
+    if (stage.moment == PP_MOMENT_PLAY && !momentCaptionSwitched &&
+        static_cast<uint32_t>(now - stage.momentAt) >= PP_STAGE_PLAY_INTRO_MS) {
+      momentCaptionSwitched = true;
+      PpScreen& s = ppScreen();
+      ppGachiDrawTallCaption(s.gfx(), s.width(), s.height(), momentCard.tall.caption, kColors);
+      presentAll();
+    }
+    tickStage(now);
     return;
   }
   // Catcher events during the moment changed the counters or the link word:
@@ -1218,6 +1603,9 @@ static void leaveMomentForSleep()
 // wakes on the home screen as after a menu timeout. Nothing is drawn.
 static void leaveFlowForSleep()
 {
+  stageOldDex = 0;
+  retireConfirmed = false;
+  pillAfterCard = false;
   if (flow.screen == PP_GSCREEN_BATTLE) {
     Serial.println("Display: battle abandoned");
   }
@@ -1474,7 +1862,7 @@ static void runHome(PpHomeCtl ctl, uint32_t now)
       }
       PpCreature c;
       bool final = ppGachiCreature(st.petDex, c) && c.evolvesTo == 0;
-      if (final) {
+      if (final && !tallScreen()) {
         openMenu(now, ppMenuPagePokegachi());
       } else {
         runGachiAction(PP_MENU_ACTION_GACHI_ADVANCE, now, MODE_STATUS);
@@ -1591,8 +1979,31 @@ static void tapHome(const PpTouchTap& tap, uint32_t now)
 // while a round shows the flow ignores it, as it does the buttons.
 static void tapFlow(const PpTouchTap& tap)
 {
+  if (mode == MODE_GACHI && flow.screen == PP_GSCREEN_CONFIRM) {
+    PpScreen& s = ppScreen();
+    PpGachiTallLayout L;
+    if (!ppGachiTallHome(s.width(), s.height(), L)) {
+      return;
+    }
+    PpTouchZone zones[3];
+    uint8_t n = ppGachiTallZones(L, zones);
+    if (!ppTouchSameZone(zones, n, tap.x, tap.y, touchState.x1, touchState.y1)) {
+      return;
+    }
+    uint8_t id = ppTouchZoneAt(zones, n, tap.x, tap.y);
+    if (id == PP_HOME_FEED) {
+      flow.confirmCursor = 0;
+    } else if (id == PP_HOME_FIGHT) {
+      flow.confirmCursor = 1;
+    } else {
+      return;
+    }
+  }
   if (mode == MODE_GACHI && flow.screen == PP_GSCREEN_BATTLE) {
     if (flow.roundShowing) {
+      if (flow.roundSkips) {
+        buttonA.pressedEdge = true;
+      }
       return;
     }
     PpScreen& s = ppScreen();
@@ -1681,7 +2092,8 @@ void ppDisplayUpdate()
   }
   // A play or evolve moment lives only in MODE_MOMENT. Every way out ends it;
   // this is the backstop, since a moment left set would block every reaction.
-  if (stage.moment != PP_MOMENT_NONE && mode != MODE_MOMENT) {
+  if (stage.moment != PP_MOMENT_NONE && mode != MODE_MOMENT &&
+      !(mode == MODE_GACHI && stage.moment == PP_MOMENT_CARD)) {
     endMoment();
   }
   readButton(buttonA, now);
@@ -1849,6 +2261,7 @@ static bool tallMarkEvent(PpFeedbackEvent event)
     case PP_FEEDBACK_FLED:
     case PP_FEEDBACK_POKESTOP_SPUN:
     case PP_FEEDBACK_SPIN_FAILED:
+    case PP_FEEDBACK_STOP_PASSED:
     case PP_FEEDBACK_POKEMON_NEARBY: {
       return true;
     }
@@ -1885,7 +2298,9 @@ static void tallEvent(PpFeedbackEvent event, uint32_t now)
         }
         break;
       }
-      case PP_FEEDBACK_SPIN_FAILED: {
+      case PP_FEEDBACK_SPIN_FAILED:
+      case PP_FEEDBACK_STOP_PASSED: {
+        // The stop gave nothing: turned down, or the bag is full.
         ppStageMark(stage, PP_MARK_SPIN_DOWN, now);
         break;
       }

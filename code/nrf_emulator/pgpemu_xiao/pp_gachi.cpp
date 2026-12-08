@@ -330,6 +330,17 @@ PpGachiResult ppGachiDoPlay()
   return r;
 }
 
+void ppGachiSetLocation(uint8_t location)
+{
+  if (location >= PP_GACHI_LOCATION_COUNT || location == session.game.location) {
+    return;
+  }
+  uint8_t before[PP_GACHI_SAVE_MAX];
+  size_t n = snapshot(before, sizeof(before));
+  session.game.location = location;
+  saveIfChanged(before, n);
+}
+
 PpGachiResult ppGachiDoAdvance()
 {
   if (!ppGachiEnabled()) {
