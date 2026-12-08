@@ -257,18 +257,30 @@ static void testRich() {
   CHECK(ppRichAnim(rich, PP_ROLE_FAINT, 0, mirror) == nullptr);
 
   // A role that stops being shown gets another animation for next time.
-  ppRichShown(rich, PP_ROLE_HAPPY);
-  const char* first = ppRichAnimName(rich, PP_ROLE_HAPPY);
+  ppRichShown(rich, PP_ROLE_HAPPY, true);
   char was[PP_ART_NAME_MAX + 1];
-  std::strcpy(was, first);
-  CHECK(!ppRichShown(rich, PP_ROLE_HAPPY));         // still showing: nothing changes
+  std::strcpy(was, ppRichAnimName(rich, PP_ROLE_HAPPY));
+  CHECK(!ppRichShown(rich, PP_ROLE_HAPPY, true));   // still showing: nothing changes
   CHECK(std::strcmp(ppRichAnimName(rich, PP_ROLE_HAPPY), was) == 0);
-  CHECK(ppRichShown(rich, PP_ROLE_IDLE));           // it ended: a new pick
+  // It ended, but a reaction is still playing: the stage counts in the old times, so wait.
+  CHECK(!ppRichShown(rich, PP_ROLE_IDLE, false));
+  CHECK(!ppRichShown(rich, PP_ROLE_IDLE, false));
+  CHECK(std::strcmp(ppRichAnimName(rich, PP_ROLE_HAPPY), was) == 0);
+  CHECK(ppRichShown(rich, PP_ROLE_IDLE, true));     // quiet now: a new pick
   CHECK(std::strcmp(ppRichAnimName(rich, PP_ROLE_HAPPY), was) != 0);
+  CHECK(!ppRichShown(rich, PP_ROLE_IDLE, true));    // and only once
   ppRichTimings(rich, t);
   CHECK(t.role[PP_ROLE_HAPPY].frames == rich.art.anim[rich.current[PP_ROLE_HAPPY]].frames);
+  // A role that is back on screen before things went quiet keeps what it shows.
+  ppRichShown(rich, PP_ROLE_HAPPY, true);
+  std::strcpy(was, ppRichAnimName(rich, PP_ROLE_HAPPY));
+  ppRichShown(rich, PP_ROLE_IDLE, false);
+  ppRichShown(rich, PP_ROLE_HAPPY, false);
+  CHECK(!ppRichShown(rich, PP_ROLE_HAPPY, true));
+  CHECK(std::strcmp(ppRichAnimName(rich, PP_ROLE_HAPPY), was) == 0);
   // A pool of one is left alone.
-  CHECK(!ppRichShown(rich, PP_ROLE_NONE));
+  ppRichShown(rich, PP_ROLE_SLEEP, true);
+  CHECK(!ppRichShown(rich, PP_ROLE_NONE, true));
 
   ppRichDetach(rich);
   ppRichTimings(rich, t);

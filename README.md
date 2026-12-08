@@ -261,6 +261,43 @@ works as a catcher; the PokeGachi row reads `no pack`.
 
 How to make a pack, with the limits and licence notes: [packs/README.md](packs/README.md).
 
+#### Rich art on a card (1.47 only)
+
+A pack in the firmware carries five animations per creature. The art some packs
+are made from has many more: looking around, sitting, tumbling, fainting, waking.
+On the 1.47 the pet on the stage can use them. They are not built into the
+firmware; they are read from a microSD card in the display board's socket.
+
+`tools/packs/rich_art.py` makes one file per creature (and one per shiny) for a
+pack whose art source is `pmd`:
+
+```powershell
+python tools/packs/rich_art.py --out <a folder> --cache tools/packs/cache packs-local/<folder>
+```
+
+Copy the `PGACHI` folder it writes to the root of a FAT formatted card, put the
+card in, and restart the device. When a pet is on the stage, its file is copied
+from the card to the board's 2 MB flash chip (a second or two, in the
+background) and played from there. The copy is kept: after that the pet has its
+rich art with the card out too, until another pet takes its place.
+
+What changes on the stage with rich art: the pet breathes while it stands, turns
+to look around, strolls in the direction it faces with its own walking frames
+for each side, fidgets and hops now and then, and each reaction (happy, alert,
+a lost match, waiting by a sign, waking) plays an animation picked from those
+the creature has, not the same one twice running.
+
+Every animation in a file is tagged with the roles it can play. The lists are at
+the top of `rich_art.py` (`POOLS`), with the timing tables (`MIN_FRAME_MS`,
+`HOLD_MS`) and the list of animations whose frames are set down on the ground
+(`GROUNDED`). An animation too wide for the scene is left out, and the tool says
+so.
+
+No card, no file for the pet, or a file that fails its checksum: the pet is drawn
+from the pack as before. Only the pet has rich art; an opponent and the old form
+in an evolve are drawn from the pack. The card is looked for once, at start up.
+A card made from art that may not be shared must not be shared either.
+
 #### Previewing on a PC
 
 The preview tool renders the real drawing code (no board needed) to PNG
@@ -482,8 +519,9 @@ this board:
   finishes its handshake the screen still lights for the normal Screen sleep
   time, so you can see it connected. With PokeGachi on you get the pet and its
   reactions as described above.
-- No SD card use. The board has a card socket; the firmware never looks for a
-  card, and the packs are built into the firmware as on the CLUE.
+- The card socket is optional, and used for one thing: rich art for the pet (see
+  "Rich art on a card" above). The packs are still built into the firmware as on
+  the CLUE, and with no card the pet looks as it does there.
 - No touch lock.
 - A small battery icon sits in the top bar of every screen that has one, filled to
   the charge, with a charging mark on USB. The level is read about every 10

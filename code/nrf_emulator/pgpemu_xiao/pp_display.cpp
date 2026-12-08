@@ -18,6 +18,7 @@
 #include "pp_home_focus.h"
 #include "pp_identity.h"
 #include "pp_menu_draw.h"
+#include "pp_rich_art.h"
 #include "pp_menu_items.h"
 #include "pp_menu_logic.h"
 #include "pp_screen.h"
@@ -418,6 +419,16 @@ static PpStageBase stageBaseWanted()
   return ppStageBaseFor(ppGachiState().hasPet, goReady, stageSignWanted() != PP_SIGN_NONE);
 }
 
+// After every pose: a role that stopped showing gets another of its animations for next
+// time, and the stage's timings follow.
+static void notePose(const PpStagePose& pose)
+{
+  bool quiet = stage.reaction == PP_REACT_NONE && stage.moment == PP_MOMENT_NONE;
+  if (ppRichArtPosed(pose.role, quiet)) {
+    ppRichArtTimings(stageTimings);
+  }
+}
+
 // Brings the stage in line with the pet, the Animations setting and the
 // catcher. Cheap: on every event, every home screen draw and every tick,
 // whether or not the stage is on screen.
@@ -439,6 +450,8 @@ static void syncStage(uint32_t now)
     timingsHasPet = st.hasPet;
     timingsDex = st.petDex;
     timingsShiny = st.petShiny;
+    ppRichArtWant(ppGachiActivePack().id, st.hasPet ? st.petDex : 0, st.petShiny);
+    ppRichArtTimings(stageTimings);
   }
   bool animations = ppSettings().animations;
   if (stage.animationsOn != animations) {
@@ -532,7 +545,9 @@ static void tickStage(uint32_t now)
     ppStageCancel(stage);
   }
   PpStagePose pose;
-  if (ppStagePose(stage, stageTimings, now, pose)) {
+  bool changed = ppStagePose(stage, stageTimings, now, pose);
+  notePose(pose);
+  if (changed) {
     drawStage(pose);
   }
 }
@@ -653,6 +668,7 @@ static void drawStatusFrame()
     syncStage(now);
     PpStagePose pose;
     ppStagePose(stage, stageTimings, now, pose);
+    notePose(pose);
     drawStage(pose);
     presentAll();
     stagePosedAt = now;
@@ -786,6 +802,7 @@ static void drawFlowStage(uint32_t now)
   syncStage(now);
   PpStagePose pose;
   ppStagePose(stage, stageTimings, now, pose);
+  notePose(pose);
   drawStage(pose);
   stagePosedAt = now;
 }
@@ -2115,12 +2132,18 @@ void ppDisplayBegin()
   }
 #endif
   Serial.println("Display: up (" PP_BOARD_NAME ")");
+  static const PpStageRichArt kRichArt = {ppRichArtAnim, ppRichArtSprite};
+  ppGachiStageSetRichArt(&kRichArt);
+  ppRichArtBegin();
 }
 
 void ppDisplayUpdate()
 {
   if (!started) {
     return;
+  }
+  if (ppRichArtUpdate()) {
+    ppRichArtTimings(stageTimings);
   }
   uint32_t now = millis();
   if (bootShowing) {

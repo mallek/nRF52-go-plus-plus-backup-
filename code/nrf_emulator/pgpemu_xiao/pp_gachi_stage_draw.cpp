@@ -1560,6 +1560,13 @@ void drawMarks(Adafruit_GFX& gfx, int16_t sw, int16_t sh, const PpStagePose& pos
 
 }  // namespace
 
+static const PpStageRichArt* gRichArt = nullptr;
+
+void ppGachiStageSetRichArt(const PpStageRichArt* art)
+{
+  gRichArt = art;
+}
+
 void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStagePose& pose,
                       uint8_t dex, bool shiny, uint8_t oldDex, const PpMenuColors& colors)
 {
@@ -1596,6 +1603,20 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
   const PpGachiAnim* idle = ppGachiSpriteAnim(sprite, PP_SANIM_IDLE);
   const PpGachiAnim* anim = ppGachiSpriteAnim(sprite, pose.anim);
   uint8_t scale = petScale(sprite, sw, sh, groundY, ppGachiActivePack().stageScale);
+  // The pose names a role when the pet has rich art: draw that role's animation. The
+  // pack's sprite still gives the pet its size and the room it walks in.
+  const PpGachiSprite* frameSprite = sprite;
+  bool frameMirror = pose.mirror;
+  if (gRichArt != nullptr && !pose.oldForm && pose.role != PP_ROLE_NONE && anim != nullptr) {
+    bool mirror = pose.mirror;
+    const PpGachiAnim* richAnim = gRichArt->anim(dex, shiny, pose.role, pose.facing, mirror);
+    const PpGachiSprite* richSprite = richAnim != nullptr ? gRichArt->sprite() : nullptr;
+    if (richAnim != nullptr && richSprite != nullptr && richAnim->frames != 0) {
+      anim = richAnim;
+      frameSprite = richSprite;
+      frameMirror = mirror;
+    }
+  }
 
   PetSpot pet;
   pet.cx = static_cast<int16_t>(sw / 2 + pose.dx * sw / 240);
@@ -1667,7 +1688,16 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
     int16_t shadowW = pose.tipped ? static_cast<int16_t>(pet.tippedW / 2) : static_cast<int16_t>(pet.halfW * 8 / 10);
     fillEllipseIn(canvas, sw, sh, pet.cx, groundY, maxI(2, shadowW), maxI(1, s + s / 2), look.shadow);
     const uint16_t white = kWhite;
-    ppGachiDrawFrame(canvas, pet.cx, frameGround, scale, sprite, anim, frame, pose.mirror, pose.tipped,
+    int16_t frameCx = pet.cx;
+    if (frameSprite != sprite && !pose.tipped) {
+      // A rich animation can be wider than the pack's sprite, which set the room the pet
+      // walks in: slide a frame that would cross the scene's edge back inside.
+      int16_t left = static_cast<int16_t>((frameMirror ? anim->w - anim->originX : anim->originX) * s);
+      int16_t right = static_cast<int16_t>((frameMirror ? anim->originX : anim->w - anim->originX) * s);
+      frameCx = minI(frameCx, static_cast<int16_t>(sw - right));
+      frameCx = maxI(frameCx, left);
+    }
+    ppGachiDrawFrame(canvas, frameCx, frameGround, scale, frameSprite, anim, frame, frameMirror, pose.tipped,
                      pose.silhouette ? &white : nullptr);
   }
   if (pose.dots != PP_STAGE_NO_DOTS && place) {

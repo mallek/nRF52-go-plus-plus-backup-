@@ -27,6 +27,16 @@ void ppGachiStageRect(int16_t w, int16_t h, int16_t& x, int16_t& y, int16_t& sw,
 void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStagePose& pose,
                       uint8_t dex, bool shiny, uint8_t oldDex, const PpMenuColors& colors);
 
+// Rich art for the pet (pp_gachi_rich.h), handed in by the sketch so this file needs no
+// storage. anim returns the animation to draw for a role and facing of that pet, or
+// nullptr to draw the pack's; `mirror` goes in as the pose's and comes out false when the
+// art has that side drawn. sprite carries the palette of what anim returned.
+struct PpStageRichArt {
+  const PpGachiAnim* (*anim)(uint8_t dex, bool shiny, uint8_t role, uint8_t facing, bool& mirror);
+  const PpGachiSprite* (*sprite)();
+};
+void ppGachiStageSetRichArt(const PpStageRichArt* art);   // nullptr: none (the default)
+
 // Pushes the top-left sw x sh area of `canvas` to the screen at (x, y). One call when sw
 // is the canvas width, else one call per row, each starting at its row in the canvas
 // buffer. No heap. False (nothing drawn) when the canvas has no buffer or the area does

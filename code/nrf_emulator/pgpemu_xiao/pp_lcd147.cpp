@@ -15,9 +15,9 @@ static constexpr uint8_t kPinCs = D2;        // P0.28
 static constexpr uint8_t kPinDc = D3;        // P0.29
 static constexpr uint8_t kPinRst = D17;      // P1.03, LCD and touch reset
 static constexpr uint8_t kPinBl = D18;       // P1.05, backlight, active high
-// This firmware has no SD card code. The pin is only parked high in begin(),
-// as Jack's driver does, so a card in the socket stays off the shared bus
-// while the panel is driven; it is never read or used for SD.
+// The card's chip select is parked high in begin(), as Jack's driver does, so a
+// card in the socket stays off the shared bus while the panel is driven. The card
+// itself is read elsewhere (pp_rich_art.cpp), between the panel's transfers.
 static constexpr uint8_t kPinSdCs = D6;      // P1.11, microSD on the same SPI bus
 static constexpr uint8_t kPinTouchInt = D7;  // P1.12, low while touched
 

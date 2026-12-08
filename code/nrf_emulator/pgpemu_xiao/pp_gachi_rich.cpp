@@ -42,6 +42,7 @@ void ppRichInit(PpRich& r)
     r.current[i] = -1;
   }
   r.shown = PP_ROLE_NONE;
+  r.stale = 0;
   r.cacheAnim = -1;
   r.cacheFacing = 0;
   r.view = PpGachiAnim();
@@ -82,17 +83,29 @@ void ppRichTimings(const PpRich& r, PpStageTimings& out)
   }
 }
 
-bool ppRichShown(PpRich& r, uint8_t role)
+bool ppRichShown(PpRich& r, uint8_t role, bool quiet)
 {
-  if (!r.on || role == r.shown) {
+  if (!r.on) {
     return false;
   }
-  const uint8_t ended = r.shown;
-  r.shown = role;
-  if (ended >= PP_ROLE_COUNT || ppArtPoolSize(r.art, static_cast<PpAnimRole>(ended)) < 2) {
+  if (role != r.shown) {
+    const uint8_t ended = r.shown;
+    r.shown = role;
+    if (ended < PP_ROLE_COUNT && ppArtPoolSize(r.art, static_cast<PpAnimRole>(ended)) >= 2) {
+      r.stale |= 1u << ended;
+    }
+  }
+  if (!quiet || r.stale == 0) {
     return false;
   }
-  return pick(r, static_cast<PpAnimRole>(ended));
+  bool changed = false;
+  for (uint8_t i = 0; i < PP_ROLE_COUNT; ++i) {
+    if ((r.stale & (1u << i)) != 0 && i != r.shown) {
+      r.stale &= ~(1u << i);
+      changed = pick(r, static_cast<PpAnimRole>(i)) || changed;
+    }
+  }
+  return changed;
 }
 
 const PpGachiAnim* ppRichAnim(PpRich& r, uint8_t role, uint8_t facing, bool& mirror)

@@ -17,6 +17,7 @@ struct PpRich {
   int16_t current[PP_ROLE_COUNT];                 // animation index per role, -1 = none
   uint16_t ms[PP_ROLE_COUNT][PP_ART_MAX_FRAMES];  // frame times of each role's animation
   uint8_t shown;                                  // the role of the last pose
+  uint32_t stale;                                 // roles (bits) owed a new pick
   int16_t cacheAnim;                              // what `pixels` holds, -1 = nothing
   uint8_t cacheFacing;
   PpGachiAnim view;
@@ -31,10 +32,11 @@ bool ppRichAttach(PpRich& r, const PpPackSource& src, uint32_t seed);
 void ppRichDetach(PpRich& r);
 // The role entries of a stage timing table: all zero frames when off.
 void ppRichTimings(const PpRich& r, PpStageTimings& out);
-// Tell it the role of every pose (PP_ROLE_NONE too). When a role stops being shown, a new
-// animation is picked for its next turn, never the same one twice running. True when a
-// pick changed, so the caller refills the timing table.
-bool ppRichShown(PpRich& r, uint8_t role);
+// Tell it the role of every pose (PP_ROLE_NONE too). A role that stopped being shown gets
+// a new animation for its next turn, never the same one twice running. The pick waits for
+// `quiet`: while a reaction or a moment plays, the stage still counts in the old
+// animation's times. True when a pick changed, so the caller refills the timing table.
+bool ppRichShown(PpRich& r, uint8_t role, bool quiet);
 // What to draw for a role and facing: the animation (pixels loaded on demand) and the
 // sprite that carries its palette. `mirror` comes in as the pose's and goes out false when
 // the art has a real facing for that side. nullptr when off or the role has nothing: the
