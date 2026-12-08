@@ -1,0 +1,145 @@
+#include "pp_gachi_rich.h"
+
+namespace {
+
+// Picks an animation for `role` that can be shown (its times and one facing fit the
+// buffers), trying the pool a few times. Leaves -1 when nothing can.
+bool pick(PpRich& r, PpAnimRole role)
+{
+  const int16_t before = r.current[role];
+  int16_t got = -1;
+  int16_t last = before;
+  for (uint8_t tries = 0; tries < 4; ++tries) {
+    const int16_t i = ppArtPick(r.art, role, last, r.rng);
+    if (i < 0) {
+      break;
+    }
+    if (ppArtFacingBytes(r.art.anim[i]) <= PP_RICH_PIXEL_CAP &&
+        ppArtReadTimes(r.art, static_cast<uint8_t>(i), r.ms[role], PP_ART_MAX_FRAMES)) {
+      got = i;
+      break;
+    }
+    last = i;
+  }
+  if (got < 0 && before >= 0) {
+    // Keep what worked: its times may have been overwritten by a failed try.
+    if (ppArtReadTimes(r.art, static_cast<uint8_t>(before), r.ms[role], PP_ART_MAX_FRAMES)) {
+      got = before;
+    }
+  }
+  r.current[role] = got;
+  return got != before;
+}
+
+}  // namespace
+
+void ppRichInit(PpRich& r)
+{
+  r.on = false;
+  ppArtClear(r.art);
+  r.rng = 0x9E3779B9u;
+  for (uint8_t i = 0; i < PP_ROLE_COUNT; ++i) {
+    r.current[i] = -1;
+  }
+  r.shown = PP_ROLE_NONE;
+  r.cacheAnim = -1;
+  r.cacheFacing = 0;
+  r.view = PpGachiAnim();
+  r.sprite = PpGachiSprite();
+}
+
+bool ppRichAttach(PpRich& r, const PpPackSource& src, uint32_t seed)
+{
+  ppRichInit(r);
+  if (ppArtOpen(src, r.art) != PP_ART_OK) {
+    return false;
+  }
+  r.rng = seed != 0 ? seed : 0x9E3779B9u;
+  for (uint8_t i = 0; i < PP_ROLE_COUNT; ++i) {
+    pick(r, static_cast<PpAnimRole>(i));
+  }
+  r.sprite.dex = r.art.id.creature;
+  r.sprite.shiny = r.art.id.shiny;
+  r.sprite.palette = r.art.palette;
+  r.on = true;
+  return true;
+}
+
+void ppRichDetach(PpRich& r)
+{
+  ppRichInit(r);
+}
+
+void ppRichTimings(const PpRich& r, PpStageTimings& out)
+{
+  for (uint8_t i = 0; i < PP_ROLE_COUNT; ++i) {
+    out.role[i].frames = 0;
+    out.role[i].ms = nullptr;
+    if (r.on && r.current[i] >= 0) {
+      out.role[i].frames = r.art.anim[r.current[i]].frames;
+      out.role[i].ms = r.ms[i];
+    }
+  }
+}
+
+bool ppRichShown(PpRich& r, uint8_t role)
+{
+  if (!r.on || role == r.shown) {
+    return false;
+  }
+  const uint8_t ended = r.shown;
+  r.shown = role;
+  if (ended >= PP_ROLE_COUNT || ppArtPoolSize(r.art, static_cast<PpAnimRole>(ended)) < 2) {
+    return false;
+  }
+  return pick(r, static_cast<PpAnimRole>(ended));
+}
+
+const PpGachiAnim* ppRichAnim(PpRich& r, uint8_t role, uint8_t facing, bool& mirror)
+{
+  if (!r.on || role >= PP_ROLE_COUNT || r.current[role] < 0) {
+    return nullptr;
+  }
+  const int16_t index = r.current[role];
+  const PpArtAnim& a = r.art.anim[index];
+  uint8_t f = 0;
+  bool m = mirror;
+  if (a.facings == PP_FACING_COUNT) {
+    f = static_cast<uint8_t>(facing % PP_FACING_COUNT);
+    if (m) {
+      // The art has the other side drawn: use it and do not flip.
+      f = static_cast<uint8_t>((PP_FACING_COUNT - f) % PP_FACING_COUNT);
+      m = false;
+    }
+  }
+  if (r.cacheAnim != index || r.cacheFacing != f) {
+    r.cacheAnim = -1;
+    if (!ppArtReadPixels(r.art, static_cast<uint8_t>(index), f, r.pixels, PP_RICH_PIXEL_CAP)) {
+      return nullptr;
+    }
+    r.cacheAnim = index;
+    r.cacheFacing = f;
+  }
+  r.view.w = a.w;
+  r.view.h = a.h;
+  r.view.frames = a.frames;
+  r.view.originX = a.originX;
+  r.view.baseline = a.baseline;
+  r.view.ms = r.ms[role];
+  r.view.pixels = r.pixels;
+  mirror = m;
+  return &r.view;
+}
+
+const PpGachiSprite* ppRichSprite(const PpRich& r)
+{
+  return r.on ? &r.sprite : nullptr;
+}
+
+const char* ppRichAnimName(const PpRich& r, uint8_t role)
+{
+  if (!r.on || role >= PP_ROLE_COUNT || r.current[role] < 0) {
+    return "";
+  }
+  return r.art.anim[r.current[role]].name;
+}

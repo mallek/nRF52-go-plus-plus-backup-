@@ -1,0 +1,44 @@
+#pragma once
+// The rich art of the pet on the stage: which animation each role plays right now, and
+// the pixels of the one being drawn. Pure: no Arduino, no allocation. The bytes come from
+// an opened PpArt (pp_gachi_art.h), in practice the flash chip.
+
+#include <stdint.h>
+
+#include "pp_gachi_art.h"
+
+// The pixels of one facing of one animation. Animations that need more are never picked.
+static constexpr uint32_t PP_RICH_PIXEL_CAP = 16384;
+
+struct PpRich {
+  bool on;
+  PpArt art;
+  uint32_t rng;                                   // never 0
+  int16_t current[PP_ROLE_COUNT];                 // animation index per role, -1 = none
+  uint16_t ms[PP_ROLE_COUNT][PP_ART_MAX_FRAMES];  // frame times of each role's animation
+  uint8_t shown;                                  // the role of the last pose
+  int16_t cacheAnim;                              // what `pixels` holds, -1 = nothing
+  uint8_t cacheFacing;
+  PpGachiAnim view;
+  PpGachiSprite sprite;
+  uint8_t pixels[PP_RICH_PIXEL_CAP];
+};
+
+void ppRichInit(PpRich& r);                       // off
+// Opens the art and picks an animation for every role that has one. False (and off) when
+// the art does not open.
+bool ppRichAttach(PpRich& r, const PpPackSource& src, uint32_t seed);
+void ppRichDetach(PpRich& r);
+// The role entries of a stage timing table: all zero frames when off.
+void ppRichTimings(const PpRich& r, PpStageTimings& out);
+// Tell it the role of every pose (PP_ROLE_NONE too). When a role stops being shown, a new
+// animation is picked for its next turn, never the same one twice running. True when a
+// pick changed, so the caller refills the timing table.
+bool ppRichShown(PpRich& r, uint8_t role);
+// What to draw for a role and facing: the animation (pixels loaded on demand) and the
+// sprite that carries its palette. `mirror` comes in as the pose's and goes out false when
+// the art has a real facing for that side. nullptr when off or the role has nothing: the
+// caller draws the slot.
+const PpGachiAnim* ppRichAnim(PpRich& r, uint8_t role, uint8_t facing, bool& mirror);
+const PpGachiSprite* ppRichSprite(const PpRich& r);
+const char* ppRichAnimName(const PpRich& r, uint8_t role);   // "" when none
