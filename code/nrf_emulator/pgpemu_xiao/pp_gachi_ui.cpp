@@ -458,11 +458,16 @@ void drawTallBattery(Adafruit_GFX& gfx, const PpGachiTallLayout& L, const PpBatt
   static constexpr int16_t kNubW = 2;
   const PpRect& r = L.battery;
   int16_t bodyW = static_cast<int16_t>(r.w - kNubW);
+  // Low (one segment or none): a red outline and one red bar.
   uint8_t segments = ppBatteryFillSegments(b.percent);
-  uint16_t edge = segments == 0 ? kRed : colors.fg;
+  bool low = segments <= 1;
+  if (low) {
+    segments = 1;
+  }
+  uint16_t edge = low ? kRed : colors.fg;
   gfx.drawRect(r.x, r.y, bodyW, r.h, edge);
   gfx.fillRect(static_cast<int16_t>(r.x + bodyW), static_cast<int16_t>(r.y + 2), kNubW, static_cast<int16_t>(r.h - 4), edge);
-  uint16_t fill = segments <= 1 ? kRed : kGreen;
+  uint16_t fill = low ? kRed : kGreen;
   for (uint8_t i = 0; i < segments; ++i) {
     gfx.fillRect(static_cast<int16_t>(r.x + 2 + i * 3), static_cast<int16_t>(r.y + 2), 2, static_cast<int16_t>(r.h - 4), fill);
   }

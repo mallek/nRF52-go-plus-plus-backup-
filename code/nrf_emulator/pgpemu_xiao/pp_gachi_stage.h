@@ -6,7 +6,9 @@
 
 #include "pp_anim_logic.h"
 
-enum PpStageBase : uint8_t { PP_STAGE_EMPTY, PP_STAGE_IDLE, PP_STAGE_ASLEEP };
+// SIGN: the pet waits by a signpost that says what GO needs (storage full, no balls).
+enum PpStageBase : uint8_t { PP_STAGE_EMPTY, PP_STAGE_IDLE, PP_STAGE_ASLEEP, PP_STAGE_SIGN };
+enum PpStageSign : uint8_t { PP_SIGN_NONE, PP_SIGN_BOX_FULL, PP_SIGN_NO_BALLS };
 enum PpStageAnim : uint8_t { PP_SANIM_IDLE, PP_SANIM_HOP, PP_SANIM_SLEEP, PP_SANIM_EAT, PP_SANIM_WALK, PP_SANIM_COUNT };
 enum PpStageScene : uint8_t {
   PP_SCENE_MEADOW, PP_SCENE_BEACH, PP_SCENE_FOREST, PP_SCENE_CAMP_NIGHT,   // the four play scenes
@@ -40,6 +42,7 @@ struct PpStagePose {
   bool prop;            // play: something to chase is on the stage
   uint8_t propKind;     // a PpStageProp
   int16_t propX, propY; // where it is, same units and origin as dx, dy
+  uint8_t sign;          // a PpStageSign: the signpost the pet stands by
 };
 
 struct PpStage {
@@ -52,6 +55,7 @@ struct PpStage {
   uint32_t momentAt;
   PpStageScene momentScene;
   PpStageScene homeScene;   // where the pet lives when idle; one of the four play scenes
+  uint8_t sign;             // a PpStageSign: what the SIGN base's signpost shows
   bool hasLast;
   PpStagePose last;
   // Idle wander: the pet stands, bobs and walks to new spots. One segment at a time.
@@ -66,6 +70,11 @@ void ppStageInit(PpStage& st, uint32_t now);                    // EMPTY, animat
 void ppStageSetBase(PpStage& st, PpStageBase base, uint32_t now);   // no-op when unchanged; a change drops any reaction
 void ppStageSetAnimations(PpStage& st, bool on);                // turning off drops any reaction and moment
 void ppStageReact(PpStage& st, PpPetReaction reaction, uint32_t now);
+// A sleeping pet wakes for a moment (the WAKE hop) and the base stays ASLEEP, so it dozes
+// off again when the hop ends. Does nothing unless the pet is asleep.
+void ppStageWakeBrief(PpStage& st, uint32_t now);
+// What the SIGN base's signpost shows. Kept while the base changes.
+void ppStageSetSign(PpStage& st, PpStageSign sign);
 void ppStageStartPlay(PpStage& st, PpStageScene scene, uint32_t now);
 void ppStageStartEvolve(PpStage& st, uint32_t now);
 // The screen has just been lit: an idle pet sets off on a walk, so a short glance sees it move.
@@ -88,8 +97,9 @@ uint8_t ppStageLoopFrame(const PpAnimTiming& t, uint32_t elapsed);
 // so nearby seeds spread over all four. A pure function: never the game's random state.
 PpStageScene ppStagePlayScene(uint32_t seed);
 
-// The base state the catcher calls for: EMPTY with no pet, else IDLE while GO is ready, else ASLEEP.
-PpStageBase ppStageBaseFor(bool hasPet, bool goReady);
+// The base state the catcher calls for: EMPTY with no pet, ASLEEP while GO is not ready,
+// SIGN while a condition waits on the player (atSign), else IDLE.
+PpStageBase ppStageBaseFor(bool hasPet, bool goReady, bool atSign = false);
 // Whether GO is ready after an event: READY sets it, DISCONNECTED clears it, anything else
 // (the raw CONNECTED too) leaves it as it was.
 bool ppStageGoReadyAfter(bool goReady, PpFeedbackEvent event);

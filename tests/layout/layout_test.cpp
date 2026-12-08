@@ -11,6 +11,7 @@
 
 #include "pp_gachi_layout.h"
 #include "pp_gachi_tuning.h"
+#include "pp_home_condition.h"
 #include "pp_home_focus.h"
 #include "pp_touch_logic.h"
 
@@ -493,6 +494,76 @@ static void testBattleLayout()
   CHECK(contains(b.zones[2], b.picks[2]));
 }
 
+// Lasting conditions: set by their signal, kept until the event that clears them.
+static void testConditions()
+{
+  PpHomeConditions c;
+  ppHomeConditionsInit(c);
+  CHECK(ppHomeConditionShown(c) == PP_COND_NONE);
+  CHECK(std::strcmp(ppHomeConditionText(PP_COND_NONE), "") == 0);
+
+  // Storage full: a catch or a flee clears it; a spin, a disconnect or a reconnect does not.
+  CHECK(ppHomeConditionsOnEvent(c, PP_FEEDBACK_POKEMON_FULL));
+  CHECK(ppHomeConditionShown(c) == PP_COND_BOX_FULL);
+  CHECK(std::strcmp(ppHomeConditionText(PP_COND_BOX_FULL), "BOX FULL") == 0);
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_POKESTOP_SPUN));
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_DISCONNECTED));
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_READY));
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_POKEMON_FULL));
+  CHECK(ppHomeConditionsOnEvent(c, PP_FEEDBACK_FLED));
+  CHECK(ppHomeConditionShown(c) == PP_COND_NONE);
+  ppHomeConditionsOnEvent(c, PP_FEEDBACK_POKEMON_FULL);
+  CHECK(ppHomeConditionsOnEvent(c, PP_FEEDBACK_CAUGHT));
+  CHECK(ppHomeConditionShown(c) == PP_COND_NONE);
+
+  // No balls: only a catch clears it, a flee does not.
+  CHECK(ppHomeConditionsOnEvent(c, PP_FEEDBACK_BALLS_EMPTY));
+  CHECK(ppHomeConditionShown(c) == PP_COND_NO_BALLS);
+  CHECK(std::strcmp(ppHomeConditionText(PP_COND_NO_BALLS), "NO BALLS") == 0);
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_FLED));
+  CHECK(ppHomeConditionShown(c) == PP_COND_NO_BALLS);
+
+  // Both: storage full shows first; a flee leaves no balls showing.
+  CHECK(ppHomeConditionsOnEvent(c, PP_FEEDBACK_POKEMON_FULL));
+  CHECK(ppHomeConditionShown(c) == PP_COND_BOX_FULL);
+  CHECK(ppHomeConditionsOnEvent(c, PP_FEEDBACK_FLED));
+  CHECK(ppHomeConditionShown(c) == PP_COND_NO_BALLS);
+  CHECK(ppHomeConditionsOnEvent(c, PP_FEEDBACK_CAUGHT));
+  CHECK(ppHomeConditionShown(c) == PP_COND_NONE);
+
+  // The ambiguous signals are not conditions in this pass.
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_BAG_FULL));
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_SPIN_FAILED));
+  CHECK(!ppHomeConditionsOnEvent(c, PP_FEEDBACK_STORAGE_FULL));
+
+  // Every condition line fits the counter row at the condition size.
+  PpGachiTallLayout L;
+  CHECK(ppGachiTallHome(172, 320, L));
+  CHECK(ppGachiTextW(ppHomeConditionText(PP_COND_BOX_FULL), PP_GACHI_TALL_CONDITION_SIZE) <= L.counterRow.w);
+  CHECK(ppGachiTextW(ppHomeConditionText(PP_COND_NO_BALLS), PP_GACHI_TALL_CONDITION_SIZE) <= L.counterRow.w);
+}
+
+static void testCountdownText()
+{
+  char buf[20];
+  ppHomeCountdownText(buf, sizeof(buf), 299);
+  CHECK(std::strcmp(buf, "OFF IN 4:59") == 0);
+  ppHomeCountdownText(buf, sizeof(buf), 5);
+  CHECK(std::strcmp(buf, "OFF IN 0:05") == 0);
+  ppHomeCountdownText(buf, sizeof(buf), 0);
+  CHECK(std::strcmp(buf, "OFF IN 0:00") == 0);
+  // The longest a countdown can read still fits the counter row at the condition size.
+  ppHomeCountdownText(buf, sizeof(buf), 99 * 60 + 59);
+  CHECK(std::strcmp(buf, "OFF IN 99:59") == 0);
+  PpGachiTallLayout L;
+  CHECK(ppGachiTallHome(172, 320, L));
+  CHECK(ppGachiTextW(buf, PP_GACHI_TALL_CONDITION_SIZE) <= L.counterRow.w);
+  // A short buffer is cut, never overrun.
+  char tiny[4];
+  ppHomeCountdownText(tiny, sizeof(tiny), 299);
+  CHECK(std::strlen(tiny) == 3);
+}
+
 int main()
 {
   testIsTall();
@@ -510,6 +581,8 @@ int main()
   testFocus();
   testWords();
   testPress();
+  testConditions();
+  testCountdownText();
   testBattleLayout();
   if (failures == 0) {
     std::printf("layout: all passed\n");

@@ -12,6 +12,7 @@
 #include "pp_gachi_stage_draw.h"
 #include "pp_gachi_text.h"
 #include "pp_gachi_ui.h"
+#include "pp_home_condition.h"
 #include "pp_home_focus.h"
 #include "pp_identity.h"
 #include "pp_menu_draw.h"
@@ -148,6 +149,13 @@ static PpTapCounter quickTaps = { 0, 0 };
 // control). Every wake starts over.
 static uint8_t homeFocus = PP_HOME_NONE;
 static PpHomePress homePress = { false, false, 0 };
+// The lasting conditions of the tall home screen (pp_home_condition.h).
+static PpHomeConditions homeConditions = { false, false };
+// A control pressed while the pet slept: it acts once the wake hop is over.
+static uint8_t pendingHome = PP_HOME_NONE;
+static uint32_t pendingHomeAt = 0;
+static bool tallScreen();
+static void runHome(PpHomeCtl ctl, uint32_t now);
 
 // The card or battle shown in MODE_GACHI, and the mode it returns to.
 static PpGachiFlow flow = {};
@@ -316,7 +324,8 @@ static const char* gachiLinkWord(uint16_t& color)
   }
   if (everConnected) {
     color = kBad;
-    return "DISCONNECTED";
+    // The tall header has room for a short word only.
+    return tallScreen() ? "NO PHONE" : "DISCONNECTED";
   }
   color = kFg;
   return "WAITING";
@@ -347,9 +356,36 @@ static constexpr uint32_t kStageFrameMs = 100;
 // The form the pet is leaving, drawn during the evolve flicker; 0 otherwise.
 static uint8_t stageOldDex = 0;
 
+// True on a screen with the tall home layout (the 1.47); the CLUE is false.
+static bool tallScreen()
+{
+  PpScreen& s = ppScreen();
+  PpGachiTallLayout tall;
+  return ppGachiTallHome(s.width(), s.height(), tall);
+}
+
+// The signpost a lasting condition puts up on the tall home screen; none on the CLUE.
+static PpStageSign stageSignWanted()
+{
+  if (!tallScreen()) {
+    return PP_SIGN_NONE;
+  }
+  switch (ppHomeConditionShown(homeConditions)) {
+    case PP_COND_BOX_FULL: {
+      return PP_SIGN_BOX_FULL;
+    }
+    case PP_COND_NO_BALLS: {
+      return PP_SIGN_NO_BALLS;
+    }
+    default: {
+      return PP_SIGN_NONE;
+    }
+  }
+}
+
 static PpStageBase stageBaseWanted()
 {
-  return ppStageBaseFor(ppGachiState().hasPet, goReady);
+  return ppStageBaseFor(ppGachiState().hasPet, goReady, stageSignWanted() != PP_SIGN_NONE);
 }
 
 // Brings the stage in line with the pet, the Animations setting and the
@@ -378,6 +414,7 @@ static void syncStage(uint32_t now)
   if (stage.animationsOn != animations) {
     ppStageSetAnimations(stage, animations);
   }
+  ppStageSetSign(stage, stageSignWanted());
   ppStageSetBase(stage, stageBaseWanted(), now);
 }
 
@@ -459,6 +496,7 @@ static bool frameHasPet = false;
 static uint8_t frameDex = 0;
 static bool frameShiny = false;
 static PpStageBase frameBase = PP_STAGE_EMPTY;
+static uint8_t frameSign = PP_SIGN_NONE;
 
 // True when the top line or the stage on screen no longer matches the state,
 // so a lines-only redraw would leave them stale.
@@ -466,7 +504,8 @@ static bool gachiFrameStale()
 {
   uint16_t color = 0;
   const PpGachiState& st = ppGachiState();
-  if (gachiLinkWord(color) != frameLink || st.hasPet != frameHasPet || stageBaseWanted() != frameBase) {
+  if (gachiLinkWord(color) != frameLink || st.hasPet != frameHasPet || stageBaseWanted() != frameBase ||
+      stageSignWanted() != frameSign) {
     return true;
   }
   return st.hasPet && (st.petDex != frameDex || st.petShiny != frameShiny);
@@ -506,16 +545,31 @@ static PpGachiHomeLines gachiHomeLines(uint32_t now)
 #if PP_HAS_BATTERY_GAUGE
   lines.battery = battery;
 #endif
+  bool tall = tallScreen();
+  PpHomeCondition condition = ppHomeConditionShown(homeConditions);
   if (countdownVisible()) {
     uint32_t secs = sleepSecondsLeft(now);
-    snprintf(countdown, sizeof(countdown), "sleep in %02u:%02u",
-             static_cast<unsigned>(secs / 60), static_cast<unsigned>(secs % 60));
-    lines.pantryOverride = countdown;
+    if (tall) {
+      ppHomeCountdownText(countdown, sizeof(countdown), secs);
+    } else {
+      snprintf(countdown, sizeof(countdown), "sleep in %02u:%02u",
+               static_cast<unsigned>(secs / 60), static_cast<unsigned>(secs % 60));
+      lines.pantryOverride = countdown;
+    }
     countdownShown = secs;
   }
   homeFocus = ppHomeFocusKeep(static_cast<PpHomeCtl>(homeFocus), homeLive());
   lines.focus = homeFocus;
-  if (lastEventWarns && lastEvent[0] != '\0') {
+  if (tall && countdownVisible()) {
+    // Disconnected: the power-off countdown is the red row until the phone is back.
+    lines.bottom = countdown;
+    lines.bottomColor = kBad;
+    lines.bottomIsCondition = true;
+  } else if (tall && condition != PP_COND_NONE) {
+    lines.bottom = ppHomeConditionText(condition);
+    lines.bottomColor = kBad;
+    lines.bottomIsCondition = true;
+  } else if (lastEventWarns && lastEvent[0] != '\0') {
     lines.bottom = lastEvent;
     lines.bottomColor = lastEventColor;
     lines.bottomIsCondition = true;
@@ -558,6 +612,7 @@ static void drawStatusFrame()
     frameDex = st.petDex;
     frameShiny = st.petShiny;
     frameBase = stage.base;
+    frameSign = stage.sign;
 #if PP_HAS_BATTERY_GAUGE
     batteryDrawn = lines.battery;
 #endif
@@ -1365,6 +1420,28 @@ static void actHome(PpHomeCtl ctl, uint32_t now)
   if (!ppHomeIsLive(homeLive(), ctl)) {
     return;
   }
+  if (pendingHome != PP_HOME_NONE) {
+    // Already waking for a press: that one acts when the hop ends.
+    return;
+  }
+  if (stage.base == PP_STAGE_ASLEEP && stageOnScreen() && ppSettings().animations) {
+    // A sleeping pet wakes first (the WAKE hop), then the control acts, and the pet
+    // dozes off again on its own: the game works without the phone.
+    ppStageWakeBrief(stage, now);
+    pendingHome = ctl;
+    pendingHomeAt = now + ppStageReactionMs(PP_REACT_WAKE);
+    touchBacklight(now, ppStageReactionMs(PP_REACT_WAKE) + pressLitMs());
+    return;
+  }
+  runHome(ctl, now);
+}
+
+// The control's action itself (actHome decides when).
+static void runHome(PpHomeCtl ctl, uint32_t now)
+{
+  if (!ppHomeIsLive(homeLive(), ctl)) {
+    return;
+  }
   const PpGachiState& st = ppGachiState();
   bool ready = ppGachiReady(st, ppGachiActivePack());
   switch (ctl) {
@@ -1394,6 +1471,24 @@ static void actHome(PpHomeCtl ctl, uint32_t now)
       break;
     }
   }
+}
+
+// The press that waited for the wake hop acts now, if the home screen is still up.
+static void updatePendingHome(uint32_t now)
+{
+  if (pendingHome == PP_HOME_NONE) {
+    return;
+  }
+  if (!tallHomeShowing() || !backlightOn || anim.kind != PP_ANIM_NONE) {
+    pendingHome = PP_HOME_NONE;
+    return;
+  }
+  if (static_cast<int32_t>(now - pendingHomeAt) < 0) {
+    return;
+  }
+  PpHomeCtl ctl = static_cast<PpHomeCtl>(pendingHome);
+  pendingHome = PP_HOME_NONE;
+  runHome(ctl, now);
 }
 
 // B on the tall home screen: the focus moves to the next live control.
@@ -1659,6 +1754,7 @@ void ppDisplayUpdate()
   } else if (ppHomePressUpdate(homePress, buttonA.pressedEdge, buttonA.down, buttonB.down, now)) {
     actHome(static_cast<PpHomeCtl>(homeFocus), now);
   }
+  updatePendingHome(now);
 #if PP_HAS_TOUCH
   if (tapped && mode == MODE_STATUS) {
     tapHome(tap, now);
@@ -1715,6 +1811,7 @@ void ppDisplayOnEvent(PpFeedbackEvent event)
 {
   // First, so a screen lit by the disconnect below already shows the pet asleep.
   goReady = ppStageGoReadyAfter(goReady, event);
+  ppHomeConditionsOnEvent(homeConditions, event);
   bool linesChanged = true;
   switch (event) {
     case PP_FEEDBACK_CONNECTED: {
@@ -1759,7 +1856,9 @@ void ppDisplayOnEvent(PpFeedbackEvent event)
     }
     case PP_FEEDBACK_POKEMON_FULL: {
       lastEvent = "POKEMON FULL";
-      lastEventWarns = true;
+      // On the tall screen storage full and no balls are lasting conditions; a bag
+      // full is only a guess there, so it is no warning.
+      lastEventWarns = !tallScreen();
       lastEventColor = kAccent;
       break;
     }
@@ -1773,7 +1872,9 @@ void ppDisplayOnEvent(PpFeedbackEvent event)
     }
     case PP_FEEDBACK_BAG_FULL: {
       lastEvent = "BAG FULL";
-      lastEventWarns = true;
+      // On the tall screen storage full and no balls are lasting conditions; a bag
+      // full is only a guess there, so it is no warning.
+      lastEventWarns = !tallScreen();
       lastEventColor = PpColor::Cyan;
       break;
     }
@@ -1793,7 +1894,9 @@ void ppDisplayOnEvent(PpFeedbackEvent event)
     }
     case PP_FEEDBACK_BALLS_EMPTY: {
       lastEvent = "NO BALLS";
-      lastEventWarns = true;
+      // On the tall screen storage full and no balls are lasting conditions; a bag
+      // full is only a guess there, so it is no warning.
+      lastEventWarns = !tallScreen();
       lastEventColor = kBad;
       break;
     }

@@ -24,6 +24,8 @@ constexpr uint32_t kWanderStandSpreadMs = 1700;
 constexpr int32_t kWanderSpeed = 30;        // 240-wide units per second
 constexpr int16_t kWanderMinStep = 20;
 constexpr uint32_t kReactionSettleMs = 400; // stands a moment after a reaction before wandering on
+constexpr uint32_t kSignLookPeriodMs = 6000;   // by a sign: one look every this long
+constexpr uint32_t kSignLookMs = 1500;         // how long the look lasts
 
 // Play chase.
 constexpr uint32_t kChaseHopAt = 4200;      // the pet jumps for the prop from here to the end
@@ -101,7 +103,7 @@ bool poseEqual(const PpStagePose& a, const PpStagePose& b)
   return a.scene == b.scene && a.emptyBall == b.emptyBall && a.oldForm == b.oldForm && a.anim == b.anim &&
          a.frame == b.frame && a.dx == b.dx && a.dy == b.dy && a.mirror == b.mirror && a.tipped == b.tipped &&
          a.symbol == b.symbol && a.symbolProgress == b.symbolProgress && a.prop == b.prop &&
-         a.propKind == b.propKind && a.propX == b.propX && a.propY == b.propY;
+         a.propKind == b.propKind && a.propX == b.propX && a.propY == b.propY && a.sign == b.sign;
 }
 
 uint32_t nextRandom(PpStage& st)
@@ -315,6 +317,19 @@ void ppStageSetAnimations(PpStage& st, bool on)
   st.hasLast = false;
 }
 
+namespace {
+
+void startReaction(PpStage& st, PpPetReaction reaction, uint32_t now)
+{
+  // The pet reacts where it stands, and stays there a moment afterwards.
+  startStand(st, wanderX(st, now), now, ppStageReactionMs(reaction) + kReactionSettleMs);
+  st.reaction = reaction;
+  st.reactionAt = now;
+  st.hasLast = false;
+}
+
+}  // namespace
+
 void ppStageReact(PpStage& st, PpPetReaction reaction, uint32_t now)
 {
   if (reaction == PP_REACT_NONE || st.base == PP_STAGE_EMPTY || !st.animationsOn || st.moment != PP_MOMENT_NONE) {
@@ -323,10 +338,23 @@ void ppStageReact(PpStage& st, PpPetReaction reaction, uint32_t now)
   if (reaction == PP_REACT_WAKE) {
     ppStageSetBase(st, PP_STAGE_IDLE, now);
   }
-  // The pet reacts where it stands, and stays there a moment afterwards.
-  startStand(st, wanderX(st, now), now, ppStageReactionMs(reaction) + kReactionSettleMs);
-  st.reaction = reaction;
-  st.reactionAt = now;
+  startReaction(st, reaction, now);
+}
+
+void ppStageWakeBrief(PpStage& st, uint32_t now)
+{
+  if (st.base != PP_STAGE_ASLEEP || !st.animationsOn || st.moment != PP_MOMENT_NONE) {
+    return;
+  }
+  startReaction(st, PP_REACT_WAKE, now);
+}
+
+void ppStageSetSign(PpStage& st, PpStageSign sign)
+{
+  if (st.sign == sign) {
+    return;
+  }
+  st.sign = sign;
   st.hasLast = false;
 }
 
@@ -525,6 +553,13 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
     resolveLoop(timings, PP_SANIM_SLEEP, e, p);
     p.symbol = PP_SYM_ZZZ;
     p.symbolProgress = (uint16_t)((e % kZzzPeriodMs) / 3);
+  } else if (st.base == PP_STAGE_SIGN) {
+    // Stopped by the sign: no strolls and no hops. Now and then one slow pass of the
+    // idle animation, a look up, then still again.
+    const uint32_t e = elapsedSince(now, st.baseAt) % kSignLookPeriodMs;
+    if (e >= kSignLookPeriodMs - kSignLookMs) {
+      resolveLoop(timings, PP_SANIM_IDLE, e - (kSignLookPeriodMs - kSignLookMs), p);
+    }
   } else {
     // Idle: the wander. Standing is the still first frame; a bob is one pass of
     // the idle animation; a walk moves to a new spot facing the way it goes.
@@ -538,6 +573,10 @@ bool ppStagePose(PpStage& st, const PpStageTimings& timings, uint32_t now, PpSta
     }
   }
 
+  // The sign stands by the pet in its home scene, not in a play scene or the evolve.
+  if (st.base == PP_STAGE_SIGN && st.moment == PP_MOMENT_NONE) {
+    p.sign = st.sign;
+  }
   const bool changed = !st.hasLast || !poseEqual(st.last, p);
   st.last = p;
   st.hasLast = true;
@@ -574,12 +613,15 @@ PpStageScene ppStagePlayScene(uint32_t seed)
   return static_cast<PpStageScene>(x % PP_SCENE_PLAY_COUNT);
 }
 
-PpStageBase ppStageBaseFor(bool hasPet, bool goReady)
+PpStageBase ppStageBaseFor(bool hasPet, bool goReady, bool atSign)
 {
   if (!hasPet) {
     return PP_STAGE_EMPTY;
   }
-  return goReady ? PP_STAGE_IDLE : PP_STAGE_ASLEEP;
+  if (!goReady) {
+    return PP_STAGE_ASLEEP;
+  }
+  return atSign ? PP_STAGE_SIGN : PP_STAGE_IDLE;
 }
 
 bool ppStageGoReadyAfter(bool goReady, PpFeedbackEvent event)

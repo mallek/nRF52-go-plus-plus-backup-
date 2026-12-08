@@ -268,6 +268,73 @@ static void testWakeSetsIdle()
   CHECK(!ppStageBusy(st, 1800));
 }
 
+static void testWakeBriefDozesOff()
+{
+  // A sleeping pet woken for an action hops in daylight, then sleeps again by itself.
+  PpStage st;
+  ppStageInit(st, 0);
+  ppStageSetBase(st, PP_STAGE_ASLEEP, 0);
+  ppStageWakeBrief(st, 1000);
+  CHECK(st.base == PP_STAGE_ASLEEP);
+  PpStagePose p = at(st, 1000);
+  CHECK(p.scene == PP_SCENE_MEADOW);
+  CHECK(p.anim == PP_SANIM_HOP);
+  CHECK(ppStageBusy(st, 1799));
+  p = at(st, 1800);
+  CHECK(p.anim == PP_SANIM_SLEEP && p.symbol == PP_SYM_ZZZ);
+  CHECK(p.scene == PP_SCENE_MEADOW_NIGHT);
+  // Only a sleeping pet: an awake one, an empty stage or Animations off do nothing.
+  idleStage(st, 0);
+  ppStageWakeBrief(st, 1000);
+  CHECK(!ppStageBusy(st, 1000));
+  ppStageInit(st, 0);
+  ppStageWakeBrief(st, 1000);
+  CHECK(!ppStageBusy(st, 1000));
+  ppStageSetBase(st, PP_STAGE_ASLEEP, 0);
+  ppStageSetAnimations(st, false);
+  ppStageWakeBrief(st, 1000);
+  CHECK(!ppStageBusy(st, 1000));
+}
+
+static void testSignBase()
+{
+  CHECK(ppStageBaseFor(true, true, true) == PP_STAGE_SIGN);
+  CHECK(ppStageBaseFor(true, false, true) == PP_STAGE_ASLEEP);   // no phone: asleep wins
+  CHECK(ppStageBaseFor(false, true, true) == PP_STAGE_EMPTY);
+  PpStage st;
+  ppStageInit(st, 0);
+  ppStageSetSign(st, PP_SIGN_BOX_FULL);
+  ppStageSetBase(st, PP_STAGE_SIGN, 0);
+  // Stopped by the sign in the home scene: no walk, the still frame, the sign on the pose.
+  for (uint32_t t = 0; t < 20000; t += 250) {
+    PpStagePose p = at(st, t);
+    CHECK(p.sign == PP_SIGN_BOX_FULL);
+    CHECK(p.scene == PP_SCENE_MEADOW);
+    CHECK(p.dx == 0 && p.dy == 0);
+    CHECK(p.anim == PP_SANIM_IDLE);
+    CHECK(p.symbol == PP_SYM_NONE);
+  }
+  // The sign changes with the condition and redraws.
+  PpStagePose p = {};
+  ppStagePose(st, T, 20000, p);
+  ppStageSetSign(st, PP_SIGN_NO_BALLS);
+  CHECK(ppStagePose(st, T, 20000, p));
+  CHECK(p.sign == PP_SIGN_NO_BALLS);
+  // Reactions still play by the sign, and it stays up under them.
+  ppStageReact(st, PP_REACT_HAPPY, 21000);
+  CHECK(at(st, 21100).sign == PP_SIGN_NO_BALLS);
+  CHECK(ppStageBusy(st, 21100));
+  // Play takes the pet to a play scene: no sign there.
+  ppStageStartPlay(st, PP_SCENE_BEACH, 30000);
+  CHECK(at(st, 30100).sign == PP_SIGN_NONE);
+  // Other bases never carry the sign.
+  ppStageCancel(st);
+  ppStageSetBase(st, PP_STAGE_IDLE, 40000);
+  CHECK(at(st, 40000).sign == PP_SIGN_NONE);
+  ppStageSetBase(st, PP_STAGE_ASLEEP, 41000);
+  CHECK(at(st, 41000).sign == PP_SIGN_NONE);
+}
+
 static void testNoReactionWhenEmpty()
 {
   PpStage st;
@@ -796,6 +863,8 @@ int main()
   testBerryFull();
   testAlert();
   testWakeSetsIdle();
+  testWakeBriefDozesOff();
+  testSignBase();
   testNoReactionWhenEmpty();
   testBaseChangeDropsReaction();
   testPlayWalk();

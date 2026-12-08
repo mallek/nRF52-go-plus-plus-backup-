@@ -1503,6 +1503,57 @@ void tallHome(const char* name, const PpGachiState& st, const PpGachiHomeLines& 
   saveTall(c, name);
 }
 
+// The tall home with the pet waiting by a signpost (a lasting condition).
+void tallHomeSign(const char* name, const PpGachiState& st, const PpGachiHomeLines& lines, PpStageSign sign) {
+  Canvas c(kTw, kTh);
+  ppGachiDrawHome(c, kTw, kTh, st, lines, kColors);
+  PpStage sg;
+  ppStageInit(sg, 1000);
+  ppStageSetSign(sg, sign);
+  ppStageSetBase(sg, PP_STAGE_SIGN, 1000);
+  PpStagePose pose;
+  ppStagePose(sg, timingsFor(st.petDex, st.petShiny), 1000, pose);
+  CHECK(pose.sign == sign);
+  drawStage(c, kTw, kTh, pose, st.petDex, st.petShiny, 0);
+  saveTall(c, name);
+}
+
+// Slice 2: the lasting states. Each is a state, drawn as it stays on screen.
+void renderT147States(uint8_t dexA, uint8_t dexDark) {
+  for (uint8_t i = 0; i < 2; ++i) {
+    uint8_t dex = i == 0 ? dexA : dexDark;
+    const char* tag = i == 0 ? "" : "_dark";
+    char name[64];
+    PpGachiState st = petWithPips(dex, 4, 2, 3);
+    st.berries = 3;
+    st.opponentCount = 1;
+    // 8: no phone. Night, asleep, the countdown as the red row.
+    PpGachiHomeLines l = tallLines("NO PHONE", kBad, kBattery);
+    l.bottom = "OFF IN 4:59";
+    l.bottomColor = kBad;
+    l.bottomIsCondition = true;
+    std::snprintf(name, sizeof(name), "t147_s2_no_phone%s", tag);
+    tallHome(name, st, l, PP_STAGE_ASLEEP);
+    // 9b and 9c: waiting by the sign, the condition as the red row.
+    l = tallLines("CONNECTED", kGood, kBattery);
+    l.bottom = "BOX FULL";
+    l.bottomColor = kBad;
+    l.bottomIsCondition = true;
+    std::snprintf(name, sizeof(name), "t147_s2_box_full%s", tag);
+    tallHomeSign(name, st, l, PP_SIGN_BOX_FULL);
+    l.bottom = "NO BALLS";
+    std::snprintf(name, sizeof(name), "t147_s2_no_balls%s", tag);
+    tallHomeSign(name, st, l, PP_SIGN_NO_BALLS);
+  }
+  // 10a and 10b: low battery, charging.
+  PpGachiState st = petWithPips(dexA, 4, 2, 3);
+  st.berries = 3;
+  st.opponentCount = 1;
+  tallHome("t147_s2_low_battery", st, tallLines("CONNECTED", kGood, {true, 20, false}), PP_STAGE_IDLE);
+  tallHome("t147_s2_empty_battery", st, tallLines("CONNECTED", kGood, {true, 4, false}), PP_STAGE_IDLE);
+  tallHome("t147_s2_charging", st, tallLines("CONNECTED", kGood, {true, 70, true}), PP_STAGE_IDLE);
+}
+
 void renderT147Homes(uint8_t dexA, uint8_t dexShiny, uint8_t dexFinal) {
   {
     PpGachiState st = petWithPips(dexA, 2, 1, 3);
@@ -1911,6 +1962,7 @@ void renderT147() {
   }
   std::printf("1.47 set: pack %s, pet %u, evolves to %u, shiny %u, final %u\n", pack.name, dexA, dexB, dexShiny, dexFinal);
   renderT147Homes(dexA, dexShiny, dexFinal);
+  renderT147States(dexA, dexShiny);
   renderT147Moments(dexA, dexB);
   renderT147Cards(dexA, dexShiny, dexFinal);
   renderT147Battles(dexA, pack.creatureCount >= 9 ? 9 : dexB);

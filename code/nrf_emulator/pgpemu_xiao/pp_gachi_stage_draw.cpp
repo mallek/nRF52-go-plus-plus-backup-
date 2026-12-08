@@ -247,6 +247,15 @@ void drawMeadow(Adafruit_GFX& gfx, int16_t sw, int16_t sh, const MeadowColors& c
   fillEllipseIn(gfx, sw, sh, sw * 80 / 100, gt, sw * 38 / 100, sh * 15 / 100, c.farHill);
   fillEllipseIn(gfx, sw, sh, sw * 55 / 100, gt + 2, sw * 30 / 100, sh * 9 / 100, c.nearHill);
   gfx.fillRect(0, gt, sw, sh - gt, c.ground);
+  if (c.night && tallStage(sw, sh)) {
+    // The moonlit band: a lighter strip of ground where the pet stands, so a dark pet
+    // still stands out at night. Two steps, the lighter one at the feet.
+    int16_t feet = groundOf(sw, sh);
+    int16_t top = static_cast<int16_t>(gt + (feet - gt) * 45 / 100);
+    int16_t mid = static_cast<int16_t>(gt + (feet - gt) * 70 / 100);
+    gfx.fillRect(0, top, sw, static_cast<int16_t>(mid - top), rgb(36, 74, 62));
+    gfx.fillRect(0, mid, sw, static_cast<int16_t>(sh - mid), rgb(52, 96, 80));
+  }
   gfx.drawFastHLine(0, gt, sw, c.groundEdge);
   drawTufts(gfx, sw, gt, sh, c.tuft);
   if (!c.night) {
@@ -1080,6 +1089,85 @@ void drawTallGrass(Adafruit_GFX& gfx, int16_t sw, int16_t sh)
 
 }  // namespace
 
+namespace {
+
+// The signpost of the SIGN base, at the right of the scene with its post on the feet
+// line: a 38 x 36 board on a 4 px post on the 156 x 149 scene, scaled with the scene.
+struct SignSpot {
+  int16_t x, y, w, h;   // the board
+  int16_t postX, postW, postBottom;
+};
+
+SignSpot signSpot(int16_t sw, int16_t sh)
+{
+  SignSpot s;
+  s.w = static_cast<int16_t>(sw * 38 / 156);
+  s.h = static_cast<int16_t>(sh * 36 / 149);
+  s.x = static_cast<int16_t>(sw - sw * 4 / 156 - s.w);
+  s.y = static_cast<int16_t>(sh * 78 / 149);
+  s.postW = maxI(2, static_cast<int16_t>(sw * 4 / 156));
+  s.postX = static_cast<int16_t>(s.x + (s.w - s.postW) / 2);
+  s.postBottom = groundOf(sw, sh);
+  return s;
+}
+
+// Three taped boxes, two below and one on top: the Pokemon storage is full.
+void drawBoxesIcon(Adafruit_GFX& gfx, int16_t cx, int16_t cy, int16_t u)
+{
+  const uint16_t box = rgb(176, 112, 56);
+  const uint16_t edge = rgb(92, 52, 24);
+  const uint16_t tape = rgb(232, 200, 140);
+  int16_t bw = static_cast<int16_t>(u * 6);
+  int16_t bh = static_cast<int16_t>(u * 5);
+  int16_t spots[3][2] = {{static_cast<int16_t>(cx - bw), cy},
+                         {cx, cy},
+                         {static_cast<int16_t>(cx - bw / 2), static_cast<int16_t>(cy - bh)}};
+  for (uint8_t i = 0; i < 3; ++i) {
+    int16_t x = spots[i][0];
+    int16_t y = spots[i][1];
+    gfx.fillRect(x, y, bw, bh, box);
+    gfx.drawRect(x, y, bw, bh, edge);
+    gfx.drawFastVLine(static_cast<int16_t>(x + bw / 2), static_cast<int16_t>(y + 1), static_cast<int16_t>(bh / 2), tape);
+  }
+}
+
+// A ball crossed out: no balls left.
+void drawNoBallsIcon(Adafruit_GFX& gfx, int16_t cx, int16_t cy, int16_t r)
+{
+  const uint16_t ring = rgb(92, 52, 24);
+  const uint16_t slash = rgb(230, 40, 40);
+  gfx.drawCircle(cx, cy, r, ring);
+  gfx.drawCircle(cx, cy, static_cast<int16_t>(r - 1), ring);
+  int16_t d = static_cast<int16_t>(r * 7 / 10);
+  for (int16_t k = -1; k <= 1; ++k) {
+    gfx.drawLine(static_cast<int16_t>(cx - d + k), static_cast<int16_t>(cy + d), static_cast<int16_t>(cx + d + k),
+                 static_cast<int16_t>(cy - d), slash);
+  }
+}
+
+void drawSign(Adafruit_GFX& gfx, int16_t sw, int16_t sh, uint8_t sign)
+{
+  const SignSpot s = signSpot(sw, sh);
+  const uint16_t wood = rgb(120, 78, 40);
+  const uint16_t board = rgb(228, 188, 122);
+  const uint16_t edge = rgb(92, 52, 24);
+  gfx.fillRect(s.postX, static_cast<int16_t>(s.y + s.h), s.postW, static_cast<int16_t>(s.postBottom - s.y - s.h), wood);
+  gfx.fillRoundRect(s.x, s.y, s.w, s.h, 3, board);
+  gfx.drawRoundRect(s.x, s.y, s.w, s.h, 3, edge);
+  gfx.drawRoundRect(static_cast<int16_t>(s.x + 1), static_cast<int16_t>(s.y + 1), static_cast<int16_t>(s.w - 2),
+                    static_cast<int16_t>(s.h - 2), 2, edge);
+  int16_t cx = static_cast<int16_t>(s.x + s.w / 2);
+  int16_t cy = static_cast<int16_t>(s.y + s.h / 2);
+  if (sign == PP_SIGN_BOX_FULL) {
+    int16_t u = maxI(1, static_cast<int16_t>(s.w / 16));
+    drawBoxesIcon(gfx, cx, static_cast<int16_t>(cy + u / 2), u);
+  } else {
+    drawNoBallsIcon(gfx, cx, cy, maxI(4, static_cast<int16_t>(s.h * 3 / 10)));
+  }
+}
+
+}  // namespace
+
 void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStagePose& pose,
                       uint8_t dex, bool shiny, uint8_t oldDex, const PpMenuColors& colors)
 {
@@ -1115,6 +1203,15 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
     int16_t room = walkRoom(sprite, scale, sw);
     int16_t dx = static_cast<int16_t>(static_cast<int32_t>(pose.dx) * room / PP_STAGE_WALK_SPAN);
     pet.cx = static_cast<int16_t>(sw / 2 + clampI(dx, static_cast<int16_t>(-room), room));
+  }
+  if (pose.sign != PP_SIGN_NONE) {
+    // The pet has walked to the sign and stopped just left of it.
+    drawSign(canvas, sw, sh, pose.sign);
+    if (idle != nullptr && scale != 0) {
+      int16_t reach = static_cast<int16_t>(sw / 2 - walkRoom(sprite, scale, sw));
+      int16_t cx = static_cast<int16_t>(signSpot(sw, sh).x - 2 - reach);
+      pet.cx = maxI(cx, reach);
+    }
   }
   pet.groundY = static_cast<int16_t>(groundY + pose.dy * sw / 240);
 
