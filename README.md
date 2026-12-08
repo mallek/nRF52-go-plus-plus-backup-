@@ -7,8 +7,33 @@ Experimental nRF52 firmware for emulating a Pokemon GO Plus + BLE peripheral.
 This fork adds an [Adafruit CLUE port](#adafruit-clue-port-screen-multi-identity)
 with a status screen, animations and more than one identity on a single device,
 a Seeed XIAO nRF52840 port, and a port to the
-[Seeed XIAO 1.47 touch display](#xiao-147-port-touch-display) (not yet flashed on
-a real board).
+[Seeed XIAO 1.47 touch display](#xiao-147-port-touch-display).
+
+## Which Version For Which Board
+
+The three boards no longer move together. Two are finished and frozen at a tag;
+`main` carries on for the 1.47 only.
+
+| Board | Build from | State |
+| --- | --- | --- |
+| Adafruit CLUE | tag `clue_v1.0.0` | Finished. In daily use. |
+| Seeed XIAO nRF52840 with an LED ring (no screen) | tag `xiao-led_v1.0.0` | Finished. The last build made for this board and run on it, from before the CLUE port. |
+| Seeed XIAO nRF52840 Plus with the 1.47 touch display | `main`, tags `1.47_vX.Y.Z` | Where new work goes. |
+
+From here `main` is free to drop the CLUE and LED ring builds and to change the
+pack and save formats, so do not expect `main` to build for those boards. Check
+out the tag instead:
+
+```sh
+git checkout clue_v1.0.0
+```
+
+The LED ring tag is older than the rest of this README: it has one identity,
+built in from `pp_device_material.h`, and no `tools/build.sh`. Build it with
+`arduino-cli` for the Seeed XIAO nRF52840 board from
+`code/nrf_emulator/pgpemu_xiao`, with the ring's data line on D7.
+
+The sections below describe the CLUE and the 1.47 as they were at the CLUE tag.
 
 This repository intentionally does not include private device material. To build
 the firmware, provide your own `pp_device_material.h` from a device you own.
