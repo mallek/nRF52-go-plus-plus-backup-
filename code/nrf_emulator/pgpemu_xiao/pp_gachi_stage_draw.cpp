@@ -1415,7 +1415,8 @@ void ringAt(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t r)
   gfx.drawCircle(x, y, r, kWhite);
 }
 
-// A cream ball with a teal band and a black outline; radius 4, 7, 10, rising 4 px a step.
+// A ball, red over white with a black band and a button, in a black outline; radius 4, 7,
+// 10, rising 4 px a step.
 void drawCatchMark(Adafruit_GFX& gfx, int16_t sw, int16_t sh, int16_t mx, int16_t headY, const PpMarkView& v,
                    bool pillOnly)
 {
@@ -1430,12 +1431,23 @@ void drawCatchMark(Adafruit_GFX& gfx, int16_t sw, int16_t sh, int16_t mx, int16_
     return;
   }
   gfx.fillCircle(x, cy, r + 1, kMarkInk);
-  gfx.fillCircle(x, cy, r, rgb(245, 238, 215));
-  int16_t band = maxI(1, static_cast<int16_t>(r * 6 / 10));
-  for (int16_t dy = -band / 2; dy < band - band / 2; ++dy) {
+  gfx.fillCircle(x, cy, r, rgb(250, 250, 250));
+  for (int16_t dy = static_cast<int16_t>(-r); dy < 0; ++dy) {
     int16_t half = halfChord(r, dy);
     gfx.drawFastHLine(static_cast<int16_t>(x - half), static_cast<int16_t>(cy + dy), static_cast<int16_t>(2 * half + 1),
-                      rgb(0, 150, 170));
+                      rgb(225, 40, 40));
+  }
+  const int16_t band = r >= 7 ? 2 : 1;
+  for (int16_t dy = static_cast<int16_t>(-band / 2); dy < band - band / 2; ++dy) {
+    int16_t half = halfChord(r, dy);
+    gfx.drawFastHLine(static_cast<int16_t>(x - half), static_cast<int16_t>(cy + dy), static_cast<int16_t>(2 * half + 1),
+                      kMarkInk);
+  }
+  if (r >= 7) {
+    gfx.fillCircle(x, cy, static_cast<int16_t>(r >= 10 ? 3 : 2), kMarkInk);
+    gfx.fillCircle(x, cy, static_cast<int16_t>(r >= 10 ? 2 : 1), rgb(250, 250, 250));
+  } else {
+    gfx.drawPixel(x, cy, rgb(250, 250, 250));
   }
 }
 

@@ -11,7 +11,7 @@
 #include "pp_anim_logic.h"
 
 enum PpMarkKind : uint8_t {
-  PP_MARK_CATCH,        // a cream ball with a teal band, beside the head; holds, counts the run
+  PP_MARK_CATCH,        // a red and white ball beside the head; holds, counts the run
   PP_MARK_FLEE,         // a puff above the head that lingers, then breaks up; a repeat replays it
   PP_MARK_SPIN,         // a berry falls to the feet line; holds, counts the run
   PP_MARK_SPIN_DOWN,    // a turned-down spin: a hollow ring on the grass; no hold
