@@ -68,8 +68,28 @@ bool rowFits(const PpMenuRowView& row, int16_t room, uint8_t labelSize, uint8_t 
 // narrow: a tall screen. Values are always small there, and when the label still
 // does not fit, the whole row is small, so nothing is cut that could be read. A
 // square screen keeps the row size and cuts.
+// The usable width of a row's text: what drawRow leaves after the margins and the arrow.
+int16_t rowRoom(int16_t w, const PpMenuRowView& row)
+{
+  int16_t room = static_cast<int16_t>(w - 2 * (kSideMargin + kTextInset));
+  return row.isBack ? static_cast<int16_t>(room - kArrowW - 6) : room;
+}
+
+// narrow (a tall screen): the label size for every row of the page, so the rows match.
+// Large unless one row would not fit at the large size.
+uint8_t pageLabelSize(int16_t w, const PpMenuView& view)
+{
+  for (uint8_t i = 0; i < view.rowCount; ++i) {
+    bool arrow = strcmp(view.rows[i].value, ">") == 0;
+    if (!rowFits(view.rows[i], rowRoom(w, view.rows[i]), kTextSize, arrow ? kTextSize : 1)) {
+      return 1;
+    }
+  }
+  return kTextSize;
+}
+
 void drawRow(Adafruit_GFX& gfx, int16_t w, int16_t y, const PpMenuRowView& row, const PpMenuColors& colors,
-             bool narrow)
+             bool narrow, uint8_t pageSize)
 {
   if (row.selected) {
     gfx.fillRect(kSideMargin, y, w - 2 * kSideMargin, kRowH - 4, colors.accent);
@@ -90,11 +110,10 @@ void drawRow(Adafruit_GFX& gfx, int16_t w, int16_t y, const PpMenuRowView& row, 
     // Every value is small there, so the rows match each other whether or not
     // one would have fit at the row size.
     // The ">" of a row that opens a page stays at the row size.
+    // The label takes the page's size (pageLabelSize), so the rows match each other.
     bool arrow = strcmp(row.value, ">") == 0;
     valueSize = arrow ? kTextSize : 1;
-    if (!rowFits(row, right - left, kTextSize, valueSize)) {
-      labelSize = 1;
-    }
+    labelSize = row.isBack ? kTextSize : pageSize;
   }
   int16_t labelW = static_cast<int16_t>(6 * labelSize);
   int16_t valueW = static_cast<int16_t>(6 * valueSize);
@@ -125,8 +144,9 @@ void ppMenuDraw(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpMenuView& view,
   printCut(gfx, (w - titleChars * kCharW) / 2, kTitleY, view.title, titleChars, colors.dim);
 
   bool narrow = ppGachiLayoutIsTall(w, h);
+  uint8_t pageSize = narrow ? pageLabelSize(w, view) : kTextSize;
   for (uint8_t i = 0; i < view.rowCount; ++i) {
-    drawRow(gfx, w, kRowsTop + i * kRowH, view.rows[i], colors, narrow);
+    drawRow(gfx, w, kRowsTop + i * kRowH, view.rows[i], colors, narrow, pageSize);
   }
 
   // Markers when the list continues above or below what is shown.
@@ -146,17 +166,26 @@ void ppMenuDraw(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpMenuView& view,
   int16_t room = w - 2 * kSideMargin;
   int16_t bothChars = static_cast<int16_t>(strlen(view.hintLeft) + strlen(view.hintRight) + 1);
   uint8_t hintSize = (bothChars * kCharW <= room) ? kTextSize : 1;
+  int16_t hintLeftX = kSideMargin;
+  PpGachiTallLayout tall;
+  if (narrow && ppGachiTallLayout(w, h, PP_GACHI_TALL_MARGIN, tall)) {
+    // The home screen's hint row: small, inside the corners.
+    hintY = tall.hintRow.y;
+    hintSize = 1;
+    hintLeftX = tall.hintRow.x;
+    room = tall.hintRow.w;
+  }
   int16_t hintCharW = 6 * hintSize;
   int16_t half = (room / 2) / hintCharW;
   int16_t leftChars = cutLen(view.hintLeft, half);
   int16_t rightChars = cutLen(view.hintRight, half);
   gfx.setTextSize(hintSize);
   gfx.setTextColor(colors.dim);
-  gfx.setCursor(kSideMargin, hintY);
+  gfx.setCursor(hintLeftX, hintY);
   for (int16_t i = 0; i < leftChars; ++i) {
     gfx.write(static_cast<uint8_t>(view.hintLeft[i]));
   }
-  gfx.setCursor(w - kSideMargin - rightChars * hintCharW, hintY);
+  gfx.setCursor(hintLeftX + room - rightChars * hintCharW, hintY);
   for (int16_t i = 0; i < rightChars; ++i) {
     gfx.write(static_cast<uint8_t>(view.hintRight[i]));
   }

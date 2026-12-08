@@ -14,6 +14,7 @@
 #include "pp_gachi_text.h"
 #include "pp_gachi_ui.h"
 #include "pp_home_condition.h"
+#include "pp_version.h"
 #include "pp_home_focus.h"
 #include "pp_identity.h"
 #include "pp_menu_draw.h"
@@ -135,6 +136,12 @@ static uint16_t caught = 0;
 static uint16_t fled = 0;
 static uint16_t spun = 0;
 static const char* lastEvent = "";
+// The tall status frame's link word as drawn (its header row holds it).
+static const char* statusFrameLink = nullptr;
+// The tall screen's boot screen (version) at power-up.
+static constexpr uint32_t kBootScreenMs = 1500;
+static bool bootShowing = false;
+static uint32_t bootShownAt = 0;
 static uint16_t lastEventColor = kDim;
 // lastEvent is a warning worth reading (POKEMON FULL, BAG FULL, NO BALLS, the
 // reset text). Only those take the counters' place on the pet face.
@@ -661,6 +668,25 @@ static void drawStatusFrame()
     statusDirty = false;
     return;
   }
+  if (tallScreen()) {
+    // State 18: the home screen's header row, with the link word in it.
+    char identity[24];
+    snprintf(identity, sizeof(identity), "%s %u/%u", ppIdentityName(ppIdentityActive()),
+             static_cast<unsigned>(ppIdentityActive() + 1), static_cast<unsigned>(ppIdentityCount()));
+    uint16_t linkColor = kFg;
+    const char* linkWord = gachiLinkWord(linkColor);
+    PpScreen& ts = ppScreen();
+#if PP_HAS_BATTERY_GAUGE
+    ppStatusDrawTallFrame(ts.gfx(), ts.width(), ts.height(), identity, linkWord, linkColor, &battery, kColors);
+    batteryDrawn = battery;
+#else
+    ppStatusDrawTallFrame(ts.gfx(), ts.width(), ts.height(), identity, linkWord, linkColor, nullptr, kColors);
+#endif
+    statusFrameLink = linkWord;
+    presentAll();
+    statusDirty = true;
+    return;
+  }
   char header[24];
   snprintf(header, sizeof(header), "PGP+ CLONE  %u/%u",
            static_cast<unsigned>(ppIdentityActive() + 1),
@@ -701,11 +727,18 @@ static void drawStatusLines()
     statusDirty = false;
     return;
   }
+  if (tallScreen()) {
+    uint16_t linkColor = kFg;
+    if (gachiLinkWord(linkColor) != statusFrameLink) {
+      // The link word sits in the header row: a link change redraws the frame.
+      drawStatusFrame();
+    }
+  }
   bool countdown = countdownVisible();
   int link = connected ? PP_STATUS_CONNECTED : (everConnected ? PP_STATUS_DISCONNECTED : PP_STATUS_WAITING);
   uint32_t secs = countdown ? sleepSecondsLeft(millis()) : 0;
   ppStatusDrawLines(s.gfx(), s.width(), s.height(), link, countdown, secs, caught, fled, spun, lastEvent,
-                    lastEventColor, kColors);
+                    lastEventColor, kColors, ppHomeConditionText(ppHomeConditionShown(homeConditions)));
   presentLines(false);
   if (countdown) {
     countdownShown = secs;
@@ -2061,7 +2094,16 @@ void ppDisplayBegin()
   ppTouchReset(touchState);
 #endif
   backlightUntil = millis() + screenSleepMs();
-  drawHomeScreen();
+  if (tallScreen()) {
+    // The boot screen with the version; ppDisplayUpdate swaps in the home screen.
+    PpScreen& s = ppScreen();
+    ppStatusDrawBoot(s.gfx(), s.width(), s.height(), PP_FIRMWARE_VERSION, kColors);
+    presentAll();
+    bootShownAt = millis();
+    bootShowing = true;
+  } else {
+    drawHomeScreen();
+  }
 #if PP_HAS_BACKLIGHT_DIM
   // A board that dims lights at its level, and its begin() may leave the light
   // off (see PpScreen::begin). The first screen is drawn and shown: light it now.
@@ -2081,6 +2123,16 @@ void ppDisplayUpdate()
     return;
   }
   uint32_t now = millis();
+  if (bootShowing) {
+    // The boot screen stays its time, or until a button is pressed.
+    bool pressed = digitalRead(buttonA.pin) == LOW || digitalRead(buttonB.pin) == LOW;
+    if (now - bootShownAt < kBootScreenMs && !pressed) {
+      return;
+    }
+    bootShowing = false;
+    waitForRelease = pressed;   // the press that ended it does nothing else
+    drawHomeScreen();
+  }
 #if PP_HAS_BATTERY_GAUGE
   updateBattery();
 #endif

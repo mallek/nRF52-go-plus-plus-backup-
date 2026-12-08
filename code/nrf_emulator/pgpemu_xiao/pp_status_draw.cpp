@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "pp_gachi_ui.h"
+#include "pp_home_condition.h"
 
 namespace {
 
@@ -82,52 +83,50 @@ static void textInRect(Adafruit_GFX& g, const PpMenuColors& c, const PpRect& r, 
   }
 }
 
-static void tallFrame(Adafruit_GFX& g, const PpStatusTallLayout& S, const char* header, const char* name,
-                      const PpMenuColors& c, const PpBatteryView* battery)
-{
-  g.fillScreen(c.bg);
-  textInRect(g, c, S.header, header, PP_STATUS_TALL_HEADER_SIZE, c.dim, 0);
-  if (battery != nullptr && battery->present) {
-    ppGachiDrawBatteryIcon(g, S.battery, *battery, c);
-  }
-  uint8_t size = ppTallTextSize(name, S.name.w, S.name.h, PP_STATUS_TALL_NAME_MAX_SIZE);
-  textInRect(g, c, S.name, name, size, c.accent, 1);
-  // A on the left and B on the right, as on the CLUE; A+B under them.
-  textInRect(g, c, S.hintsTop, "A hold: reset", PP_STATUS_TALL_HINT_SIZE, c.dim, 0);
-  textInRect(g, c, S.hintsTop, "B: wake", PP_STATUS_TALL_HINT_SIZE, c.dim, 2);
-  textInRect(g, c, S.hintsBottom, "A+B: menu", PP_STATUS_TALL_HINT_SIZE, c.dim, 1);
-}
-
-// "sleep in" over "MM:SS". Fixed widths, so it overwrites itself.
+// "OFF IN 4:59" in the condition row. Fixed width for the same minutes, so it
+// overwrites itself; the row is cleared first all the same.
 static void tallCountdown(Adafruit_GFX& g, const PpStatusTallLayout& S, uint32_t secs, const PpMenuColors& c)
 {
-  char time[12];
-  snprintf(time, sizeof(time), "%02u:%02u", static_cast<unsigned>(secs / 60), static_cast<unsigned>(secs % 60));
-  textInRect(g, c, S.sleepWord, "sleep in", PP_STATUS_TALL_SLEEP_SIZE, c.accent, 1);
-  textInRect(g, c, S.sleepTime, time, PP_STATUS_TALL_SLEEP_SIZE, c.accent, 1);
+  char text[16];
+  ppHomeCountdownText(text, sizeof(text), secs);
+  g.fillRect(S.condition.x, S.condition.y, S.condition.w, S.condition.h, c.bg);
+  textInRect(g, c, S.condition, text, PP_STATUS_TALL_CONDITION_SIZE, kBad, 1);
 }
 
-static void tallLines(Adafruit_GFX& g, int16_t w, const PpStatusTallLayout& S, int link, bool countdown,
-                      uint32_t secs, uint16_t caught, uint16_t fled, uint16_t spun, const char* lastEvent,
-                      uint16_t lastEventColor, const PpMenuColors& c)
+static void tallLines(Adafruit_GFX& g, const PpStatusTallLayout& S, int link, bool countdown, uint32_t secs,
+                      uint16_t caught, uint16_t fled, uint16_t spun, const char* lastEvent, uint16_t lastEventColor,
+                      const PpMenuColors& c, const char* condition)
 {
-  g.fillRect(0, S.band.y, w, S.band.h, c.bg);
+  g.fillRect(S.band.x, S.band.y, S.band.w, S.band.h, c.bg);
   if (link == PP_STATUS_CONNECTED) {
     textInRect(g, c, S.link, "CONNECTED", PP_STATUS_TALL_LINK_SIZE, kGood, 1);
   } else if (link == PP_STATUS_DISCONNECTED) {
-    textInRect(g, c, S.link, "DISCONNECTED", PP_STATUS_TALL_LINK_SIZE, kBad, 1);
+    textInRect(g, c, S.link, "NO PHONE", PP_STATUS_TALL_LINK_SIZE, kBad, 1);
   } else {
     textInRect(g, c, S.link, "WAITING", PP_STATUS_TALL_LINK_SIZE, c.fg, 1);
   }
+  static const char* const kLabels[PP_STATUS_TALL_COUNTS] = {"CAUGHT", "FLED", "SPUN"};
+  const uint16_t counts[PP_STATUS_TALL_COUNTS] = {caught, fled, spun};
+  for (uint8_t i = 0; i < PP_STATUS_TALL_COUNTS; ++i) {
+    textInRect(g, c, S.label[i], kLabels[i], PP_STATUS_TALL_LABEL_SIZE, c.fg, 0);
+    char n[8];
+    snprintf(n, sizeof(n), "%u", static_cast<unsigned>(counts[i]));
+    // Five digits do not fit at the count size: the label's size then.
+    uint8_t size = counts[i] > 9999 ? PP_STATUS_TALL_LABEL_SIZE : PP_STATUS_TALL_COUNT_SIZE;
+    textInRect(g, c, S.count[i], n, size, c.fg, 2);
+  }
+  g.fillRect(S.divider.x, S.divider.y, S.divider.w, S.divider.h, c.dim);
+  textInRect(g, c, S.caption, "LAST", PP_STATUS_TALL_CAPTION_SIZE, c.dim, 0);
+  const char* event = ppStatusEventText(lastEvent, link == PP_STATUS_DISCONNECTED);
+  // The phone going is news in plain white; a warning keeps its colour.
+  uint16_t eventColor = lastEvent != nullptr && lastEvent[0] != '\0' && lastEventColor != c.dim ? lastEventColor : c.fg;
+  uint8_t size = ppTallTextSize(event, S.event.w, S.event.h, PP_STATUS_TALL_EVENT_SIZE);
+  textInRect(g, c, S.event, event, size, eventColor, 0);
   if (countdown) {
     tallCountdown(g, S, secs, c);
+  } else if (condition != nullptr && condition[0] != '\0') {
+    textInRect(g, c, S.condition, condition, PP_STATUS_TALL_CONDITION_SIZE, kBad, 1);
   }
-  char counts[40];
-  ppGachiCountersText(counts, sizeof(counts), caught, fled, spun,
-                      static_cast<int16_t>(S.counters.w / ppGachiCharW(PP_STATUS_TALL_COUNTERS_SIZE)));
-  textInRect(g, c, S.counters, counts, PP_STATUS_TALL_COUNTERS_SIZE, c.fg, 1);
-  uint8_t size = ppTallTextSize(lastEvent, S.event.w, S.event.h, PP_STATUS_TALL_EVENT_SIZE);
-  textInRect(g, c, S.event, lastEvent, size, lastEventColor, 1);
 }
 
 }  // namespace
@@ -153,11 +152,8 @@ int16_t ppStatusLinesHeight(int16_t w, int16_t h)
 void ppStatusDrawFrame(Adafruit_GFX& g, int16_t w, int16_t h, const char* header, const char* name,
                        const PpMenuColors& c, const PpBatteryView* battery)
 {
-  PpStatusTallLayout S;
-  if (ppStatusTallScreen(w, h, S)) {
-    tallFrame(g, S, header, name, c, battery);
-    return;
-  }
+  (void)battery;
+  (void)h;
   g.fillScreen(c.bg);
   centerText(g, w, c, header, 6, 2, c.dim);
   uint8_t size = nameSize(name);
@@ -166,6 +162,30 @@ void ppStatusDrawFrame(Adafruit_GFX& g, int16_t w, int16_t h, const char* header
   leftText(g, c, "A hold: reset", 226, 1, c.dim);
   centerText(g, w, c, "A+B: menu", 226, 1, c.dim);
   rightText(g, w, c, "B: wake", 226, 1, c.dim);
+}
+
+void ppStatusDrawTallFrame(Adafruit_GFX& g, int16_t w, int16_t h, const char* identity, const char* linkWord,
+                           uint16_t linkColor, const PpBatteryView* battery, const PpMenuColors& c)
+{
+  g.fillScreen(c.bg);
+  PpStatusTallLayout S;
+  if (!ppStatusTallScreen(w, h, S)) {
+    return;
+  }
+  PpGachiHomeLines lines;
+  lines.topLeft = identity;
+  lines.topRight = linkWord;
+  lines.topRightColor = linkColor;
+  lines.pantryOverride = nullptr;
+  lines.bottom = nullptr;
+  lines.bottomColor = c.fg;
+  if (battery != nullptr) {
+    lines.battery = *battery;
+  }
+  ppGachiDrawTallHeaderRow(g, w, h, lines, c);
+  // A on the left, the chord on the right.
+  textInRect(g, c, S.hints, "A hold:reset", PP_STATUS_TALL_HINT_SIZE, c.dim, 0);
+  textInRect(g, c, S.hints, "A+B:menu", PP_STATUS_TALL_HINT_SIZE, c.dim, 2);
 }
 
 void ppStatusDrawCountdown(Adafruit_GFX& g, int16_t w, int16_t h, uint32_t secs, const PpMenuColors& c)
@@ -183,11 +203,11 @@ void ppStatusDrawCountdown(Adafruit_GFX& g, int16_t w, int16_t h, uint32_t secs,
 
 void ppStatusDrawLines(Adafruit_GFX& g, int16_t w, int16_t h, int link, bool countdown, uint32_t secs,
                        uint16_t caught, uint16_t fled, uint16_t spun, const char* lastEvent,
-                       uint16_t lastEventColor, const PpMenuColors& c)
+                       uint16_t lastEventColor, const PpMenuColors& c, const char* condition)
 {
   PpStatusTallLayout S;
   if (ppStatusTallScreen(w, h, S)) {
-    tallLines(g, w, S, link, countdown, secs, caught, fled, spun, lastEvent, lastEventColor, c);
+    tallLines(g, S, link, countdown, secs, caught, fled, spun, lastEvent, lastEventColor, c, condition);
     return;
   }
   g.fillRect(0, ppStatusLinesTop(w, h), w, ppStatusLinesHeight(w, h), c.bg);
@@ -232,6 +252,22 @@ void ppStatusDrawResetHold(Adafruit_GFX& g, int16_t w, int16_t h, int16_t top, i
   int16_t barMax = static_cast<int16_t>(w - 44);
   int16_t bw = static_cast<int16_t>((clamped * static_cast<uint32_t>(barMax)) / resetHoldMs);
   g.fillRect(22, top + 38, bw, 22, kBad);
+}
+
+void ppStatusDrawBoot(Adafruit_GFX& g, int16_t w, int16_t h, const char* version, const PpMenuColors& c)
+{
+  g.fillScreen(c.bg);
+  int16_t inner = static_cast<int16_t>(w - 2 * PP_GACHI_TALL_MARGIN);
+  // A block of 104 rows a little above the middle.
+  int16_t y = static_cast<int16_t>((h - 104) / 2 - 16);
+  PpRect line = {PP_GACHI_TALL_MARGIN, y, inner, 40};
+  textInRect(g, c, line, "PGP+", 5, c.accent, 1);
+  line = {PP_GACHI_TALL_MARGIN, static_cast<int16_t>(y + 52), inner, 24};
+  textInRect(g, c, line, "CLONE", 3, c.fg, 1);
+  char v[16];
+  snprintf(v, sizeof(v), "v%s", version);
+  line = {PP_GACHI_TALL_MARGIN, static_cast<int16_t>(y + 88), inner, 16};
+  textInRect(g, c, line, v, 2, c.dim, 1);
 }
 
 void ppStatusDrawSwitching(Adafruit_GFX& g, int16_t w, int16_t h, const char* name, const PpMenuColors& c)

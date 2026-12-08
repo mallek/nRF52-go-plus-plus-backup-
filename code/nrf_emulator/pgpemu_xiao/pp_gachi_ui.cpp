@@ -556,6 +556,17 @@ void ppGachiDrawBatteryIcon(Adafruit_GFX& gfx, const PpRect& r, const PpBatteryV
   }
 }
 
+void ppGachiDrawTallHeaderRow(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiHomeLines& lines,
+                              const PpMenuColors& colors)
+{
+  PpGachiTallLayout L;
+  if (!ppGachiTallHome(w, h, L)) {
+    return;
+  }
+  gfx.fillRect(0, 0, w, static_cast<int16_t>(L.header.y + L.header.h), colors.bg);
+  drawTallHeader(gfx, L, lines, colors);
+}
+
 int16_t ppGachiHomeLinesTop(int16_t w, int16_t h)
 {
   PpGachiTallLayout tall;

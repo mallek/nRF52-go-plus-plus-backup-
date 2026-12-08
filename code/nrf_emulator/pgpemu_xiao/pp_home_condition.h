@@ -33,5 +33,9 @@ bool ppHomeConditionsOnEvent(PpHomeConditions& c, PpFeedbackEvent event);
 PpHomeCondition ppHomeConditionShown(const PpHomeConditions& c);
 // The red line for a condition: "BOX FULL", "NO BALLS", "BAG FULL?", or "" for none.
 const char* ppHomeConditionText(PpHomeCondition cond);
+// The tall status screen's LAST line for the text screen's last event ("caught!",
+// "spun", ...): "CAUGHT ONE", "SPUN A STOP", ... Unknown texts come back as they are;
+// an empty one is "PHONE LOST" while the phone is gone, else "".
+const char* ppStatusEventText(const char* lastEvent, bool phoneLost);
 // "OFF IN 4:59": minutes, then seconds with two digits.
 void ppHomeCountdownText(char* buf, size_t cap, uint32_t secondsLeft);

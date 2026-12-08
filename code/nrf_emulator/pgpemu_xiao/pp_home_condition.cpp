@@ -1,6 +1,7 @@
 #include "pp_home_condition.h"
 
 #include <stdio.h>
+#include <string.h>
 
 void ppHomeConditionsInit(PpHomeConditions& c)
 {
@@ -83,6 +84,34 @@ const char* ppHomeConditionText(PpHomeCondition cond)
       return "";
     }
   }
+}
+
+const char* ppStatusEventText(const char* lastEvent, bool phoneLost)
+{
+  struct Word {
+    const char* from;
+    const char* to;
+  };
+  static const Word kWords[] = {
+      {"caught!", "CAUGHT ONE"},
+      {"fled", "ONE FLED"},
+      {"spun", "SPUN A STOP"},
+      {"ready!", "READY"},
+      {"spin failed", "NO SPIN"},
+      {"stop passed", "NO SPIN"},
+      {"POKEMON FULL", "BOX FULL"},
+      {"BAG FULL", "BAG FULL?"},
+      {"RESET - pair in GO", "PAIR IN GO"},
+  };
+  if (lastEvent == nullptr || lastEvent[0] == '\0') {
+    return phoneLost ? "PHONE LOST" : "";
+  }
+  for (const Word& w : kWords) {
+    if (strcmp(lastEvent, w.from) == 0) {
+      return w.to;
+    }
+  }
+  return lastEvent;
 }
 
 void ppHomeCountdownText(char* buf, size_t cap, uint32_t secondsLeft)

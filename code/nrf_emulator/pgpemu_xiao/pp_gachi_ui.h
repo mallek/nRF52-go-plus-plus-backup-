@@ -43,6 +43,10 @@ void ppGachiDrawHome(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiState
 // Only the text area under the stage (name, tracks or READY, pantry, bottom; on a tall
 // screen name, track rows, buttons, bottom line). Clears just that band.
 void ppGachiDrawHomeLines(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiState& st, const PpGachiHomeLines& lines, const PpMenuColors& colors);
+// The tall header row alone (identity, link word, battery) over a cleared row: the
+// status screen shares it with the home screen.
+void ppGachiDrawTallHeaderRow(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiHomeLines& lines,
+                              const PpMenuColors& colors);
 // Y of the band ppGachiDrawHomeLines owns (to the bottom edge), so the caller can draw
 // the reset bar over it. On a tall screen the band starts under the stage.
 int16_t ppGachiHomeLinesTop(int16_t w, int16_t h);

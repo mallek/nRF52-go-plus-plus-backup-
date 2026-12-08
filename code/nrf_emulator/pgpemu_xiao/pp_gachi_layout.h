@@ -167,30 +167,31 @@ uint8_t ppGachiBattleZones(const PpGachiBattleLayout& layout, PpTouchZone out[PP
 
 // ---------------------------------------------------------------- tall text status screen
 
-// The plain text home screen (PokeGachi off) on a tall screen, drawn by
-// pp_status_draw.cpp: the header and battery, the identity name, the lines band
-// (link word, the sleep countdown in two lines, counters, last event) and two hint
-// lines at the bottom, everything inside the margin.
-static constexpr uint8_t PP_STATUS_TALL_HEADER_SIZE = 1;     // "PGP+ CLONE  1/3"
-static constexpr uint8_t PP_STATUS_TALL_NAME_MAX_SIZE = 6;   // the identity name, as large as fits
-static constexpr uint8_t PP_STATUS_TALL_LINK_SIZE = 2;       // WAITING, CONNECTED, DISCONNECTED
-static constexpr uint8_t PP_STATUS_TALL_SLEEP_SIZE = 2;      // "sleep in" over "MM:SS"
-static constexpr uint8_t PP_STATUS_TALL_COUNTERS_SIZE = 1;   // ppGachiCountersText
-static constexpr uint8_t PP_STATUS_TALL_EVENT_SIZE = 2;      // last event; size 1 when it does not fit
+// The plain text home screen (PokeGachi off) on a tall screen (state 18), drawn by
+// pp_status_draw.cpp: the home screen's header row, the link word large, CAUGHT /
+// FLED / SPUN with their counts, a divider, LAST and the newest event, the red
+// condition row and the hint row. On 172 x 320 with a 6 px margin every number
+// matches the design's board.
+static constexpr uint8_t PP_STATUS_TALL_LINK_SIZE = 2;       // CONNECTED, NO PHONE, WAITING
+static constexpr uint8_t PP_STATUS_TALL_LABEL_SIZE = 2;      // CAUGHT, FLED, SPUN
+static constexpr uint8_t PP_STATUS_TALL_COUNT_SIZE = 3;      // up to 4 digits; 2 past that
+static constexpr uint8_t PP_STATUS_TALL_CAPTION_SIZE = 1;    // LAST
+static constexpr uint8_t PP_STATUS_TALL_EVENT_SIZE = 2;      // the newest event; 1 when it does not fit
+static constexpr uint8_t PP_STATUS_TALL_CONDITION_SIZE = 2;  // OFF IN 4:59, BAG FULL?, BOX FULL, NO BALLS
 static constexpr uint8_t PP_STATUS_TALL_HINT_SIZE = 1;
+static constexpr uint8_t PP_STATUS_TALL_COUNTS = 3;
 
 struct PpStatusTallLayout {
-  PpRect header;       // first line, left
-  PpRect battery;      // first line, right
-  PpRect name;         // the identity name, centred
-  PpRect band;         // what ppStatusDrawLines redraws (and the reset bar covers)
-  PpRect link;         // link word
-  PpRect sleepWord;    // "sleep in"
-  PpRect sleepTime;    // "MM:SS"
-  PpRect counters;
-  PpRect event;        // last event
-  PpRect hintsTop;     // "A hold: reset" left, "B: wake" right
-  PpRect hintsBottom;  // "A+B: menu" centred
+  PpRect header;                        // the home header row: identity, link word, battery
+  PpRect band;                          // under the header: what ppStatusDrawLines redraws
+  PpRect link;                          // the link word, large, centred
+  PpRect label[PP_STATUS_TALL_COUNTS];  // CAUGHT, FLED, SPUN
+  PpRect count[PP_STATUS_TALL_COUNTS];  // their counts, right-aligned
+  PpRect divider;
+  PpRect caption;                       // LAST
+  PpRect event;                         // the newest event
+  PpRect condition;                     // red, centred: the countdown, else a lasting condition
+  PpRect hints;                         // A hint left, A+B hint right
 };
 
 bool ppStatusTallLayout(int16_t w, int16_t h, int16_t margin, PpStatusTallLayout& out);

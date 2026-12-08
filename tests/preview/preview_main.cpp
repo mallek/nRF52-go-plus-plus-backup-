@@ -1030,15 +1030,23 @@ void checkGachiValues() {
   PpMenuState top;
   ppMenuOpen(top, m, 1000);
   ppMenuBuildView(top, m, PP_MENU_MAX_VISIBLE, v);
-  CHECK(v.totalRows == 5);
-  CHECK(same(v.rows[4].label, "PokeGachi") && same(v.rows[4].value, "OFF"));
+  // The rows above it (Backlight, Update) depend on the board: find it by its label.
+  int gachiRow = -1;
+  for (uint8_t i = 0; i < v.rowCount; ++i) {
+    if (same(v.rows[i].label, "PokeGachi")) {
+      gachiRow = i;
+    }
+  }
+  CHECK(gachiRow >= 0);
+  const uint8_t totalTop = v.totalRows;
+  CHECK(gachiRow >= 0 && same(v.rows[gachiRow].value, "OFF"));
   CHECK(toRow(top, "PokeGachi"));
   PpMenuResult r = ppMenuInput(top, m, PP_MENU_IN_SELECT, 1000);
   CHECK(r.outcome == PP_MENU_OUT_ACTION && r.id == PP_MENU_ACTION_GACHI_ENABLE);
   gStubGachiEnabled = true;   // what the display does for that action
   ppMenuBuildView(top, m, PP_MENU_MAX_VISIBLE, v);
-  CHECK(v.totalRows == 5);
-  CHECK(same(v.rows[4].label, "PokeGachi") && same(v.rows[4].value, ">"));
+  CHECK(v.totalRows == totalTop);   // one row, whichever it shows
+  CHECK(gachiRow >= 0 && same(v.rows[gachiRow].label, "PokeGachi") && same(v.rows[gachiRow].value, ">"));
   r = ppMenuInput(top, m, PP_MENU_IN_SELECT, 1000);
   CHECK(r.outcome == PP_MENU_OUT_REDRAW && top.depth == 1);
   ppMenuBuildView(top, m, PP_MENU_MAX_VISIBLE, v);
@@ -2183,54 +2191,51 @@ void renderT147Menus(uint8_t dexA) {
 void renderT147Status() {
   const int16_t w = kTw;
   const int16_t h = kTh;
-  const char* header = "PGP+ CLONE  1/3";
-  auto frame = [&](Canvas& c, const char* name, const PpBatteryView& battery) {
-    ppStatusDrawFrame(c, w, h, header, name, kColors, &battery);
+  // State 18: the frame carries the header row, the link word in it.
+  auto frame = [&](Canvas& c, int link, const PpBatteryView* battery) {
+    const char* word = link == PP_STATUS_CONNECTED ? "CONNECTED" : (link == PP_STATUS_DISCONNECTED ? "NO PHONE" : "WAITING");
+    uint16_t color = link == PP_STATUS_CONNECTED ? kGood : (link == PP_STATUS_DISCONNECTED ? kBad : kColors.fg);
+    ppStatusDrawTallFrame(c, w, h, "TRAVIS 1/3", word, color, battery, kColors);
   };
-  {
+  struct Still {
+    const char* name;
+    int link;
+    bool countdown;
+    uint32_t secs;
+    uint16_t caught, fled, spun;
+    const char* event;
+    uint16_t eventColor;
+    const char* condition;
+  };
+  const Still stills[] = {
+      {"t147_status_waiting", PP_STATUS_WAITING, false, 0, 0, 0, 0, "", kColors.dim, nullptr},
+      {"t147_status_connected", PP_STATUS_CONNECTED, false, 0, 12, 3, 8, "spun", 0x07FF, nullptr},
+      {"t147_status_disconnected", PP_STATUS_DISCONNECTED, true, 299, 12, 3, 8, "", kColors.dim, nullptr},
+      {"t147_status_caught", PP_STATUS_CONNECTED, false, 0, 120, 30, 457, "caught!", kGood, nullptr},
+      {"t147_status_big_counts", PP_STATUS_CONNECTED, false, 0, 9999, 10000, 65535, "fled", kBad, nullptr},
+      {"t147_status_bag_full", PP_STATUS_CONNECTED, false, 0, 12, 3, 8, "stop passed", kColors.dim, "BAG FULL?"},
+      {"t147_status_box_full", PP_STATUS_CONNECTED, false, 0, 12, 3, 8, "POKEMON FULL", kBad, "BOX FULL"},
+      {"t147_status_reset_pair", PP_STATUS_WAITING, false, 0, 0, 0, 0, "RESET - pair in GO", kBad, nullptr},
+  };
+  for (const Still& s : stills) {
     Canvas c(w, h);
-    frame(c, "ABCDEFG", kBattery);
-    ppStatusDrawLines(c, w, h, PP_STATUS_WAITING, false, 0, 0, 0, 0, "", kColors.dim, kColors);
-    saveTall(c, "t147_status_waiting");
+    frame(c, s.link, &kBattery);
+    ppStatusDrawLines(c, w, h, s.link, s.countdown, s.secs, s.caught, s.fled, s.spun, s.event, s.eventColor, kColors,
+                      s.condition);
+    saveTall(c, s.name);
   }
   {
-    Canvas c(w, h);
-    frame(c, "ABCD", kBattery);
-    ppStatusDrawLines(c, w, h, PP_STATUS_CONNECTED, false, 0, 12, 3, 457, "caught!", kGood, kColors);
-    saveTall(c, "t147_status_connected");
-  }
-  {
-    Canvas c(w, h);
-    frame(c, "ABCDEFGHIJ", kBattery);
-    ppStatusDrawLines(c, w, h, PP_STATUS_DISCONNECTED, false, 0, 120, 30, 8, "spun", kColors.fg, kColors);
-    saveTall(c, "t147_status_disconnected");
-  }
-  {
-    Canvas c(w, h);
-    frame(c, "ABCDEFG", kBattery);
-    ppStatusDrawLines(c, w, h, PP_STATUS_DISCONNECTED, true, 272, 999, 999, 999, "fled", kColors.fg, kColors);
-    Canvas redraw = c;
-    saveTall(c, "t147_status_countdown");
     // The countdown redraws itself alone each second.
-    ppStatusDrawCountdown(redraw, w, h, 3599, kColors);
-    saveTall(redraw, "t147_status_countdown_redraw");
-  }
-  {
     Canvas c(w, h);
-    frame(c, "ABCDEFG", kBattery);
-    ppStatusDrawLines(c, w, h, PP_STATUS_CONNECTED, false, 0, 65535, 65535, 65535, "POKEMON FULL", kBad, kColors);
-    saveTall(c, "t147_status_warning");
-  }
-  {
-    Canvas c(w, h);
-    frame(c, "ABCDEFG", kBattery);
-    ppStatusDrawLines(c, w, h, PP_STATUS_WAITING, false, 0, 0, 0, 0, "RESET - pair in GO", kBad, kColors);
-    saveTall(c, "t147_status_warning_long");
+    frame(c, PP_STATUS_DISCONNECTED, &kBattery);
+    ppStatusDrawLines(c, w, h, PP_STATUS_DISCONNECTED, true, 600, 12, 3, 8, "", kColors.dim, kColors);
+    ppStatusDrawCountdown(c, w, h, 59, kColors);
+    saveTall(c, "t147_status_countdown_redraw");
   }
   for (uint32_t held : {0u, 2500u, 5000u}) {
     Canvas c(w, h);
-    frame(c, "ABCDEFG", kBattery);
-    ppStatusDrawLines(c, w, h, PP_STATUS_CONNECTED, false, 0, 12, 3, 457, "", kColors.dim, kColors);
+    frame(c, PP_STATUS_CONNECTED, &kBattery);
+    ppStatusDrawLines(c, w, h, PP_STATUS_CONNECTED, false, 0, 12, 3, 8, "", kColors.dim, kColors);
     ppStatusDrawResetHold(c, w, h, ppStatusLinesTop(w, h), ppStatusLinesHeight(w, h), held, 5000, true, kColors);
     saveTall(c, "t147_status_reset_" + std::to_string(held));
   }
@@ -2241,29 +2246,32 @@ void renderT147Status() {
   }
   {
     Canvas c(w, h);
-    frame(c, "ABCDEFG", {true, 10, false});
-    ppStatusDrawLines(c, w, h, PP_STATUS_CONNECTED, false, 0, 12, 3, 457, "", kColors.dim, kColors);
-    saveTall(c, "t147_status_battery_10");
+    ppStatusDrawBoot(c, w, h, "10.10.10", kColors);
+    saveTall(c, "t147_boot");
   }
-  {
+  const PpBatteryView low = {true, 10, false};
+  const PpBatteryView charging = {true, 45, true};
+  const char* const batteryNames[2] = {"t147_status_battery_10", "t147_status_charging"};
+  const PpBatteryView* const batteries[2] = {&low, &charging};
+  for (int i = 0; i < 2; ++i) {
     Canvas c(w, h);
-    frame(c, "ABCDEFG", {true, 45, true});
-    ppStatusDrawLines(c, w, h, PP_STATUS_CONNECTED, false, 0, 12, 3, 457, "", kColors.dim, kColors);
-    saveTall(c, "t147_status_charging");
+    frame(c, PP_STATUS_CONNECTED, batteries[i]);
+    ppStatusDrawLines(c, w, h, PP_STATUS_CONNECTED, false, 0, 12, 3, 8, "", kColors.dim, kColors);
+    saveTall(c, batteryNames[i]);
   }
   {
     // No battery view: no icon.
     Canvas c(w, h);
-    ppStatusDrawFrame(c, w, h, header, "ABCDEFG", kColors);
-    ppStatusDrawLines(c, w, h, PP_STATUS_CONNECTED, false, 0, 12, 3, 457, "", kColors.dim, kColors);
+    frame(c, PP_STATUS_CONNECTED, nullptr);
+    ppStatusDrawLines(c, w, h, PP_STATUS_CONNECTED, false, 0, 12, 3, 8, "", kColors.dim, kColors);
     saveTall(c, "t147_status_no_battery");
   }
   // The band the display presents after a lines redraw holds every lines pixel.
   {
     Canvas a(w, h);
-    frame(a, "ABCDEFG", kBattery);
+    frame(a, PP_STATUS_DISCONNECTED, &kBattery);
     Canvas b = a;
-    ppStatusDrawLines(b, w, h, PP_STATUS_DISCONNECTED, true, 272, 999, 999, 999, "POKEMON FULL", kBad, kColors);
+    ppStatusDrawLines(b, w, h, PP_STATUS_DISCONNECTED, true, 272, 999, 999, 999, "POKEMON FULL", kBad, kColors, "BOX FULL");
     int16_t top = ppStatusLinesTop(w, h);
     int16_t bottom = static_cast<int16_t>(top + ppStatusLinesHeight(w, h));
     int outside = 0;

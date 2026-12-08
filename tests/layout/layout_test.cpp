@@ -280,7 +280,7 @@ static void testTallTextSize()
   CHECK(ppTallTextSize("", 160, 80, 4) == 4);
 }
 
-// The tall text status screen (PokeGachi off).
+// The tall text status screen (PokeGachi off), state 18.
 static void testStatusLayout()
 {
   PpStatusTallLayout S;
@@ -288,10 +288,18 @@ static void testStatusLayout()
   CHECK(!ppStatusTallScreen(240, 200, S));
   CHECK(ppStatusTallScreen(kW, kH, S));
   CHECK(!ppStatusTallLayout(172, 150, kM, S));
-  CHECK(ppStatusTallLayout(kW, kH, 10, S));
+  CHECK(!ppStatusTallLayout(kW, kH, 12, S));   // CAUGHT and four digits no longer fit side by side
   CHECK(ppStatusTallLayout(kW, kH, kM, S));
-  const PpRect parts[] = {S.header, S.battery, S.name, S.link, S.sleepWord, S.sleepTime, S.counters, S.event,
-                          S.hintsTop, S.hintsBottom};
+  // The board's numbers.
+  CHECK(S.link.x == 10 && S.link.y == 32 && S.link.w == 152);
+  CHECK(S.label[0].y == 66 && S.label[1].y == 106 && S.label[2].y == 146);
+  CHECK(S.count[0].x + S.count[0].w == 162);
+  CHECK(S.divider.y == 188 && S.caption.y == 198 && S.event.y == 210 && S.condition.y == 262);
+  PpGachiTallLayout home;
+  CHECK(ppGachiTallLayout(kW, kH, kM, home));
+  CHECK(S.header.y == home.header.y && S.hints.y == home.hintRow.y);
+  const PpRect parts[] = {S.header, S.link,  S.label[0], S.count[0], S.label[1], S.count[1], S.label[2],
+                          S.count[2], S.divider, S.caption, S.event, S.condition, S.hints};
   const int n = static_cast<int>(sizeof(parts) / sizeof(parts[0]));
   for (int i = 0; i < n; ++i) {
     CHECK(inside(parts[i], kW, kH, kM));
@@ -301,39 +309,35 @@ static void testStatusLayout()
       }
       CHECK(!overlap(parts[i], parts[j]));
     }
+    // The band holds everything ppStatusDrawLines redraws, and nothing of the frame.
+    bool frame = i == 0 || i == n - 1;
+    CHECK(frame ? !overlap(S.band, parts[i]) : contains(S.band, parts[i]));
   }
-  // The band holds what ppStatusDrawLines redraws, and nothing of the frame.
-  CHECK(inside(S.band, kW, kH, kM));
-  CHECK(contains(S.band, S.link) && contains(S.band, S.sleepWord) && contains(S.band, S.sleepTime));
-  CHECK(contains(S.band, S.counters) && contains(S.band, S.event));
-  CHECK(!overlap(S.band, S.header) && !overlap(S.band, S.battery) && !overlap(S.band, S.name));
-  CHECK(!overlap(S.band, S.hintsTop) && !overlap(S.band, S.hintsBottom));
-  // Heights for the text sizes drawn.
-  CHECK(S.header.h >= 8 * PP_STATUS_TALL_HEADER_SIZE);
-  CHECK(S.link.h >= 8 * PP_STATUS_TALL_LINK_SIZE);
-  CHECK(S.sleepWord.h >= 8 * PP_STATUS_TALL_SLEEP_SIZE && S.sleepTime.h >= 8 * PP_STATUS_TALL_SLEEP_SIZE);
-  CHECK(S.counters.h >= 8 * PP_STATUS_TALL_COUNTERS_SIZE);
-  CHECK(S.event.h >= 8 * PP_STATUS_TALL_EVENT_SIZE);
-  CHECK(S.hintsTop.h >= 8 * PP_STATUS_TALL_HINT_SIZE && S.hintsBottom.h >= 8 * PP_STATUS_TALL_HINT_SIZE);
-  CHECK(S.battery.w >= PP_GACHI_BATTERY_ICON_W && S.battery.h >= PP_GACHI_BATTERY_ICON_H);
-  // The longest texts fit their rects.
-  CHECK(ppGachiTextW("PGP+ CLONE  10/10", PP_STATUS_TALL_HEADER_SIZE) <= S.header.w);
-  CHECK(ppGachiTextW("DISCONNECTED", PP_STATUS_TALL_LINK_SIZE) <= S.link.w);
-  CHECK(ppGachiTextW("sleep in", PP_STATUS_TALL_SLEEP_SIZE) <= S.sleepWord.w);
-  CHECK(ppGachiTextW("59:59", PP_STATUS_TALL_SLEEP_SIZE) <= S.sleepTime.w);
-  CHECK(ppGachiTextW("POKEMON FULL", PP_STATUS_TALL_EVENT_SIZE) <= S.event.w);
-  CHECK(ppTallTextSize("RESET - pair in GO", S.event.w, S.event.h, PP_STATUS_TALL_EVENT_SIZE) == 1);
-  CHECK(ppGachiTextW("RESET - pair in GO", 1) <= S.event.w);
-  char buf[40];
-  ppGachiCountersText(buf, sizeof(buf), 65535, 65535, 65535,
-                      static_cast<int16_t>(S.counters.w / ppGachiCharW(PP_STATUS_TALL_COUNTERS_SIZE)));
-  CHECK(ppGachiTextW(buf, PP_STATUS_TALL_COUNTERS_SIZE) <= S.counters.w);
-  // Two hints share the upper line with a gap; the third is under them.
-  CHECK(ppGachiTextW("A hold: reset", PP_STATUS_TALL_HINT_SIZE) + ppGachiCharW(PP_STATUS_TALL_HINT_SIZE) +
-            ppGachiTextW("B: wake", PP_STATUS_TALL_HINT_SIZE) <= S.hintsTop.w);
-  CHECK(ppGachiTextW("A+B: menu", PP_STATUS_TALL_HINT_SIZE) <= S.hintsBottom.w);
-  // The three hints in one line would not fit: that is why there are two.
-  CHECK(ppGachiTextW("A hold: reset  A+B: menu  B: wake", PP_STATUS_TALL_HINT_SIZE) > S.hintsTop.w);
+  // The texts fit at their sizes.
+  CHECK(ppGachiTextW("CONNECTED", PP_STATUS_TALL_LINK_SIZE) <= S.link.w);
+  CHECK(ppGachiTextW("CAUGHT", PP_STATUS_TALL_LABEL_SIZE) <= S.label[0].w);
+  CHECK(ppGachiTextW("9999", PP_STATUS_TALL_COUNT_SIZE) <= S.count[0].w);
+  CHECK(ppGachiTextW("65535", PP_STATUS_TALL_LABEL_SIZE) <= S.count[0].w);
+  CHECK(S.count[0].h >= 8 * PP_STATUS_TALL_COUNT_SIZE);
+  CHECK(ppGachiTextW("SPUN A STOP", PP_STATUS_TALL_EVENT_SIZE) <= S.event.w);
+  CHECK(ppGachiTextW("OFF IN 59:59", PP_STATUS_TALL_CONDITION_SIZE) <= S.condition.w);
+  CHECK(ppGachiTextW("A hold:reset", PP_STATUS_TALL_HINT_SIZE) + ppGachiCharW(1) +
+            ppGachiTextW("A+B:menu", PP_STATUS_TALL_HINT_SIZE) <= S.hints.w);
+}
+
+// The LAST line's words.
+static void testStatusEventText()
+{
+  CHECK(std::strcmp(ppStatusEventText("caught!", false), "CAUGHT ONE") == 0);
+  CHECK(std::strcmp(ppStatusEventText("fled", false), "ONE FLED") == 0);
+  CHECK(std::strcmp(ppStatusEventText("spun", false), "SPUN A STOP") == 0);
+  CHECK(std::strcmp(ppStatusEventText("stop passed", false), "NO SPIN") == 0);
+  CHECK(std::strcmp(ppStatusEventText("spin failed", false), "NO SPIN") == 0);
+  CHECK(std::strcmp(ppStatusEventText("POKEMON FULL", false), "BOX FULL") == 0);
+  CHECK(std::strcmp(ppStatusEventText("NO BALLS", false), "NO BALLS") == 0);
+  CHECK(std::strcmp(ppStatusEventText("", true), "PHONE LOST") == 0);
+  CHECK(std::strcmp(ppStatusEventText("", false), "") == 0);
+  CHECK(std::strcmp(ppStatusEventText(nullptr, false), "") == 0);
 }
 
 // What can act, by state (boards 1 to 6).
@@ -614,6 +618,7 @@ int main()
   testWords();
   testPress();
   testConditions();
+  testStatusEventText();
   testCountdownText();
   testBattleLayout();
   if (failures == 0) {

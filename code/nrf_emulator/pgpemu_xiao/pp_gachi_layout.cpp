@@ -294,50 +294,36 @@ uint8_t ppGachiBattleZones(const PpGachiBattleLayout& layout, PpTouchZone out[PP
 
 bool ppStatusTallLayout(int16_t w, int16_t h, int16_t margin, PpStatusTallLayout& out)
 {
-  static constexpr int16_t kNameH = 80;        // the name's area: size 6 with room around it
-  static constexpr int16_t kSleepLineGap = 4;  // between "sleep in" and the time
-  const int16_t x0 = margin;
+  // State 18. The header and hint rows are the home screen's; the rest is the board's
+  // numbers from the margin (6 px on the board).
+  PpGachiTallLayout home;
+  if (!ppGachiTallLayout(w, h, margin, home)) {
+    return false;
+  }
+  static constexpr int16_t kInset = 4;   // text sits this far in from the margin
+  const int16_t x0 = static_cast<int16_t>(margin + kInset);
+  const int16_t innerW = static_cast<int16_t>(w - 2 * x0);
   const int16_t y0 = margin;
-  const int16_t innerW = static_cast<int16_t>(w - 2 * margin);
-  const int16_t bottom = static_cast<int16_t>(h - margin);
-  if (margin < 0 || innerW < ppGachiTextW("DISCONNECTED", PP_STATUS_TALL_LINK_SIZE)) {
+  if (innerW < ppGachiTextW("CAUGHT", PP_STATUS_TALL_LABEL_SIZE) + kInset + ppGachiTextW("9999", PP_STATUS_TALL_COUNT_SIZE)) {
     return false;
   }
-
-  const int16_t headerH = lineH(PP_STATUS_TALL_HEADER_SIZE);
-  out.battery = rect(static_cast<int16_t>(x0 + innerW - PP_GACHI_BATTERY_ICON_W), y0, PP_GACHI_BATTERY_ICON_W,
-                     PP_GACHI_BATTERY_ICON_H);
-  out.header = rect(x0, y0, static_cast<int16_t>(innerW - PP_GACHI_BATTERY_ICON_W - kGap), headerH);
-  out.name = rect(x0, static_cast<int16_t>(y0 + headerH + kGap), innerW, kNameH);
-
-  // From the bottom up: the two hint lines.
-  const int16_t hintH = lineH(PP_STATUS_TALL_HINT_SIZE);
-  out.hintsBottom = rect(x0, static_cast<int16_t>(bottom - hintH), innerW, hintH);
-  out.hintsTop = rect(x0, static_cast<int16_t>(out.hintsBottom.y - kGap - hintH), innerW, hintH);
-
-  // The band between the name and the hints, its five blocks spread evenly in it.
-  const int16_t bandY = static_cast<int16_t>(out.name.y + out.name.h + kGap);
-  out.band = rect(x0, bandY, innerW, static_cast<int16_t>(out.hintsTop.y - kGap - bandY));
-  const int16_t linkH = lineH(PP_STATUS_TALL_LINK_SIZE);
-  const int16_t sleepH = lineH(PP_STATUS_TALL_SLEEP_SIZE);
-  const int16_t countersH = lineH(PP_STATUS_TALL_COUNTERS_SIZE);
-  const int16_t eventH = lineH(PP_STATUS_TALL_EVENT_SIZE);
-  const int16_t content = static_cast<int16_t>(linkH + 2 * sleepH + kSleepLineGap + countersH + eventH);
-  const int16_t gap = static_cast<int16_t>((out.band.h - content) / 5);
-  if (gap < 2) {
-    return false;
+  out.header = home.header;
+  out.hints = home.hintRow;
+  out.band = rect(0, static_cast<int16_t>(home.header.y + home.header.h), w,
+                  static_cast<int16_t>(home.hintRow.y - 2 - home.header.y - home.header.h));
+  out.link = rect(x0, static_cast<int16_t>(y0 + 26), innerW, lineH(PP_STATUS_TALL_LINK_SIZE));
+  const int16_t countW = ppGachiTextW("9999", PP_STATUS_TALL_COUNT_SIZE);
+  for (uint8_t i = 0; i < PP_STATUS_TALL_COUNTS; ++i) {
+    int16_t y = static_cast<int16_t>(y0 + 60 + 40 * i);
+    out.count[i] = rect(static_cast<int16_t>(x0 + innerW - countW), y, countW, 24);
+    out.label[i] = rect(x0, y, static_cast<int16_t>(innerW - countW - kInset), 24);
   }
-  int16_t y = static_cast<int16_t>(bandY + gap);
-  out.link = rect(x0, y, innerW, linkH);
-  y = static_cast<int16_t>(y + linkH + gap);
-  out.sleepWord = rect(x0, y, innerW, sleepH);
-  y = static_cast<int16_t>(y + sleepH + kSleepLineGap);
-  out.sleepTime = rect(x0, y, innerW, sleepH);
-  y = static_cast<int16_t>(y + sleepH + gap);
-  out.counters = rect(x0, y, innerW, countersH);
-  y = static_cast<int16_t>(y + countersH + gap);
-  out.event = rect(x0, y, innerW, eventH);
-  return true;
+  out.divider = rect(x0, static_cast<int16_t>(y0 + 182), innerW, 1);
+  out.caption = rect(x0, static_cast<int16_t>(y0 + 192), innerW, lineH(PP_STATUS_TALL_CAPTION_SIZE));
+  out.event = rect(x0, static_cast<int16_t>(y0 + 204), innerW, lineH(PP_STATUS_TALL_EVENT_SIZE));
+  out.condition = rect(x0, static_cast<int16_t>(y0 + 256), innerW, lineH(PP_STATUS_TALL_CONDITION_SIZE));
+  // Everything between the header and the hints, or the screen is too short.
+  return out.condition.y + out.condition.h <= out.band.y + out.band.h;
 }
 
 bool ppStatusTallScreen(int16_t w, int16_t h, PpStatusTallLayout& out)
