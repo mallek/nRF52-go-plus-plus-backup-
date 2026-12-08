@@ -30,6 +30,11 @@ enum PpAnimRole : uint8_t {
   PP_ROLE_WAKE,
   PP_ROLE_WAIT,     // stopped by a sign
   PP_ROLE_EVOLVE,   // kept in the art; nothing asks for it yet
+  // The catch streak's ladder. Exact lists: nothing drawn from behind.
+  PP_ROLE_CHEER,    // a small yes
+  PP_ROLE_SHOWOFF,  // showing off
+  PP_ROLE_BIG,      // the big one
+  PP_ROLE_SAD_BIG,  // a long sad, for a long streak lost
   PP_ROLE_COUNT,
   PP_ROLE_NONE = 0xFF
 };

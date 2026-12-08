@@ -254,6 +254,27 @@ static void testPools() {
 
 static PpRich rich;   // 19 KB: not on the stack
 
+// The streak ladder's roles are exact lists: a show-off or a big one is never an animation
+// drawn from behind.
+static void testLadderRoles() {
+  std::vector<TestAnim> anims = {
+    {"Idle", 8, 2, 20, 26, 10, 26}, {"Nod", 1, 2, 20, 26, 10, 26},    {"Pose", 1, 2, 20, 26, 10, 26},
+    {"Rotate", 1, 2, 20, 26, 10, 26}, {"Dance", 1, 2, 20, 26, 10, 26}, {"Trip", 1, 2, 20, 26, 10, 26},
+    {"Cringe", 1, 2, 20, 26, 10, 26}, {"LookUp", 1, 2, 20, 26, 10, 26},
+  };
+  std::vector<uint8_t> f = makeArt("pmd", 1, false, anims);
+  PpArt art;
+  CHECK(ppArtOpen(ppPackMemorySource(f.data(), (uint32_t)f.size()), art) == PP_ART_OK);
+  CHECK(ppArtPoolSize(art, PP_ROLE_CHEER) == 1);
+  CHECK(ppArtPoolSize(art, PP_ROLE_SHOWOFF) == 2);
+  CHECK(ppArtPoolSize(art, PP_ROLE_BIG) == 2);
+  CHECK(ppArtPoolSize(art, PP_ROLE_SAD_BIG) == 1);
+  CHECK(ppArtPoolSize(art, PP_ROLE_SAD) == 2);
+  const uint32_t ladder = (1u << PP_ROLE_CHEER) | (1u << PP_ROLE_SHOWOFF) | (1u << PP_ROLE_BIG) | (1u << PP_ROLE_SAD_BIG);
+  CHECK((art.anim[7].roles & ladder) == 0);       // LookUp
+  CHECK(PP_ROLE_COUNT == 19 && PP_ROLE_EVOLVE == 14);
+}
+
 static void testRich() {
   std::vector<uint8_t> file = makeArt("pmd", 425, false, sampleAnims());
   PpPackSource src = ppPackMemorySource(file.data(), (uint32_t)file.size());
@@ -593,6 +614,7 @@ static void testStoreTrouble() {
 }
 
 int main() {
+  testLadderRoles();
   testOpen();
   testRefusals();
   testPools();
