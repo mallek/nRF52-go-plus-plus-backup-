@@ -39,8 +39,7 @@ void ppGachiBattleFinish(bool won);           // applies the result, asks for a 
 void ppGachiAckArrival();                     // clears arrivalPending, saves
 void ppGachiResetGame();                      // fresh game, saves
 // For testing over serial: makes the pet another creature of the pack, as it is otherwise.
-// False with no pet or an id the pack does not have. Does not ask for a save, but the next
-// save keeps it.
+// False with no pet or an id the pack does not have. Saves at once.
 bool ppGachiDebugSetPet(uint8_t creature, bool shiny);
 
 // Packs. Build order is the order of the generated header.

@@ -307,6 +307,17 @@ Pokemon nearby shows only while the pet is calm. A creature can have its own
 track in `pp_gachi_tracks.cpp`, a row that changes what it does at some steps.
 Without rich art the stage behaves as before.
 
+Serial test commands (115200 baud, one per line), for trying art without
+playing for it: `pet <id> [s]` makes the pet another creature of the active pack
+(`s` for shiny) and saves at once; `art <number> [s]` plays the rich art of that
+number of the pack's art set on the pet, and `art off` goes back to the pet's
+own; `demo` plays a fixed script of about 75 seconds on the home screen (a
+streak of eight, a spin, a flee, a spin from calm, a new streak, the phone going
+away and coming back), the same every run, for a recording. The demo touches
+only the stage: nothing in it reaches the game or the save, the top line reads
+DEMO in place of the identity's name, and `demo off` or leaving the home screen
+ends it. It needs a pet with rich art and Animations on.
+
 A file holds the animations as they were drawn, by name, in every facing the art
 has. What each one is for and how it is timed is in the firmware, in
 `pp_gachi_roles.cpp`: the roles an animation plays, the shortest time a frame

@@ -396,6 +396,7 @@ bool ppGachiDebugSetPet(uint8_t creature, bool shiny)
   }
   session.game.petDex = creature;
   session.game.petShiny = shiny;
+  saveNow();   // at once: the board may be switched off before the next timed save
   return true;
 }
 

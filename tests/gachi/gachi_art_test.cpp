@@ -338,6 +338,24 @@ static void testRich() {
   ppRichShown(rich, PP_ROLE_SLEEP, true);
   CHECK(!ppRichShown(rich, PP_ROLE_NONE, true));
 
+  // The same seed gives the same picks, whatever was picked before: a demo repeats.
+  {
+    char first[PP_ROLE_COUNT][PP_ART_NAME_MAX + 1];
+    ppRichReseed(rich, 0x5EED1234u);
+    for (uint8_t r = 0; r < PP_ROLE_COUNT; ++r) {
+      std::strcpy(first[r], ppRichAnimName(rich, r));
+    }
+    CHECK(std::strcmp(first[PP_ROLE_IDLE], "Idle") == 0);
+    ppRichShown(rich, PP_ROLE_HAPPY, true);
+    ppRichShown(rich, PP_ROLE_IDLE, true);
+    ppRichShown(rich, PP_ROLE_HAPPY, true);
+    ppRichShown(rich, PP_ROLE_IDLE, true);
+    ppRichReseed(rich, 0x5EED1234u);
+    for (uint8_t r = 0; r < PP_ROLE_COUNT; ++r) {
+      CHECK(std::strcmp(first[r], ppRichAnimName(rich, r)) == 0);
+    }
+    CHECK(rich.rng != 0 && rich.stale == 0);
+  }
   // The roles the pet has something for.
   const uint32_t had = ppRichRolesHad(rich);
   for (PpAnimRole r : {PP_ROLE_IDLE, PP_ROLE_WALK, PP_ROLE_JUMP, PP_ROLE_FIDGET, PP_ROLE_HAPPY, PP_ROLE_CHEER}) {

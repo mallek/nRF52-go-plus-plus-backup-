@@ -1,6 +1,7 @@
 #include <Arduino.h>
 
 #include "pp_board.h"
+#include "pp_demo_script.h"
 #include "pp_anim.h"
 #include "pp_anim_logic.h"
 #include "pp_display.h"
@@ -177,6 +178,12 @@ static bool berryPending = false;            // a spin's berry leaves the disk a
 static bool berryHollow = false;
 static uint32_t berryAt = 0;
 static constexpr uint32_t kBerryAfterDiskMs = 480;
+// The scripted demo (serial `demo`): its events drive the stage in place of GO's.
+static bool demoOn = false;
+static bool demoReady = true;                // the demo's own "GO is ready"
+static uint32_t demoStartAt = 0;
+static uint16_t demoNext = 0;
+static uint8_t demoWant = 0;                 // asked over serial: 1 start, 2 stop
 static bool feedFlashOn = false;
 static uint32_t feedFlashUntil = 0;
 static bool tallScreen();
@@ -356,6 +363,10 @@ static uint32_t sleepSecondsLeft(uint32_t now)
 // One place returns each text, so the pointer tells which word is meant.
 static const char* gachiLinkWord(uint16_t& color)
 {
+  if (demoOn) {
+    color = demoReady ? kGood : kBad;
+    return demoReady ? "CONNECTED" : "NO PHONE";
+  }
   if (connected) {
     color = kGood;
     return "CONNECTED";
@@ -426,7 +437,7 @@ static PpStageSign stageSignWanted()
 
 static PpStageBase stageBaseWanted()
 {
-  return ppStageBaseFor(ppGachiState().hasPet, goReady, stageSignWanted() != PP_SIGN_NONE);
+  return ppStageBaseFor(ppGachiState().hasPet, demoOn ? demoReady : goReady, stageSignWanted() != PP_SIGN_NONE);
 }
 
 // Points the rich art at the pet: the art set and number its pack names for it, and how
@@ -462,6 +473,11 @@ static void wantRichArt(const PpGachiState& st)
 
 bool debugCommand(const char* cmd)
 {
+  if (strcmp(cmd, "demo") == 0 || strcmp(cmd, "demo off") == 0) {
+    // Acted on in the next update, on the display's own clock.
+    demoWant = cmd[4] == 0 ? 1 : 2;
+    return true;
+  }
   const bool pet = strncmp(cmd, "pet ", 4) == 0;
   if (!pet && strncmp(cmd, "art ", 4) != 0) {
     return false;
@@ -641,6 +657,7 @@ static uint8_t frameDex = 0;
 static bool frameShiny = false;
 static PpStageBase frameBase = PP_STAGE_EMPTY;
 static uint8_t frameSign = PP_SIGN_NONE;
+static bool frameDemo = false;
 
 // True when the top line or the stage on screen no longer matches the state,
 // so a lines-only redraw would leave them stale.
@@ -648,7 +665,7 @@ static bool gachiFrameStale()
 {
   uint16_t color = 0;
   const PpGachiState& st = ppGachiState();
-  if (gachiLinkWord(color) != frameLink || st.hasPet != frameHasPet || stageBaseWanted() != frameBase ||
+  if (demoOn != frameDemo || gachiLinkWord(color) != frameLink || st.hasPet != frameHasPet || stageBaseWanted() != frameBase ||
       stageSignWanted() != frameSign) {
     return true;
   }
@@ -680,9 +697,15 @@ static PpGachiHomeLines gachiHomeLines(uint32_t now)
   static char countdown[20];
   static char counts[40];
   PpGachiHomeLines lines;
-  snprintf(top, sizeof(top), "%s %u/%u", ppIdentityName(ppIdentityActive()),
-           static_cast<unsigned>(ppIdentityActive() + 1),
-           static_cast<unsigned>(ppIdentityCount()));
+  // A demo is for a recording: no name on it, and nothing of the real link's troubles.
+  const bool demo = demoOn;
+  if (demo) {
+    snprintf(top, sizeof(top), "DEMO");
+  } else {
+    snprintf(top, sizeof(top), "%s %u/%u", ppIdentityName(ppIdentityActive()),
+             static_cast<unsigned>(ppIdentityActive() + 1),
+             static_cast<unsigned>(ppIdentityCount()));
+  }
   lines.topLeft = top;
   lines.topRight = gachiLinkWord(lines.topRightColor);
   lines.pantryOverride = nullptr;
@@ -690,8 +713,9 @@ static PpGachiHomeLines gachiHomeLines(uint32_t now)
   lines.battery = battery;
 #endif
   bool tall = tallScreen();
-  PpHomeCondition condition = ppHomeConditionShown(homeConditions);
-  if (countdownVisible()) {
+  PpHomeCondition condition = demo ? PP_COND_NONE : ppHomeConditionShown(homeConditions);
+  const bool counting = !demo && countdownVisible();
+  if (counting) {
     uint32_t secs = sleepSecondsLeft(now);
     if (tall) {
       ppHomeCountdownText(countdown, sizeof(countdown), secs);
@@ -705,7 +729,7 @@ static PpGachiHomeLines gachiHomeLines(uint32_t now)
   homeFocus = ppHomeFocusKeep(static_cast<PpHomeCtl>(homeFocus), homeLive());
   lines.focus = homeFocus;
   lines.feedFlash = tall && feedFlashOn;
-  if (tall && countdownVisible()) {
+  if (tall && counting) {
     // Disconnected: the power-off countdown is the red row until the phone is back.
     lines.bottom = countdown;
     lines.bottomColor = kBad;
@@ -714,7 +738,7 @@ static PpGachiHomeLines gachiHomeLines(uint32_t now)
     lines.bottom = ppHomeConditionText(condition);
     lines.bottomColor = kBad;
     lines.bottomIsCondition = true;
-  } else if (lastEventWarns && lastEvent[0] != '\0') {
+  } else if (!demo && lastEventWarns && lastEvent[0] != '\0') {
     lines.bottom = lastEvent;
     lines.bottomColor = lastEventColor;
     lines.bottomIsCondition = true;
@@ -754,6 +778,7 @@ static void drawStatusFrame()
     presentAll();
     stagePosedAt = now;
     frameLink = lines.topRight;
+    frameDemo = demoOn;
     frameHasPet = st.hasPet;
     frameDex = st.petDex;
     frameShiny = st.petShiny;
@@ -2179,6 +2204,7 @@ static bool batteryChanged()
 }  // namespace
 
 static void directorTick(uint32_t now);
+static void demoTick(uint32_t now);
 
 void ppDisplayBegin()
 {
@@ -2357,6 +2383,7 @@ void ppDisplayUpdate()
     statusDirty = true;
   }
   // A burst that has gone quiet gets one reaction to how it went (tall screen).
+  demoTick(now);
   if (tallScreen() && started && ppGachiEnabled() && ppRichArtOn()) {
     directorTick(now);
   } else if (tallScreen() && started && ppGachiEnabled() && mode == MODE_STATUS) {
@@ -2503,14 +2530,13 @@ static void applyCue(const PpCue& cue, uint32_t now)
   applyStance(now);
 }
 
-static void directorEvent(PpFeedbackEvent event, uint32_t now)
+static void directorEvent(PpFeedbackEvent event, bool berry, uint32_t now)
 {
   if (marksVisible() && (event == PP_FEEDBACK_SPIN_FAILED || event == PP_FEEDBACK_STOP_PASSED)) {
     // The stop gave nothing: turned down, or the bag is full.
     ppStageMark(stage, PP_MARK_SPIN_DOWN, now);
   }
   const uint8_t flags = applyStance(now);
-  const bool berry = ppGachiLastGrant() == PP_GACHI_GRANT_BERRY;
   applyCue(ppDirectorOnEvent(director, event, berry, directorVisible(), flags, now), now);
 }
 
@@ -2530,13 +2556,105 @@ static void directorTick(uint32_t now)
   }
 }
 
+// ---- the scripted demo ----
+
+static void demoStop(uint32_t now, const char* why)
+{
+  demoOn = false;
+  berryPending = false;
+  ppDirectorReset(director);
+  syncStage(now);          // back to what GO says
+  applyStance(now);
+  statusDirty = true;
+  Serial.print("Demo: ");
+  Serial.println(why);
+}
+
+static void demoStart(uint32_t now)
+{
+  const PpGachiState& st = ppGachiState();
+  if (!started || !tallScreen() || !ppGachiEnabled() || mode != MODE_STATUS || anim.kind != PP_ANIM_NONE ||
+      !st.hasPet || st.arrivalPending || !ppRichArtOn() || !ppSettings().animations ||
+      stage.moment != PP_MOMENT_NONE) {
+    Serial.println("Demo: needs the home screen, Animations on and a pet with rich art");
+    return;
+  }
+  // The same start every run: a fresh stage and the same dice for it and for the art.
+  ppStageInit(stage, now);
+  stage.rng = PP_DEMO_SEED;
+  ppRichArtReseed(PP_DEMO_SEED);
+  ppRichArtTimings(stageTimings);
+  ppDirectorReset(director);
+  berryPending = false;
+  demoOn = true;
+  demoReady = true;
+  demoStartAt = now;
+  demoNext = 0;
+  syncStage(now);
+  applyStance(now);
+  statusDirty = true;
+  Serial.println("Demo: started");
+}
+
+// Every update: starts or stops the demo as asked, keeps the screen lit and plays the
+// script's events that are due. They go to the stage only, never to the game.
+static void demoTick(uint32_t now)
+{
+  const uint8_t want = demoWant;
+  demoWant = 0;
+  if (want == 1) {
+    demoStart(now);
+  } else if (want == 2) {
+    if (demoOn) {
+      demoStop(now, "stopped");
+    } else {
+      Serial.println("Demo: not running");
+    }
+  }
+  if (!demoOn) {
+    return;
+  }
+  if (mode != MODE_STATUS || !ppRichArtOn()) {
+    demoStop(now, "stopped (left the home screen)");
+    return;
+  }
+  touchBacklight(now, 3000);
+  while (demoOn && static_cast<uint32_t>(now - demoStartAt) >= ppDemoStepAt(demoNext).atMs) {
+    const PpDemoStep& step = ppDemoStepAt(demoNext);
+    ++demoNext;
+    switch (step.event) {
+      case PP_FEEDBACK_NONE: {
+        demoStop(now, "done");
+        break;
+      }
+      case PP_FEEDBACK_DISCONNECTED: {
+        demoReady = false;
+        directorEvent(step.event, false, now);
+        syncStage(now);
+        statusDirty = true;
+        break;
+      }
+      case PP_FEEDBACK_READY: {
+        demoReady = true;
+        syncStage(now);
+        statusDirty = true;
+        break;
+      }
+      default: {
+        directorEvent(step.event, step.berry, now);
+        break;
+      }
+    }
+  }
+}
+
 // Tall screen: every catch, flee and spin gets a small mark while the pet keeps walking.
 // A full-body reaction (hearts, the "!" bubble) plays at most once per cooldown. A dark
 // screen stays dark; the catches still count toward the reaction when it is next lit.
 static void tallEvent(PpFeedbackEvent event, uint32_t now)
 {
   if (ppRichArtOn()) {
-    directorEvent(event, now);
+    directorEvent(event, ppGachiLastGrant() == PP_GACHI_GRANT_BERRY, now);
     return;
   }
   if (marksVisible()) {
@@ -2689,13 +2807,17 @@ void ppDisplayOnEvent(PpFeedbackEvent event)
   }
   // The pet's base state follows every event, on screen or not.
   syncStage(millis());
+  if (demoOn) {
+    // The demo owns the stage: what GO does meanwhile is counted above and not shown.
+    return;
+  }
   if (started && tallScreen() && ppGachiEnabled() && tallMarkEvent(event)) {
     tallEvent(event, millis());
     return;
   }
   if (started && tallScreen() && ppGachiEnabled() && ppRichArtOn() && event == PP_FEEDBACK_DISCONNECTED) {
     // The streak ends with the link, quietly.
-    directorEvent(event, millis());
+    directorEvent(event, false, millis());
   }
   // The menu, a PokeGachi card or a battle is never drawn over: the counts
   // above are kept and the home screen shows them when it comes back. A pet

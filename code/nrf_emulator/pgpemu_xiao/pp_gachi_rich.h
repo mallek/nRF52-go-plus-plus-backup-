@@ -49,6 +49,9 @@ const PpGachiSprite* ppRichSprite(const PpRich& r);
 // the ground. nullptr when off.
 const uint8_t* ppRichLift(const PpRich& r);
 const char* ppRichAnimName(const PpRich& r, uint8_t role);   // "" when none
+// Starts the picks over from `seed`: every role gets the animation that seed gives it,
+// whatever it had. For a run that must repeat. The caller refills its timing table.
+void ppRichReseed(PpRich& r, uint32_t seed);
 // The roles the pet has an animation for: bit n is PpAnimRole n. 0 when off.
 uint32_t ppRichRolesHad(const PpRich& r);
 // Makes `name` the role's animation when the pet has it in that role and the role is not

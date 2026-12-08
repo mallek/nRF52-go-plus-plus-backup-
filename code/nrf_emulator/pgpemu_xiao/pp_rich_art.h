@@ -34,6 +34,9 @@ const uint8_t* ppRichArtLift();
 bool ppRichArtOn();
 uint32_t ppRichArtRolesHad();
 bool ppRichArtPrefer(uint8_t role, const char* name);
+// Starts the animation picks over from a seed (a run that must repeat). The caller refills
+// its stage timings.
+void ppRichArtReseed(uint32_t seed);
 // Around System OFF: the chip into its deep power-down, and back if the sleep failed.
 void ppRichArtPowerDown();
 void ppRichArtResume();

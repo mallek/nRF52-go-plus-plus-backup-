@@ -328,6 +328,11 @@ bool ppRichArtPrefer(uint8_t role, const char* name)
   return ppRichPrefer(rich, static_cast<PpAnimRole>(role), name);
 }
 
+void ppRichArtReseed(uint32_t seed)
+{
+  ppRichReseed(rich, seed);
+}
+
 void ppRichArtPowerDown()
 {
   if (!begun) {
@@ -395,6 +400,7 @@ bool ppRichArtPrefer(uint8_t, const char*)
 {
   return false;
 }
+void ppRichArtReseed(uint32_t) {}
 void ppRichArtPowerDown() {}
 void ppRichArtResume() {}
 

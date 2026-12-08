@@ -216,3 +216,23 @@ bool ppRichPrefer(PpRich& r, PpAnimRole role, const char* name)
   }
   return false;
 }
+
+void ppRichReseed(PpRich& r, uint32_t seed)
+{
+  if (!r.on) {
+    return;
+  }
+  r.rng = seed != 0 ? seed : 0x9E3779B9u;
+  r.stale = 0;
+  r.cacheAnim = -1;
+  for (uint8_t i = 0; i < PP_ROLE_COUNT; ++i) {
+    const int16_t before = r.current[i];
+    r.current[i] = -1;
+    pick(r, static_cast<PpAnimRole>(i));
+    if (r.current[i] < 0 && before >= 0) {
+      // Never lose a role to a failed read: back to what worked.
+      r.current[i] = before;
+      ppArtReadTimes(r.art, static_cast<uint8_t>(before), r.ms[i], PP_ART_MAX_FRAMES);
+    }
+  }
+}
