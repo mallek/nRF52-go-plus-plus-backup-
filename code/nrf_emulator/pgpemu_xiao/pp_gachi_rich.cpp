@@ -45,21 +45,30 @@ void ppRichInit(PpRich& r)
   r.stale = 0;
   r.cacheAnim = -1;
   r.cacheFacing = 0;
+  for (uint8_t i = 0; i < PP_ART_MAX_FRAMES; ++i) {
+    r.lift[i] = 0;
+  }
   r.view = PpGachiAnim();
   r.sprite = PpGachiSprite();
 }
 
-bool ppRichAttach(PpRich& r, const PpPackSource& src, uint32_t seed)
+bool ppRichAttach(PpRich& r, const PpPackSource& src, uint32_t seed, uint8_t maxReach)
 {
   ppRichInit(r);
   if (ppArtOpen(src, r.art) != PP_ART_OK) {
     return false;
   }
+  ppArtLimitReach(r.art, maxReach);
   r.rng = seed != 0 ? seed : 0x9E3779B9u;
   for (uint8_t i = 0; i < PP_ROLE_COUNT; ++i) {
     pick(r, static_cast<PpAnimRole>(i));
   }
-  r.sprite.dex = r.art.id.creature;
+  if (r.current[PP_ROLE_IDLE] < 0) {
+    // Nothing to stand on: the pack's art is better than half a pet.
+    ppRichInit(r);
+    return false;
+  }
+  r.sprite.dex = 0;
   r.sprite.shiny = r.art.id.shiny;
   r.sprite.palette = r.art.palette;
   r.on = true;
@@ -127,7 +136,8 @@ const PpGachiAnim* ppRichAnim(PpRich& r, uint8_t role, uint8_t facing, bool& mir
   }
   if (r.cacheAnim != index || r.cacheFacing != f) {
     r.cacheAnim = -1;
-    if (!ppArtReadPixels(r.art, static_cast<uint8_t>(index), f, r.pixels, PP_RICH_PIXEL_CAP)) {
+    if (!ppArtReadPixels(r.art, static_cast<uint8_t>(index), f, r.pixels, PP_RICH_PIXEL_CAP) ||
+        !ppArtReadLift(r.art, static_cast<uint8_t>(index), f, r.lift, PP_ART_MAX_FRAMES)) {
       return nullptr;
     }
     r.cacheAnim = index;
@@ -147,6 +157,11 @@ const PpGachiAnim* ppRichAnim(PpRich& r, uint8_t role, uint8_t facing, bool& mir
 const PpGachiSprite* ppRichSprite(const PpRich& r)
 {
   return r.on ? &r.sprite : nullptr;
+}
+
+const uint8_t* ppRichLift(const PpRich& r)
+{
+  return r.on ? r.lift : nullptr;
 }
 
 const char* ppRichAnimName(const PpRich& r, uint8_t role)

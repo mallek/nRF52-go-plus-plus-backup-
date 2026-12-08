@@ -34,6 +34,8 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
 struct PpStageRichArt {
   const PpGachiAnim* (*anim)(uint8_t dex, bool shiny, uint8_t role, uint8_t facing, bool& mirror);
   const PpGachiSprite* (*sprite)();
+  // For what anim last returned: art rows each frame is lowered to stand on the ground.
+  const uint8_t* (*lift)();
 };
 void ppGachiStageSetRichArt(const PpStageRichArt* art);   // nullptr: none (the default)
 

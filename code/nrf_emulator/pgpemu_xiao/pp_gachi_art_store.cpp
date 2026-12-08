@@ -30,7 +30,7 @@ void closeCard(PpArtStore& s)
 
 bool wantsThis(const PpArtStore& s, const PpArtId& id)
 {
-  return id.creature == s.creature && id.shiny == s.shiny && strcmp(id.packId, s.packId) == 0;
+  return id.number == s.number && id.shiny == s.shiny && strcmp(id.set, s.set) == 0;
 }
 
 void finish(PpArtStore& s, PpArtStoreState state, PpArtStoreWhy why = PP_ARTWHY_NOTHING)
@@ -46,7 +46,7 @@ bool openCard(PpArtStore& s)
   if (!s.hasCard || s.card.open == nullptr) {
     return false;
   }
-  if (!s.card.open(s.card.ctx, s.packId, s.creature, s.shiny, s.cardSrc)) {
+  if (!s.card.open(s.card.ctx, s.set, s.number, s.shiny, s.cardSrc)) {
     return false;
   }
   s.cardOpen = true;
@@ -169,20 +169,21 @@ void ppArtStoreInit(PpArtStore& s, const PpArtFlash* flash, const PpArtCard* car
   }
 }
 
-void ppArtStoreWant(PpArtStore& s, const char* packId, uint8_t creature, bool shiny)
+void ppArtStoreWant(PpArtStore& s, const char* set, uint16_t number, bool shiny)
 {
-  if (packId == nullptr || creature == 0) {
+  if (set == nullptr || set[0] == 0) {
     ppArtStoreWantNone(s);
     return;
   }
-  if (s.state != PP_ARTSTORE_OFF && s.creature == creature && s.shiny == shiny && strcmp(s.packId, packId) == 0) {
+  if (s.wanted && s.number == number && s.shiny == shiny && strcmp(s.set, set) == 0) {
     return;
   }
   closeCard(s);
-  strncpy(s.packId, packId, PP_PACK_ID_MAX);
-  s.packId[PP_PACK_ID_MAX] = 0;
-  s.creature = creature;
+  strncpy(s.set, set, PP_ART_SET_MAX);
+  s.set[PP_ART_SET_MAX] = 0;
+  s.number = number;
   s.shiny = shiny;
+  s.wanted = true;
   s.tries = 0;
   s.state = PP_ARTSTORE_START;
 }
@@ -191,8 +192,9 @@ void ppArtStoreWantNone(PpArtStore& s)
 {
   closeCard(s);
   s.state = PP_ARTSTORE_OFF;
-  s.creature = 0;
-  s.packId[0] = 0;
+  s.wanted = false;
+  s.number = 0;
+  s.set[0] = 0;
 }
 
 PpArtStoreState ppArtStoreStep(PpArtStore& s)

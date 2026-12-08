@@ -1,8 +1,11 @@
 #include "pp_gachi_art.h"
 
+#include "pp_gachi_roles.h"
+
 namespace {
 
-constexpr uint16_t kMajor = 1;
+constexpr uint16_t kMajor = 2;
+constexpr uint8_t kTooWide = 0x80;   // in PpArtAnim.flags: taken out by ppArtLimitReach
 
 uint16_t rd16(const uint8_t* b)
 {
@@ -38,6 +41,26 @@ void copyText(char* out, const uint8_t* in, uint8_t max)
   out[n] = 0;
 }
 
+// A role nothing plays goes to the first animation whose rule offers to stand in.
+void fillEmptyPools(PpArt& art)
+{
+  for (uint8_t role = 0; role < PP_ROLE_COUNT; ++role) {
+    bool filled = false;
+    for (uint8_t i = 0; i < art.animCount && !filled; ++i) {
+      filled = ((art.anim[i].roles >> role) & 1u) != 0;
+    }
+    for (uint8_t i = 0; i < art.animCount && !filled; ++i) {
+      const PpAnimRule* rule = ppAnimRule(art.anim[i].name);
+      const PpArtAnim& a = art.anim[i];
+      // Not one the reach limit took out.
+      if (rule != nullptr && ((rule->fallback >> role) & 1u) != 0 && (a.flags & kTooWide) == 0) {
+        art.anim[i].roles |= 1u << role;
+        filled = true;
+      }
+    }
+  }
+}
+
 }  // namespace
 
 void ppArtClear(PpArt& out)
@@ -66,12 +89,12 @@ PpArtError ppArtReadId(const PpPackSource& src, PpArtId& out)
   if (length < PP_ART_HEADER_SIZE || length > src.length || length > PP_ART_MAX_FILE) {
     return PP_ART_BAD_LENGTH;
   }
-  copyText(out.packId, h + 16, PP_PACK_ID_MAX);
-  out.creature = h[24];
-  out.shiny = h[25] != 0;
+  copyText(out.set, h + 16, PP_ART_SET_MAX);
+  out.number = rd16(h + 24);
+  out.shiny = h[26] != 0;
   out.length = length;
   out.crc = rd32(h + 12);
-  if (out.creature == 0 || h[26] == 0 || h[26] > PP_ART_MAX_ANIMS) {
+  if (out.set[0] == 0 || h[27] == 0 || h[27] > PP_ART_MAX_ANIMS) {
     return PP_ART_BAD_LAYOUT;
   }
   return PP_ART_OK;
@@ -79,14 +102,14 @@ PpArtError ppArtReadId(const PpPackSource& src, PpArtId& out)
 
 bool ppArtSameId(const PpArtId& a, const PpArtId& b)
 {
-  if (a.creature != b.creature || a.shiny != b.shiny || a.length != b.length || a.crc != b.crc) {
+  if (a.number != b.number || a.shiny != b.shiny || a.length != b.length || a.crc != b.crc) {
     return false;
   }
-  for (uint8_t i = 0; i <= PP_PACK_ID_MAX; ++i) {
-    if (a.packId[i] != b.packId[i]) {
+  for (uint8_t i = 0; i <= PP_ART_SET_MAX; ++i) {
+    if (a.set[i] != b.set[i]) {
       return false;
     }
-    if (a.packId[i] == 0) {
+    if (a.set[i] == 0) {
       break;
     }
   }
@@ -105,7 +128,7 @@ PpArtError ppArtOpen(const PpPackSource& src, PpArt& out)
   if (!readAt(src, 0, h, sizeof(h))) {
     return PP_ART_READ_FAILED;
   }
-  const uint8_t count = h[26];
+  const uint8_t count = h[27];
   if (!inside(PP_ART_HEADER_SIZE, static_cast<uint64_t>(count) * PP_ART_ANIM_REC, id.length)) {
     return PP_ART_BAD_LAYOUT;
   }
@@ -120,18 +143,21 @@ PpArtError ppArtOpen(const PpPackSource& src, PpArt& out)
     }
     PpArtAnim& a = out.anim[i];
     copyText(a.name, r, PP_ART_NAME_MAX);
-    a.facings = r[12];
-    a.frames = r[13];
-    a.w = r[14];
-    a.h = r[15];
-    a.originX = static_cast<int8_t>(r[16]);
-    a.baseline = r[17];
-    a.roles = rd32(r + 20);
+    a.facings = r[16];
+    a.frames = r[17];
+    a.w = r[18];
+    a.h = r[19];
+    a.originX = static_cast<int8_t>(r[20]);
+    a.baseline = r[21];
+    const PpAnimRule* rule = ppAnimRule(a.name);
+    a.roles = rule != nullptr ? rule->roles : 0;
+    a.holdMs = rule != nullptr ? rule->holdMs : 0;
+    a.flags = rule != nullptr ? rule->flags : 0;
     a.msAt = rd32(r + 24);
     a.pixAt = rd32(r + 28);
     const bool shape = (a.facings == 1 || a.facings == PP_FACING_COUNT) && a.frames >= 1 &&
                        a.frames <= PP_ART_MAX_FRAMES && a.w >= 1 && a.h >= 1;
-    if (!shape || !inside(a.msAt, 2ull * a.frames, id.length) ||
+    if (!shape || !inside(a.msAt, (2ull + a.facings) * a.frames, id.length) ||
         !inside(a.pixAt, static_cast<uint64_t>(ppArtFacingBytes(a)) * a.facings, id.length)) {
       ppArtClear(out);
       return PP_ART_BAD_LAYOUT;
@@ -142,7 +168,25 @@ PpArtError ppArtOpen(const PpPackSource& src, PpArt& out)
   out.id = id;
   out.animCount = count;
   out.ok = true;
+  fillEmptyPools(out);
   return PP_ART_OK;
+}
+
+void ppArtLimitReach(PpArt& art, uint8_t maxReach)
+{
+  if (!art.ok) {
+    return;
+  }
+  for (uint8_t i = 0; i < art.animCount; ++i) {
+    PpArtAnim& a = art.anim[i];
+    const int16_t left = a.originX;
+    const int16_t right = static_cast<int16_t>(a.w - a.originX);
+    if (left > maxReach || right > maxReach) {
+      a.roles = 0;
+      a.flags |= kTooWide;
+    }
+  }
+  fillEmptyPools(art);
 }
 
 void ppArtCrcBegin(PpArtCrc& c, uint32_t length)
@@ -204,9 +248,34 @@ bool ppArtReadTimes(const PpArt& art, uint8_t index, uint16_t* out, uint8_t cap)
     return false;
   }
   for (uint8_t i = 0; i < a.frames; ++i) {
-    out[i] = rd16(raw + 2 * i);
+    uint16_t ms = rd16(raw + 2 * i);
+    if ((a.flags & PP_ANIM_KEEP_TIMES) == 0 && ms < PP_ANIM_MIN_FRAME_MS) {
+      ms = PP_ANIM_MIN_FRAME_MS;
+    }
+    out[i] = ms != 0 ? ms : 1;
   }
+  const uint32_t last = static_cast<uint32_t>(out[a.frames - 1]) + a.holdMs;
+  out[a.frames - 1] = last > 0xFFFFu ? 0xFFFFu : static_cast<uint16_t>(last);
   return true;
+}
+
+bool ppArtReadLift(const PpArt& art, uint8_t index, uint8_t facing, uint8_t* out, uint8_t cap)
+{
+  if (!art.ok || index >= art.animCount || out == nullptr) {
+    return false;
+  }
+  const PpArtAnim& a = art.anim[index];
+  if (a.frames > cap) {
+    return false;
+  }
+  if ((a.flags & PP_ANIM_GROUNDED) == 0) {
+    for (uint8_t i = 0; i < a.frames; ++i) {
+      out[i] = 0;
+    }
+    return true;
+  }
+  const uint8_t f = facing < a.facings ? facing : 0;
+  return readAt(art.src, a.msAt + 2u * a.frames + static_cast<uint32_t>(f) * a.frames, out, a.frames);
 }
 
 bool ppArtReadPixels(const PpArt& art, uint8_t index, uint8_t facing, uint8_t* out, uint32_t cap)

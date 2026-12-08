@@ -262,6 +262,26 @@ static void testRefusesBoundsAndFields() {
   { Fx f; PpPack p; put16(f.b, 6, 7); CHECK(f.openIt(p) == PP_PACK_OK && p.ok && p.creatureCount == 6); }   // minor is ignored
 }
 
+static void testRichArtNumbers() {
+  // A pack can name where its creatures' rich art is on a card: a set and a number each.
+  PpPack rich;
+  CHECK(ppPackOpen(testPackSource(1, "../packs/rich.pgpk"), rich) == PP_PACK_OK);
+  CHECK(std::strcmp(rich.richSet, "pmd") == 0);
+  uint16_t n = 0;
+  CHECK(ppPackRichArt(rich, 1, n) && n == 25);
+  CHECK(ppPackRichArt(rich, 3, n) && n == 1007);
+  CHECK(!ppPackRichArt(rich, 2, n));       // this one has none
+  CHECK(!ppPackRichArt(rich, 0, n));
+  // A pack without the section plays as ever, with no rich art.
+  PpPack plain;
+  CHECK(ppPackOpen(testPackSource(1, "../packs/trio.pgpk"), plain) == PP_PACK_OK);
+  CHECK(plain.richSet[0] == 0);
+  CHECK(!ppPackRichArt(plain, 1, n));
+  PpPack cleared;
+  ppPackClear(cleared);
+  CHECK(!ppPackRichArt(cleared, 1, n));
+}
+
 static void testClearedPackIsSafe() {
   PpPack p;
   ppPackClear(p);
@@ -280,6 +300,7 @@ static void testCrcMatchesZlib() {
 }
 
 int main() {
+  testRichArtNumbers();
   testOpensStandin();
   testSprites();
   testSourceWithoutViews();

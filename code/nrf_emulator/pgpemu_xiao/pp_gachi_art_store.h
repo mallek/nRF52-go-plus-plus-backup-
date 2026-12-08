@@ -22,8 +22,8 @@ struct PpArtFlash {
 
 // Where art files are found by name (the card).
 struct PpArtCard {
-  // Opens the file for a creature. `out` reads it until close or the next open.
-  bool (*open)(void* ctx, const char* packId, uint8_t creature, bool shiny, PpPackSource& out);
+  // Opens the file of an art set's number. `out` reads it until close or the next open.
+  bool (*open)(void* ctx, const char* set, uint16_t number, bool shiny, PpPackSource& out);
   void (*close)(void* ctx);
   void* ctx;
 };
@@ -61,9 +61,10 @@ struct PpArtStore {
   PpArtCard card;
   bool hasCard;
   // what is wanted
-  char packId[PP_PACK_ID_MAX + 1];
-  uint8_t creature;
+  char set[PP_ART_SET_MAX + 1];
+  uint16_t number;
   bool shiny;
+  bool wanted;
   // work in progress
   PpPackSource cardSrc;
   bool cardOpen;
@@ -79,7 +80,7 @@ struct PpArtStore {
 // flash or card may be nullptr (a board without one, or a part that did not start).
 void ppArtStoreInit(PpArtStore& s, const PpArtFlash* flash, const PpArtCard* card);
 // The pet whose art should be on the chip. No change: nothing happens. A change starts over.
-void ppArtStoreWant(PpArtStore& s, const char* packId, uint8_t creature, bool shiny);
+void ppArtStoreWant(PpArtStore& s, const char* set, uint16_t number, bool shiny);
 void ppArtStoreWantNone(PpArtStore& s);
 // One small piece of work. Returns the state after it.
 PpArtStoreState ppArtStoreStep(PpArtStore& s);

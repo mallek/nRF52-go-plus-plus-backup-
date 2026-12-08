@@ -11,9 +11,11 @@
 
 // Once, after the display is up: starts the flash chip and looks for a card.
 void ppRichArtBegin();
-// The pet on the stage (dex 0: none). A change drops the art at once; the new pet's art
-// follows when its file is on the chip.
-void ppRichArtWant(const char* packId, uint8_t dex, bool shiny);
+// The pet on the stage and where its art is: the set and number its pack names, and how
+// far from its centre an animation may reach, in art pixels, at the pack's scale. A
+// creature id of 0 or an empty set: none. A change drops the art at once; the new pet's
+// art follows when its file is on the chip.
+void ppRichArtWant(uint8_t creature, const char* set, uint16_t number, bool shiny, uint8_t maxReach);
 // Every loop pass: a few milliseconds of copying or checking at most. True when the art
 // just became ready, so the caller refills its stage timings.
 bool ppRichArtUpdate();
@@ -25,6 +27,7 @@ bool ppRichArtPosed(uint8_t role, bool quiet);
 // The animation and sprite to draw for a role of this pet, or nullptr: draw the pack's.
 const PpGachiAnim* ppRichArtAnim(uint8_t dex, bool shiny, uint8_t role, uint8_t facing, bool& mirror);
 const PpGachiSprite* ppRichArtSprite();
+const uint8_t* ppRichArtLift();
 // Around System OFF: the chip into its deep power-down, and back if the sleep failed.
 void ppRichArtPowerDown();
 void ppRichArtResume();

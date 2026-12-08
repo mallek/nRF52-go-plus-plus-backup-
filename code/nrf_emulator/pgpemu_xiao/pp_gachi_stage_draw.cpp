@@ -1607,6 +1607,7 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
   // pack's sprite still gives the pet its size and the room it walks in.
   const PpGachiSprite* frameSprite = sprite;
   bool frameMirror = pose.mirror;
+  const uint8_t* frameLift = nullptr;
   if (gRichArt != nullptr && !pose.oldForm && pose.role != PP_ROLE_NONE && anim != nullptr) {
     bool mirror = pose.mirror;
     const PpGachiAnim* richAnim = gRichArt->anim(dex, shiny, pose.role, pose.facing, mirror);
@@ -1615,6 +1616,7 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
       anim = richAnim;
       frameSprite = richSprite;
       frameMirror = mirror;
+      frameLift = gRichArt->lift != nullptr ? gRichArt->lift() : nullptr;
     }
   }
 
@@ -1678,6 +1680,11 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
 
     uint8_t frame = static_cast<uint8_t>(pose.frame % anim->frames);
     int16_t frameGround = pet.groundY;
+    if (frameLift != nullptr && !pose.tipped) {
+      // The art is drawn from above, where a change of pose moves the feet in the frame:
+      // on this side view each frame of a standing animation is set down on the ground.
+      frameGround = static_cast<int16_t>(frameGround + frameLift[frame] * s);
+    }
     if (!pose.tipped) {
       frameGround = static_cast<int16_t>(frameGround + keepInsideShift(*anim, frame, scale, groundY, sw, sh));
     }

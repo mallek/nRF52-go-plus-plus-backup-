@@ -52,9 +52,11 @@ PpRich rich;
 PpArtStoreState loggedState = PP_ARTSTORE_OFF;
 char lastPath[40] = "";     // the last card file asked for, for the log
 bool lastOpened = false;
-char wantPack[PP_PACK_ID_MAX + 1] = "";
-uint8_t wantDex = 0;
+char wantSet[PP_ART_SET_MAX + 1] = "";
+uint16_t wantNumber = 0;
+uint8_t wantCreature = 0;   // the pack's id of the pet, 0 = none
 bool wantShiny = false;
+uint8_t wantReach = 0;
 
 // The QSPI block moves whole words between word-aligned memory and word-aligned chip
 // addresses, and the flash library does not make up for a caller that offers anything
@@ -116,18 +118,18 @@ bool cardRead(void*, uint32_t offset, void* out, uint32_t len)
   return cardFile.read(out, len) == static_cast<int>(len);
 }
 
-// /PGACHI/<PACK ID>/<id>.PGA, with S before the dot for the shiny.
-bool cardOpen(void*, const char* packId, uint8_t creature, bool shiny, PpPackSource& out)
+// /PGACHI/<SET>/<number, four digits>.PGA, with S before the dot for the shiny.
+bool cardOpen(void*, const char* set, uint16_t number, bool shiny, PpPackSource& out)
 {
   char path[40];
-  char folder[PP_PACK_ID_MAX + 1];
+  char folder[PP_ART_SET_MAX + 1];
   size_t n = 0;
-  for (; packId[n] != 0 && n < PP_PACK_ID_MAX; ++n) {
-    char c = packId[n];
+  for (; set[n] != 0 && n < PP_ART_SET_MAX; ++n) {
+    char c = set[n];
     folder[n] = (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
   }
   folder[n] = 0;
-  snprintf(path, sizeof(path), "/PGACHI/%s/%03u%s.PGA", folder, static_cast<unsigned>(creature), shiny ? "S" : "");
+  snprintf(path, sizeof(path), "/PGACHI/%s/%04u%s.PGA", folder, static_cast<unsigned>(number), shiny ? "S" : "");
   strncpy(lastPath, path, sizeof(lastPath) - 1);
   lastOpened = false;
   cardFile.close();
@@ -178,8 +180,8 @@ void startStore()
   ppArtStoreInit(store, flashUp ? &f : nullptr, cardUp ? &c : nullptr);
   loggedState = PP_ARTSTORE_OFF;
   attachTried = false;
-  if (wantDex != 0) {
-    ppArtStoreWant(store, wantPack, wantDex, wantShiny);
+  if (wantCreature != 0) {
+    ppArtStoreWant(store, wantSet, wantNumber, wantShiny);
   }
 }
 
@@ -200,9 +202,9 @@ void logState()
   } else if (store.state == PP_ARTSTORE_NONE) {
     static const char* const kWhy[] = {"", "no flash chip", "no file", "wrong file", "chip copy bad", "copy failed"};
     Serial.print("Rich art: none for ");
-    Serial.print(wantPack);
+    Serial.print(wantSet);
     Serial.print(" ");
-    Serial.print(wantDex);
+    Serial.print(wantNumber);
     Serial.print(wantShiny ? " shiny (" : " (");
     Serial.print(kWhy[store.why]);
     Serial.print(", looked for ");
@@ -234,28 +236,31 @@ void ppRichArtBegin()
   startStore();
 }
 
-void ppRichArtWant(const char* packId, uint8_t dex, bool shiny)
+void ppRichArtWant(uint8_t creature, const char* set, uint16_t number, bool shiny, uint8_t maxReach)
 {
-  if (packId == nullptr) {
-    dex = 0;
-    packId = "";
+  if (set == nullptr || set[0] == 0) {
+    creature = 0;
+    set = "";
   }
-  if (dex == wantDex && shiny == wantShiny && strcmp(packId, wantPack) == 0) {
+  if (creature == wantCreature && number == wantNumber && shiny == wantShiny && maxReach == wantReach &&
+      strcmp(set, wantSet) == 0) {
     return;
   }
-  strncpy(wantPack, packId, PP_PACK_ID_MAX);
-  wantPack[PP_PACK_ID_MAX] = 0;
-  wantDex = dex;
+  strncpy(wantSet, set, PP_ART_SET_MAX);
+  wantSet[PP_ART_SET_MAX] = 0;
+  wantNumber = number;
+  wantCreature = creature;
   wantShiny = shiny;
+  wantReach = maxReach;
   ppRichDetach(rich);
   attachTried = false;
   if (!begun) {
     return;
   }
-  if (dex == 0) {
+  if (creature == 0) {
     ppArtStoreWantNone(store);
   } else {
-    ppArtStoreWant(store, wantPack, dex, shiny);
+    ppArtStoreWant(store, wantSet, number, shiny);
   }
 }
 
@@ -271,7 +276,11 @@ bool ppRichArtUpdate()
   logState();
   if (store.state == PP_ARTSTORE_READY && !rich.on && !attachTried) {
     attachTried = true;
-    return ppRichAttach(rich, ppArtStoreSource(store), micros() | 1u);
+    if (ppRichAttach(rich, ppArtStoreSource(store), micros() | 1u, wantReach)) {
+      return true;
+    }
+    Serial.println("Rich art: the file has nothing this pet can stand on");
+    return false;
   }
   return false;
 }
@@ -288,7 +297,7 @@ bool ppRichArtPosed(uint8_t role, bool quiet)
 
 const PpGachiAnim* ppRichArtAnim(uint8_t dex, bool shiny, uint8_t role, uint8_t facing, bool& mirror)
 {
-  if (!rich.on || rich.art.id.creature != dex || rich.art.id.shiny != shiny) {
+  if (!rich.on || wantCreature != dex || wantShiny != shiny) {
     return nullptr;
   }
   return ppRichAnim(rich, role, facing, mirror);
@@ -297,6 +306,11 @@ const PpGachiAnim* ppRichArtAnim(uint8_t dex, bool shiny, uint8_t role, uint8_t 
 const PpGachiSprite* ppRichArtSprite()
 {
   return ppRichSprite(rich);
+}
+
+const uint8_t* ppRichArtLift()
+{
+  return ppRichLift(rich);
 }
 
 void ppRichArtPowerDown()
@@ -326,7 +340,7 @@ void ppRichArtResume()
 #else
 
 void ppRichArtBegin() {}
-void ppRichArtWant(const char*, uint8_t, bool) {}
+void ppRichArtWant(uint8_t, const char*, uint16_t, bool, uint8_t) {}
 bool ppRichArtUpdate()
 {
   return false;
@@ -347,6 +361,10 @@ const PpGachiAnim* ppRichArtAnim(uint8_t, bool, uint8_t, uint8_t, bool&)
   return nullptr;
 }
 const PpGachiSprite* ppRichArtSprite()
+{
+  return nullptr;
+}
+const uint8_t* ppRichArtLift()
 {
   return nullptr;
 }

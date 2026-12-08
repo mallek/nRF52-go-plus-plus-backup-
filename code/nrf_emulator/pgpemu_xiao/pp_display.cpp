@@ -419,6 +419,23 @@ static PpStageBase stageBaseWanted()
   return ppStageBaseFor(ppGachiState().hasPet, goReady, stageSignWanted() != PP_SIGN_NONE);
 }
 
+// Points the rich art at the pet: the art set and number its pack names for it, and how
+// wide an animation may be at the pack's scale on the tall scene.
+static void wantRichArt(const PpGachiState& st)
+{
+  const PpPack& pack = ppGachiActivePack();
+  uint16_t number = 0;
+  if (!st.hasPet || !ppPackRichArt(pack, st.petDex, number)) {
+    ppRichArtWant(0, nullptr, 0, false, 0);
+    return;
+  }
+  uint8_t scale = ppGachiTallScale(ppGachiSpriteFor(PP_ART_PET, st.petDex, st.petShiny));
+  if (scale == 0) {
+    scale = 1;
+  }
+  ppRichArtWant(st.petDex, pack.richSet, number, st.petShiny, static_cast<uint8_t>(PP_LOC_W / (2 * scale)));
+}
+
 // After every pose: a role that stopped showing gets another of its animations for next
 // time, and the stage's timings follow.
 static void notePose(const PpStagePose& pose)
@@ -450,7 +467,7 @@ static void syncStage(uint32_t now)
     timingsHasPet = st.hasPet;
     timingsDex = st.petDex;
     timingsShiny = st.petShiny;
-    ppRichArtWant(ppGachiActivePack().id, st.hasPet ? st.petDex : 0, st.petShiny);
+    wantRichArt(st);
     ppRichArtTimings(stageTimings);
   }
   bool animations = ppSettings().animations;
@@ -2132,7 +2149,7 @@ void ppDisplayBegin()
   }
 #endif
   Serial.println("Display: up (" PP_BOARD_NAME ")");
-  static const PpStageRichArt kRichArt = {ppRichArtAnim, ppRichArtSprite};
+  static const PpStageRichArt kRichArt = {ppRichArtAnim, ppRichArtSprite, ppRichArtLift};
   ppGachiStageSetRichArt(&kRichArt);
   ppRichArtBegin();
 }

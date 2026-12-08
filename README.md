@@ -268,16 +268,22 @@ are made from has many more: looking around, sitting, tumbling, fainting, waking
 On the 1.47 the pet on the stage can use them. They are not built into the
 firmware; they are read from a microSD card in the display board's socket.
 
-`tools/packs/rich_art.py` makes one file per creature (and one per shiny) for a
-pack whose art source is `pmd`:
+`tools/packs/rich_art.py` makes one file per creature (and one per shiny), from a
+local copy of the sprite folder or for a pack whose art source is `pmd`:
 
 ```powershell
+python tools/packs/rich_art.py --out <a folder> --sprites <sprite folder> --all
 python tools/packs/rich_art.py --out <a folder> --cache tools/packs/cache packs-local/<folder>
 ```
 
+The files are named by the creature's number in the art set
+(`PGACHI/PMD/0025.PGA`, `0025S.PGA` for the shiny), not by a pack, and a pack
+built from that art source carries each creature's number. So one card made
+with `--all` serves every pack made from the set, now or later.
+
 Copy the `PGACHI` folder it writes to the root of a FAT formatted card, put the
 card in, and restart the device. When a pet is on the stage, its file is copied
-from the card to the board's 2 MB flash chip (a second or two, in the
+from the card to the board's 2 MB flash chip (a few seconds, in the
 background) and played from there. The copy is kept: after that the pet has its
 rich art with the card out too, until another pet takes its place.
 
@@ -287,11 +293,12 @@ for each side, fidgets and hops now and then, and each reaction (happy, alert,
 a lost match, waiting by a sign, waking) plays an animation picked from those
 the creature has, not the same one twice running.
 
-Every animation in a file is tagged with the roles it can play. The lists are at
-the top of `rich_art.py` (`POOLS`), with the timing tables (`MIN_FRAME_MS`,
-`HOLD_MS`) and the list of animations whose frames are set down on the ground
-(`GROUNDED`). An animation too wide for the scene is left out, and the tool says
-so.
+A file holds the animations as they were drawn, by name, in every facing the art
+has. What each one is for and how it is timed is in the firmware, in
+`pp_gachi_roles.cpp`: the roles an animation plays, the shortest time a frame
+shows, the extra time on a pose it ends in, and whether its frames are set down
+on the ground. Tuning any of that is a firmware change; the card stays as it
+is. An animation too wide for the scene at the pack's scale is not played.
 
 No card, no file for the pet, or a file that fails its checksum: the pet is drawn
 from the pack as before. Only the pet has rich art; an opponent and the old form

@@ -26,7 +26,7 @@ declare -A SRC=(
   [gachisession]="gachi_session_test.cpp:$SK/pp_gachi_session.cpp $SK/pp_gachi_save.cpp $SK/pp_gachi_logic.cpp $SK/pp_gachi_pack.cpp ../support/pack_file.cpp"
   [gachisprites]="gachi_sprites_test.cpp:$SK/pp_gachi_sprites.cpp $SK/pp_gachi_pack.cpp ../support/pack_file.cpp"
   [gachipack]="gachi_pack_test.cpp:$SK/pp_gachi_pack.cpp ../support/pack_file.cpp"
-  [gachiart]="gachi_art_test.cpp:$SK/pp_gachi_art.cpp $SK/pp_gachi_rich.cpp $SK/pp_gachi_art_store.cpp $SK/pp_gachi_pack.cpp"
+  [gachiart]="gachi_art_test.cpp:$SK/pp_gachi_art.cpp $SK/pp_gachi_roles.cpp $SK/pp_gachi_rich.cpp $SK/pp_gachi_art_store.cpp $SK/pp_gachi_pack.cpp"
 )
 fail=0
 for dir in "${@:-anim settings menu menuitems touch battery layout feedback logstore sleep gachilogic gachibattle gachisave gachiflow gachitext gachistage stagemarks gachipack gachisession gachisprites gachiart}"; do

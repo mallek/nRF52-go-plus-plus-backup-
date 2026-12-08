@@ -27,7 +27,6 @@ struct TestAnim {
   uint8_t facings, frames, w, h;
   int8_t originX;
   uint8_t baseline;
-  uint32_t roles;
 };
 
 static void put16(std::vector<uint8_t>& b, size_t at, uint16_t v) {
@@ -41,17 +40,18 @@ static void put32(std::vector<uint8_t>& b, size_t at, uint32_t v) {
   }
 }
 
-// Frame times are 100 + 10 * frame + animation index; every pixel byte of animation a,
-// facing f, frame n is (a * 16 + f) ^ n, so a test can tell what it was handed.
-static std::vector<uint8_t> makeArt(const char* packId, uint8_t creature, bool shiny,
+// Frame times are 100 + 10 * frame + animation index; the rows under frame n of facing f
+// are f + n; every pixel byte of animation a, facing f, frame n is (a * 16 + f) ^ n, so a
+// test can tell what it was handed.
+static std::vector<uint8_t> makeArt(const char* set, uint16_t number, bool shiny,
                                     const std::vector<TestAnim>& anims) {
   std::vector<uint8_t> b(PP_ART_HEADER_SIZE + PP_ART_ANIM_REC * anims.size(), 0);
   std::memcpy(b.data(), "PGAR", 4);
-  put16(b, 4, 1);
-  std::strncpy((char*)b.data() + 16, packId, 8);
-  b[24] = creature;
-  b[25] = shiny ? 1 : 0;
-  b[26] = (uint8_t)anims.size();
+  put16(b, 4, 2);
+  std::strncpy((char*)b.data() + 16, set, 8);
+  put16(b, 24, number);
+  b[26] = shiny ? 1 : 0;
+  b[27] = (uint8_t)anims.size();
   for (int i = 0; i < 16; ++i) {
     put16(b, 32 + 2 * i, (uint16_t)(0x1000 + i));
   }
@@ -59,18 +59,22 @@ static std::vector<uint8_t> makeArt(const char* packId, uint8_t creature, bool s
     const TestAnim& t = anims[a];
     size_t rec = PP_ART_HEADER_SIZE + PP_ART_ANIM_REC * a;
     std::strncpy((char*)b.data() + rec, t.name, PP_ART_NAME_MAX);
-    b[rec + 12] = t.facings;
-    b[rec + 13] = t.frames;
-    b[rec + 14] = t.w;
-    b[rec + 15] = t.h;
-    b[rec + 16] = (uint8_t)t.originX;
-    b[rec + 17] = t.baseline;
-    put32(b, rec + 20, t.roles);
+    b[rec + 16] = t.facings;
+    b[rec + 17] = t.frames;
+    b[rec + 18] = t.w;
+    b[rec + 19] = t.h;
+    b[rec + 20] = (uint8_t)t.originX;
+    b[rec + 21] = t.baseline;
     put32(b, rec + 24, (uint32_t)b.size());
     for (uint8_t f = 0; f < t.frames; ++f) {
       b.push_back(0);
       b.push_back(0);
       put16(b, b.size() - 2, (uint16_t)(100 + 10 * f + a));
+    }
+    for (uint8_t facing = 0; facing < t.facings; ++facing) {
+      for (uint8_t f = 0; f < t.frames; ++f) {
+        b.push_back((uint8_t)(facing + f));
+      }
     }
     put32(b, rec + 28, (uint32_t)b.size());
     uint32_t frameBytes = (uint32_t)t.h * ((t.w + 1u) / 2u);
@@ -87,29 +91,27 @@ static std::vector<uint8_t> makeArt(const char* packId, uint8_t creature, bool s
   return b;
 }
 
-static uint32_t bit(PpAnimRole r) {
-  return 1u << r;
-}
-
+// The roles come from the names (pp_gachi_roles.cpp): Hop is JUMP, PLAY and HAPPY; Nod and
+// Pose are FIDGET and HAPPY; Nod stands in for EAT.
 static std::vector<TestAnim> sampleAnims() {
   return {
-    {"Idle", 8, 3, 20, 26, 10, 26, bit(PP_ROLE_IDLE)},
-    {"Walk", 8, 4, 22, 28, 11, 28, bit(PP_ROLE_WALK)},
-    {"Hop", 1, 5, 20, 44, 10, 44, bit(PP_ROLE_JUMP) | bit(PP_ROLE_HAPPY)},
-    {"Nod", 1, 6, 20, 26, 10, 26, bit(PP_ROLE_FIDGET) | bit(PP_ROLE_HAPPY)},
-    {"Pose", 1, 7, 24, 30, 12, 30, bit(PP_ROLE_FIDGET) | bit(PP_ROLE_HAPPY)},
-    {"Sleep", 1, 2, 24, 16, 12, 16, bit(PP_ROLE_SLEEP)},
+    {"Idle", 8, 3, 20, 26, 10, 26},
+    {"Walk", 8, 4, 22, 28, 11, 28},
+    {"Hop", 1, 5, 20, 44, 10, 44},
+    {"Nod", 1, 6, 20, 26, 10, 26},
+    {"Pose", 1, 7, 24, 30, 12, 30},
+    {"Sleep", 1, 2, 24, 16, 12, 16},
   };
 }
 
 // ---- the reader -----------------------------------------------------------------------
 
 static void testOpen() {
-  std::vector<uint8_t> file = makeArt("pokemon", 25, true, sampleAnims());
+  std::vector<uint8_t> file = makeArt("pmd", 425, true, sampleAnims());
   PpPackSource src = ppPackMemorySource(file.data(), (uint32_t)file.size());
   PpArtId id;
   CHECK(ppArtReadId(src, id) == PP_ART_OK);
-  CHECK(std::strcmp(id.packId, "pokemon") == 0 && id.creature == 25 && id.shiny);
+  CHECK(std::strcmp(id.set, "pmd") == 0 && id.number == 425 && id.shiny);
   CHECK(id.length == file.size());
 
   PpArt art;
@@ -125,6 +127,16 @@ static void testOpen() {
   CHECK(ppArtReadTimes(art, 1, ms, PP_ART_MAX_FRAMES));
   CHECK(ms[0] == 101 && ms[3] == 131);
   CHECK(!ppArtReadTimes(art, 1, ms, 3));       // does not fit
+  // Pose ends in a held pose: its last frame gets the rule's extra time.
+  CHECK(ppArtReadTimes(art, 4, ms, PP_ART_MAX_FRAMES));
+  CHECK(ms[0] == 104 && ms[6] == 164 + 900);
+  // Idle is grounded: the rows under each frame of a facing. Hop is not: zeros.
+  uint8_t lift[PP_ART_MAX_FRAMES];
+  CHECK(ppArtReadLift(art, 0, 6, lift, PP_ART_MAX_FRAMES));
+  CHECK(lift[0] == 6 && lift[2] == 8);
+  CHECK(ppArtReadLift(art, 2, 0, lift, PP_ART_MAX_FRAMES));
+  CHECK(lift[0] == 0 && lift[4] == 0);
+  CHECK(!ppArtReadLift(art, 0, 0, lift, 2));
   CHECK(!ppArtReadTimes(art, 6, ms, PP_ART_MAX_FRAMES));
 
   std::vector<uint8_t> px(ppArtFacingBytes(art.anim[1]));
@@ -150,7 +162,7 @@ static void testOpen() {
 }
 
 static void testRefusals() {
-  std::vector<uint8_t> good = makeArt("pokemon", 25, false, sampleAnims());
+  std::vector<uint8_t> good = makeArt("pmd", 425, false, sampleAnims());
   PpArt art;
   {
     std::vector<uint8_t> f = good;
@@ -160,7 +172,7 @@ static void testRefusals() {
   }
   {
     std::vector<uint8_t> f = good;
-    put16(f, 4, 2);
+    put16(f, 4, 3);
     CHECK(ppArtOpen(ppPackMemorySource(f.data(), (uint32_t)f.size()), art) == PP_ART_TOO_NEW);
   }
   {
@@ -182,7 +194,7 @@ static void testRefusals() {
   }
   {
     std::vector<uint8_t> f = good;
-    f[PP_ART_HEADER_SIZE + 12] = 3;   // three facings is not a thing
+    f[PP_ART_HEADER_SIZE + 16] = 3;   // three facings is not a thing
     CHECK(ppArtOpen(ppPackMemorySource(f.data(), (uint32_t)f.size()), art) == PP_ART_BAD_LAYOUT);
   }
   {
@@ -194,12 +206,33 @@ static void testRefusals() {
 }
 
 static void testPools() {
-  std::vector<uint8_t> file = makeArt("pokemon", 25, false, sampleAnims());
+  std::vector<uint8_t> file = makeArt("pmd", 425, false, sampleAnims());
   PpArt art;
   CHECK(ppArtOpen(ppPackMemorySource(file.data(), (uint32_t)file.size()), art) == PP_ART_OK);
   CHECK(ppArtPoolSize(art, PP_ROLE_IDLE) == 1);
   CHECK(ppArtPoolSize(art, PP_ROLE_HAPPY) == 3);
   CHECK(ppArtPoolSize(art, PP_ROLE_FAINT) == 0);
+  CHECK(ppArtPoolSize(art, PP_ROLE_FIDGET) == 2);
+  CHECK(ppArtPoolSize(art, PP_ROLE_EAT) == 1);       // Nod stands in: there is no Eat
+  CHECK(ppArtPoolSize(art, PP_ROLE_SAD) == 0);       // nothing offers
+  {
+    // With an Eat, Nod does not stand in.
+    std::vector<TestAnim> more = sampleAnims();
+    more.push_back({"Eat", 1, 4, 20, 26, 10, 26});
+    more.push_back({"Mystery", 1, 2, 20, 26, 10, 26});   // a name the firmware has no rule for
+    std::vector<uint8_t> f2 = makeArt("pmd", 425, false, more);
+    PpArt art2;
+    CHECK(ppArtOpen(ppPackMemorySource(f2.data(), (uint32_t)f2.size()), art2) == PP_ART_OK);
+    CHECK(art2.animCount == 8 && art2.anim[7].roles == 0);
+    CHECK(ppArtPoolSize(art2, PP_ROLE_EAT) == 1);
+    CHECK((art2.anim[6].roles >> PP_ROLE_EAT) & 1u);
+    CHECK(((art2.anim[3].roles >> PP_ROLE_EAT) & 1u) == 0);
+    // An animation that reaches too far for the scene is out of every role.
+    ppArtLimitReach(art2, 11);       // Pose reaches 12
+    CHECK(art2.anim[4].roles == 0);
+    CHECK(ppArtPoolSize(art2, PP_ROLE_HAPPY) == 2);
+    CHECK(ppArtPoolSize(art2, PP_ROLE_IDLE) == 1);
+  }
   uint32_t rng = 12345;
   CHECK(ppArtPick(art, PP_ROLE_FAINT, -1, rng) == -1);
   CHECK(ppArtPick(art, PP_ROLE_IDLE, -1, rng) == 0);
@@ -222,7 +255,7 @@ static void testPools() {
 static PpRich rich;   // 19 KB: not on the stack
 
 static void testRich() {
-  std::vector<uint8_t> file = makeArt("pokemon", 25, false, sampleAnims());
+  std::vector<uint8_t> file = makeArt("pmd", 425, false, sampleAnims());
   PpPackSource src = ppPackMemorySource(file.data(), (uint32_t)file.size());
   ppRichInit(rich);
   PpStageTimings t = {};
@@ -231,7 +264,7 @@ static void testRich() {
   bool mirror = false;
   CHECK(ppRichAnim(rich, PP_ROLE_IDLE, 0, mirror) == nullptr);
 
-  CHECK(ppRichAttach(rich, src, 777));
+  CHECK(ppRichAttach(rich, src, 777, 255));
   ppRichTimings(rich, t);
   CHECK(t.role[PP_ROLE_IDLE].frames == 3 && t.role[PP_ROLE_IDLE].ms[1] == 110);
   CHECK(t.role[PP_ROLE_WALK].frames == 4);
@@ -249,6 +282,7 @@ static void testRich() {
   mirror = true;
   a = ppRichAnim(rich, PP_ROLE_WALK, PP_FACING_RIGHT, mirror);
   CHECK(a != nullptr && !mirror && a->pixels[0] == ((1 * 16 + 6) ^ 0));
+  CHECK(ppRichLift(rich) != nullptr && ppRichLift(rich)[0] == 6 && ppRichLift(rich)[3] == 9);
   // One facing only: the flip stays the caller's.
   mirror = true;
   a = ppRichAnim(rich, PP_ROLE_SLEEP, PP_FACING_RIGHT, mirror);
@@ -288,12 +322,18 @@ static void testRich() {
 
   // An animation too big for the pixel buffer is never picked.
   std::vector<TestAnim> big = sampleAnims();
-  big.push_back({"Huge", 1, 32, 250, 250, 125, 250, bit(PP_ROLE_PLAY)});
-  std::vector<uint8_t> file2 = makeArt("pokemon", 25, false, big);
-  CHECK(ppRichAttach(rich, ppPackMemorySource(file2.data(), (uint32_t)file2.size()), 5));
+  big.push_back({"Faint", 1, 32, 250, 250, 125, 250});
+  std::vector<uint8_t> file2 = makeArt("pmd", 425, false, big);
+  CHECK(ppRichAttach(rich, ppPackMemorySource(file2.data(), (uint32_t)file2.size()), 5, 255));
   ppRichTimings(rich, t);
-  CHECK(t.role[PP_ROLE_PLAY].frames == 0);
+  CHECK(t.role[PP_ROLE_FAINT].frames == 0);
   CHECK(t.role[PP_ROLE_IDLE].frames == 3);
+  // Too wide for the scene: out. And without an Idle there is no rich pet at all.
+  CHECK(ppRichAttach(rich, ppPackMemorySource(file.data(), (uint32_t)file.size()), 5, 11));
+  ppRichTimings(rich, t);
+  CHECK(t.role[PP_ROLE_HAPPY].frames != 7);          // never Pose
+  CHECK(!ppRichAttach(rich, ppPackMemorySource(file.data(), (uint32_t)file.size()), 5, 9));
+  CHECK(!rich.on);
 }
 
 // ---- the store ---------------------------------------------------------------------------
@@ -350,11 +390,11 @@ struct FakeCard {
   int opens = 0;
   int closes = 0;
   char askedPack[16] = "";
-  uint8_t askedCreature = 0;
+  uint16_t askedCreature = 0;
   bool askedShiny = false;
 };
 
-static bool fcOpen(void* ctx, const char* packId, uint8_t creature, bool shiny, PpPackSource& out) {
+static bool fcOpen(void* ctx, const char* packId, uint16_t creature, bool shiny, PpPackSource& out) {
   FakeCard* c = static_cast<FakeCard*>(ctx);
   std::strncpy(c->askedPack, packId, sizeof(c->askedPack) - 1);
   c->askedCreature = creature;
@@ -405,17 +445,17 @@ static void testStoreCopy() {
   FakeFlash flash;
   flash.bytes.assign(64 * 1024, 0x00);   // dirty: an erase is needed
   FakeCard card;
-  card.file = makeArt("pokemon", 25, false, sampleAnims());
+  card.file = makeArt("pmd", 425, false, sampleAnims());
   PpArtFlash fd = flashOf(flash);
   PpArtCard cd = cardOf(card);
   ppArtStoreInit(store, &fd, &cd);
   CHECK(store.state == PP_ARTSTORE_OFF && !ppArtStoreBusy(store));
-  ppArtStoreWant(store, "pokemon", 25, false);
+  ppArtStoreWant(store, "pmd", 425, false);
   CHECK(ppArtStoreBusy(store));
   int steps = 0;
   CHECK(run(store, steps) == PP_ARTSTORE_READY);
   CHECK(steps > 10);                      // many small steps, not one long one
-  CHECK(std::strcmp(card.askedPack, "pokemon") == 0 && card.askedCreature == 25 && !card.askedShiny);
+  CHECK(std::strcmp(card.askedPack, "pmd") == 0 && card.askedCreature == 425 && !card.askedShiny);
   CHECK(card.opens == 1 && card.closes == 1);
   CHECK(flash.erases == (int)((card.file.size() + 4095) / 4096));
   CHECK(std::memcmp(flash.bytes.data(), card.file.data(), card.file.size()) == 0);
@@ -423,37 +463,37 @@ static void testStoreCopy() {
   // The chip's copy opens as art.
   PpArt art;
   CHECK(ppArtOpen(ppArtStoreSource(store), art) == PP_ART_OK);
-  CHECK(art.id.creature == 25 && art.animCount == 6);
+  CHECK(art.id.number == 425 && art.animCount == 6);
 
   // Wanting the same again does nothing.
-  ppArtStoreWant(store, "pokemon", 25, false);
+  ppArtStoreWant(store, "pmd", 425, false);
   CHECK(store.state == PP_ARTSTORE_READY);
 
   // A restart with the same card: the chip is checked, not rewritten.
   int erasesBefore = flash.erases;
   ppArtStoreInit(store, &fd, &cd);
-  ppArtStoreWant(store, "pokemon", 25, false);
+  ppArtStoreWant(store, "pmd", 425, false);
   CHECK(run(store, steps) == PP_ARTSTORE_READY);
   CHECK(flash.erases == erasesBefore);
 
   // A restart with no card: the chip's copy is still used.
   ppArtStoreInit(store, &fd, nullptr);
-  ppArtStoreWant(store, "pokemon", 25, false);
+  ppArtStoreWant(store, "pmd", 425, false);
   CHECK(run(store, steps) == PP_ARTSTORE_READY);
 
   // The card now holds a newer file for the same pet: it is copied.
   std::vector<TestAnim> more = sampleAnims();
-  more.push_back({"Dance", 1, 4, 20, 26, 10, 26, bit(PP_ROLE_PLAY)});
-  card.file = makeArt("pokemon", 25, false, more);
+  more.push_back({"Dance", 1, 4, 20, 26, 10, 26});
+  card.file = makeArt("pmd", 425, false, more);
   ppArtStoreInit(store, &fd, &cd);
-  ppArtStoreWant(store, "pokemon", 25, false);
+  ppArtStoreWant(store, "pmd", 425, false);
   CHECK(run(store, steps) == PP_ARTSTORE_READY);
   CHECK(flash.erases > erasesBefore);
   CHECK(ppArtOpen(ppArtStoreSource(store), art) == PP_ART_OK && art.animCount == 7);
 
   // Another pet, and the card has no file for it: no art, and the old file is not used.
   card.present = false;
-  ppArtStoreWant(store, "pokemon", 26, false);
+  ppArtStoreWant(store, "pmd", 426, false);
   CHECK(run(store, steps) == PP_ARTSTORE_NONE);
   CHECK(store.why == PP_ARTWHY_NO_FILE);
   CHECK(ppArtStoreSource(store).length == 0);
@@ -463,7 +503,7 @@ static void testStoreCopy() {
 
 static void testStoreTrouble() {
   FakeCard card;
-  card.file = makeArt("pokemon", 7, true, sampleAnims());
+  card.file = makeArt("pmd", 7, true, sampleAnims());
   PpArtCard cd = cardOf(card);
   int steps = 0;
   {
@@ -473,7 +513,7 @@ static void testStoreTrouble() {
     flash.failProgramAt = 3;
     PpArtFlash fd = flashOf(flash);
     ppArtStoreInit(store, &fd, &cd);
-    ppArtStoreWant(store, "pokemon", 7, true);
+    ppArtStoreWant(store, "pmd", 7, true);
     CHECK(run(store, steps) == PP_ARTSTORE_READY);
     CHECK(std::memcmp(flash.bytes.data(), card.file.data(), card.file.size()) == 0);
   }
@@ -484,7 +524,7 @@ static void testStoreTrouble() {
     flash.corrupt = true;
     PpArtFlash fd = flashOf(flash);
     ppArtStoreInit(store, &fd, &cd);
-    ppArtStoreWant(store, "pokemon", 7, true);
+    ppArtStoreWant(store, "pmd", 7, true);
     CHECK(run(store, steps) == PP_ARTSTORE_READY);
     CHECK(std::memcmp(flash.bytes.data(), card.file.data(), card.file.size()) == 0);
   }
@@ -495,7 +535,7 @@ static void testStoreTrouble() {
     PpArtFlash fd = flashOf(flash);
     fd.program = [](void*, uint32_t, const void*, uint32_t) { return false; };
     ppArtStoreInit(store, &fd, &cd);
-    ppArtStoreWant(store, "pokemon", 7, true);
+    ppArtStoreWant(store, "pmd", 7, true);
     CHECK(run(store, steps) == PP_ARTSTORE_NONE);
     CHECK(store.why == PP_ARTWHY_COPY_FAILED);
     PpArtId id;
@@ -507,7 +547,7 @@ static void testStoreTrouble() {
     flash.bytes.assign(64 * 1024, 0xFF);
     PpArtFlash fd = flashOf(flash);
     ppArtStoreInit(store, &fd, &cd);
-    ppArtStoreWant(store, "pokemon", 7, true);
+    ppArtStoreWant(store, "pmd", 7, true);
     for (int i = 0; i < 1000 && store.state != PP_ARTSTORE_PROGRAM; ++i) {
       ppArtStoreStep(store);
     }
@@ -519,7 +559,7 @@ static void testStoreTrouble() {
     CHECK(ppArtReadId(ppPackMemorySource(flash.bytes.data(), (uint32_t)flash.bytes.size()), id) != PP_ART_OK);
     // After the "reboot" the card's file is copied afresh.
     ppArtStoreInit(store, &fd, &cd);
-    ppArtStoreWant(store, "pokemon", 7, true);
+    ppArtStoreWant(store, "pmd", 7, true);
     CHECK(run(store, steps) == PP_ARTSTORE_READY);
   }
   {
@@ -528,7 +568,7 @@ static void testStoreTrouble() {
     flash.bytes.assign(64 * 1024, 0xFF);
     PpArtFlash fd = flashOf(flash);
     ppArtStoreInit(store, &fd, &cd);
-    ppArtStoreWant(store, "pokemon", 8, true);
+    ppArtStoreWant(store, "pmd", 8, true);
     CHECK(run(store, steps) == PP_ARTSTORE_NONE);
     CHECK(flash.erases == 0);
     CHECK(store.why == PP_ARTWHY_WRONG_FILE);
@@ -539,7 +579,7 @@ static void testStoreTrouble() {
     flash.bytes.assign(4096, 0xFF);
     PpArtFlash fd = flashOf(flash);
     ppArtStoreInit(store, &fd, &cd);
-    ppArtStoreWant(store, "pokemon", 7, true);
+    ppArtStoreWant(store, "pmd", 7, true);
     CHECK(card.file.size() > 4096);
     CHECK(run(store, steps) == PP_ARTSTORE_NONE);
     CHECK(flash.erases == 0);
@@ -547,7 +587,7 @@ static void testStoreTrouble() {
   {
     // No chip at all.
     ppArtStoreInit(store, nullptr, &cd);
-    ppArtStoreWant(store, "pokemon", 7, true);
+    ppArtStoreWant(store, "pmd", 7, true);
     CHECK(run(store, steps) == PP_ARTSTORE_NONE);
   }
 }

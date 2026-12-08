@@ -20,15 +20,17 @@ struct PpRich {
   uint32_t stale;                                 // roles (bits) owed a new pick
   int16_t cacheAnim;                              // what `pixels` holds, -1 = nothing
   uint8_t cacheFacing;
+  uint8_t lift[PP_ART_MAX_FRAMES];                // of the cached animation and facing
   PpGachiAnim view;
   PpGachiSprite sprite;
   uint8_t pixels[PP_RICH_PIXEL_CAP];
 };
 
 void ppRichInit(PpRich& r);                       // off
-// Opens the art and picks an animation for every role that has one. False (and off) when
-// the art does not open.
-bool ppRichAttach(PpRich& r, const PpPackSource& src, uint32_t seed);
+// Opens the art and picks an animation for every role that has one. Animations that reach
+// further than `maxReach` art pixels from the pet's centre are never picked. False (and
+// off) when the art does not open or has no idle animation to stand on.
+bool ppRichAttach(PpRich& r, const PpPackSource& src, uint32_t seed, uint8_t maxReach);
 void ppRichDetach(PpRich& r);
 // The role entries of a stage timing table: all zero frames when off.
 void ppRichTimings(const PpRich& r, PpStageTimings& out);
@@ -43,4 +45,7 @@ bool ppRichShown(PpRich& r, uint8_t role, bool quiet);
 // caller draws the slot.
 const PpGachiAnim* ppRichAnim(PpRich& r, uint8_t role, uint8_t facing, bool& mirror);
 const PpGachiSprite* ppRichSprite(const PpRich& r);
+// For what ppRichAnim last returned: how many art rows each frame is lowered to stand on
+// the ground. nullptr when off.
+const uint8_t* ppRichLift(const PpRich& r);
 const char* ppRichAnimName(const PpRich& r, uint8_t role);   // "" when none
