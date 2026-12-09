@@ -1,4 +1,5 @@
 #include "pp_rich_art.h"
+#include "pp_diag.h"
 
 #if PP_HAS_RICH_ART
 
@@ -195,9 +196,9 @@ void logState()
   if (next != loggedNext) {
     loggedNext = next;
     if (next) {
-      Serial.print("Rich art: next form ");
-      Serial.print(wantNext);
-      Serial.println(" on the chip too");
+      ppLog().print("Rich art: next form ");
+      ppLog().print(wantNext);
+      ppLog().println(" on the chip too");
     }
   }
   if (store.state == loggedState) {
@@ -207,22 +208,22 @@ void logState()
   loggedState = store.state;
   (void)was;
   if (store.state == PP_ARTSTORE_READY) {
-    Serial.print("Rich art: ready, ");
-    Serial.print(store.readyCopied ? "copied from the card" : "already on the chip");
-    Serial.print(", ");
-    Serial.print(store.flashId.length);
-    Serial.println(" bytes");
+    ppLog().print("Rich art: ready, ");
+    ppLog().print(store.readyCopied ? "copied from the card" : "already on the chip");
+    ppLog().print(", ");
+    ppLog().print(store.flashId.length);
+    ppLog().println(" bytes");
   } else if (store.state == PP_ARTSTORE_NONE) {
     static const char* const kWhy[] = {"", "no flash chip", "no file", "wrong file", "chip copy bad", "copy failed"};
-    Serial.print("Rich art: none for ");
-    Serial.print(wantSet);
-    Serial.print(" ");
-    Serial.print(wantNumber);
-    Serial.print(wantShiny ? " shiny (" : " (");
-    Serial.print(kWhy[store.why]);
-    Serial.print(", looked for ");
-    Serial.print(lastPath);
-    Serial.println(lastOpened ? ", opened)" : ", not found)");
+    ppLog().print("Rich art: none for ");
+    ppLog().print(wantSet);
+    ppLog().print(" ");
+    ppLog().print(wantNumber);
+    ppLog().print(wantShiny ? " shiny (" : " (");
+    ppLog().print(kWhy[store.why]);
+    ppLog().print(", looked for ");
+    ppLog().print(lastPath);
+    ppLog().println(lastOpened ? ", opened)" : ", not found)");
   }
 }
 
@@ -234,16 +235,16 @@ void ppRichArtBegin()
   flashUp = startFlash();
   // The panel driver parked the card's chip select high; the card shares the panel's bus.
   cardUp = sd.begin(SdSpiConfig(kPinSdCs, SHARED_SPI, SD_SCK_MHZ(16)));
-  Serial.print("Rich art: flash ");
-  Serial.print(flashUp ? "ok" : "missing");
-  Serial.print(", card ");
-  Serial.print(cardUp ? "ok" : "none");
+  ppLog().print("Rich art: flash ");
+  ppLog().print(flashUp ? "ok" : "missing");
+  ppLog().print(", card ");
+  ppLog().print(cardUp ? "ok" : "none");
   // The screen buffer and this art's buffers share the RAM: keep an eye on what is left.
-  Serial.print(", heap free ");
-  Serial.println(dbgHeapFree());
+  ppLog().print(", heap free ");
+  ppLog().println(dbgHeapFree());
   if (cardUp) {
-    Serial.print("Rich art: card folder /PGACHI ");
-    Serial.println(sd.exists("/PGACHI") ? "found" : "missing");
+    ppLog().print("Rich art: card folder /PGACHI ");
+    ppLog().println(sd.exists("/PGACHI") ? "found" : "missing");
   }
   begun = true;
   startStore();
@@ -304,7 +305,7 @@ bool ppRichArtUpdate()
     if (ppRichAttach(rich, ppArtStoreSource(store), micros() | 1u, wantReach)) {
       return true;
     }
-    Serial.println("Rich art: the file has nothing this pet can stand on");
+    ppLog().println("Rich art: the file has nothing this pet can stand on");
     return false;
   }
   return false;
@@ -336,6 +337,24 @@ const PpGachiSprite* ppRichArtSprite()
 const uint8_t* ppRichArtLift()
 {
   return ppRichLift(rich);
+}
+
+void ppRichArtInfo(PpRichArtInfo& out)
+{
+  out.flash = flashUp;
+  out.card = cardUp;
+  out.state = 1;
+  if (!store.wanted || store.state == PP_ARTSTORE_OFF) {
+    out.state = 0;
+  } else if (store.state == PP_ARTSTORE_READY) {
+    out.state = 2;
+  } else if (store.state == PP_ARTSTORE_NONE) {
+    out.state = 3;
+  }
+  out.number = store.number;
+  out.shiny = store.shiny;
+  out.nextNumber = store.nextNumber;
+  out.nextReady = ppArtStoreNextReady(store);
 }
 
 bool ppRichArtOn()
@@ -412,6 +431,10 @@ const PpGachiSprite* ppRichArtSprite()
 const uint8_t* ppRichArtLift()
 {
   return nullptr;
+}
+void ppRichArtInfo(PpRichArtInfo& out)
+{
+  out = PpRichArtInfo();
 }
 bool ppRichArtOn()
 {

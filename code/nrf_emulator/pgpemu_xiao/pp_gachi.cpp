@@ -4,6 +4,7 @@
 #include <Adafruit_LittleFS.h>
 #include <InternalFileSystem.h>
 
+#include "pp_diag.h"
 #include "pp_gachi.h"
 #include "pp_gachi_baked.h"
 #include "pp_gachi_sprites.h"
@@ -105,17 +106,17 @@ static uint8_t checkRecord(void*, const char* packId, const uint8_t* record, siz
 static void logNotes(const char* packId, uint8_t notes)
 {
   if ((notes & PP_SAVEFILE_SET_ASIDE) != 0) {
-    Serial.print("Gachi: a save of ");
-    Serial.print(packId);
-    Serial.println(" does not read, kept as .bad");
+    ppLog().print("Gachi: a save of ");
+    ppLog().print(packId);
+    ppLog().println(" does not read, kept as .bad");
   }
   if ((notes & PP_SAVEFILE_KEPT_OLD) != 0) {
-    Serial.print("Gachi: save of ");
-    Serial.print(packId);
-    Serial.println(" converted, the old record is kept");
+    ppLog().print("Gachi: save of ");
+    ppLog().print(packId);
+    ppLog().println(" converted, the old record is kept");
   }
   if ((notes & PP_SAVEFILE_RENAME_FAILED) != 0) {
-    Serial.println("Gachi: rename failed, kept the .new file");
+    ppLog().println("Gachi: rename failed, kept the .new file");
   }
 }
 
@@ -154,7 +155,7 @@ static bool saveNow()
   if (ppSessionSave(session, kStore)) {
     return true;
   }
-  Serial.println("Gachi: could not save");
+  ppLog().println("Gachi: could not save");
   // The retry comes one interval after this failure, not at once.
   ppSessionSaveFailed(session, millis());
   return false;
@@ -192,30 +193,30 @@ void ppGachiBegin()
     PpPackSource src = ppGachiBakedSource(i);
     if (ppSessionAddPack(session, src)) {
       // A pack that opens is opened (and its CRC read) once, by the session.
-      Serial.print("Gachi: pack ");
-      Serial.print(session.packs[session.packCount - 1].id);
-      Serial.println(" ok");
+      ppLog().print("Gachi: pack ");
+      ppLog().print(session.packs[session.packCount - 1].id);
+      ppLog().println(" ok");
     } else {
       // Refused: open once more, only to learn why (the session reports no code).
       PpPack probe;
       PpPackError err = ppPackOpen(src, probe);
-      Serial.print("Gachi: pack ");
-      Serial.print(i);
-      Serial.print(" refused (");
-      Serial.print(err == PP_PACK_OK ? 255 : static_cast<int>(err));  // 255: duplicate id or too many packs
-      Serial.println(")");
+      ppLog().print("Gachi: pack ");
+      ppLog().print(i);
+      ppLog().print(" refused (");
+      ppLog().print(err == PP_PACK_OK ? 255 : static_cast<int>(err));  // 255: duplicate id or too many packs
+      ppLog().println(")");
     }
   }
   if (!ppSessionStart(session, ppSettings().pack, kStore, hardwareSeed())) {
-    Serial.println("Gachi: no packs");
+    ppLog().println("Gachi: no packs");
     return;
   }
   sessionReady = true;
   ppGachiSetActivePack(&session.packs[session.active]);
   // A game from an older save names no next form for its pet: pick it now.
   ppGachiPickNext(session.game, ppSessionPack(session));
-  Serial.print("Gachi: playing ");
-  Serial.println(session.packs[session.active].id);
+  ppLog().print("Gachi: playing ");
+  ppLog().println(session.packs[session.active].id);
 }
 
 void ppGachiOnEvent(PpFeedbackEvent event)
@@ -279,6 +280,11 @@ void ppGachiSetEnabled(bool on)
 const PpGachiState& ppGachiState()
 {
   return session.game;
+}
+
+bool ppGachiUnsaved()
+{
+  return sessionReady && session.dirty;
 }
 
 uint8_t ppGachiPackCount()

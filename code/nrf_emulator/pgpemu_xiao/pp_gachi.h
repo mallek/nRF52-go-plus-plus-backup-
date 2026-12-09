@@ -26,6 +26,7 @@ bool ppGachiAvailable();                      // at least one pack opened at boo
 bool ppGachiEnabled();                        // the pokegachi setting, and a pack to play
 void ppGachiSetEnabled(bool on);              // sets the setting; flushes
 const PpGachiState& ppGachiState();
+bool ppGachiUnsaved();                        // something changed since the last save (for the status text)
 
 // With PokeGachi off these change nothing and return PP_GACHI_NO_PET.
 PpGachiResult ppGachiDoFeed();                // each asks for a save soon when it changed anything

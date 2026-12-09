@@ -1,3 +1,4 @@
+#include "pp_diag.h"
 #include "pp_version.h"
 #include <bluefruit.h>
 #include <nrf_soc.h>
@@ -269,10 +270,10 @@ void setup()
   ppSettingsBegin();
   ppGachiBegin();
   ppRunBootSequence(makeAppBootRefs());
-  Serial.print("Firmware ");
-  Serial.print(PP_FIRMWARE_VERSION);
-  Serial.print(" on ");
-  Serial.println(PP_BOARD_NAME);
+  ppLog().print("Firmware ");
+  ppLog().print(PP_FIRMWARE_VERSION);
+  ppLog().print(" on ");
+  ppLog().println(PP_BOARD_NAME);
   ppBoardBringupLog();
   ppFeedbackBegin();
   ppDisplayBegin();

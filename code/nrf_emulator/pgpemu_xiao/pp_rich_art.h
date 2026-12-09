@@ -40,6 +40,18 @@ bool ppRichArtPrefer(uint8_t role, const char* name);
 // Starts the animation picks over from a seed (a run that must repeat). The caller refills
 // its stage timings.
 void ppRichArtReseed(uint32_t seed);
+// For the serial status text. state: 0 no art wanted, 1 being checked or copied, 2 ready,
+// 3 none for this pet (the order of PpDiagArt).
+struct PpRichArtInfo {
+  bool flash;
+  bool card;
+  uint8_t state;
+  uint16_t number;
+  bool shiny;
+  uint16_t nextNumber;
+  bool nextReady;
+};
+void ppRichArtInfo(PpRichArtInfo& out);
 // Around System OFF: the chip into its deep power-down, and back if the sleep failed.
 void ppRichArtPowerDown();
 void ppRichArtResume();

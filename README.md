@@ -344,6 +344,15 @@ Pokemon nearby shows only while the pet is calm. A creature can have its own
 track in `pp_gachi_tracks.cpp`, a row that changes what it does at some steps.
 Without rich art the stage behaves as before.
 
+Serial diagnostics (115200 baud, one per line), for a connection that was not
+there when something happened: `status` prints what the device is doing now
+(firmware, uptime, free heap, pack, pet and its next form, the art on the chip);
+`files` lists the files on the internal flash with their sizes, names only;
+`log` prints again the game, art and screen lines since boot (the first 1 KB is
+always kept, then the most recent 1.5 KB; lost on a reset). The log holds only
+those lines: nothing about an identity is ever kept. None of the three changes
+the game or a file.
+
 Serial test commands (115200 baud, one per line), for trying art without
 playing for it: `pet <id> [s]` makes the pet another creature of the active pack
 (ids up to 1279, `s` for shiny) and saves at once; `art <number> [s]` plays the rich art of that
