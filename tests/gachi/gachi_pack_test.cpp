@@ -252,10 +252,10 @@ static void testRefusesBoundsAndFields() {
   { Fx f; put32(f.b, f.anim0 + 12, get32(f.b, f.anim0 + 12) + 1); f.refuses(PP_PACK_BAD_LAYOUT); } // odd pixels
   { Fx f; put16(f.b, f.creature0 + 22, get16(f.b, f.sprt)); f.refuses(PP_PACK_BAD_LAYOUT); }       // sprite index == count
   { Fx f; put16(f.b, f.creature0, 0); f.refuses(PP_PACK_BAD_LAYOUT); }              // id 0
-  { Fx f; put16(f.b, f.creature0, 256); f.refuses(PP_PACK_BAD_LAYOUT); }            // id above 255
+  { Fx f; put16(f.b, f.creature0, 1280); f.refuses(PP_PACK_BAD_LAYOUT); }            // id above the limit
   { Fx f; put16(f.b, f.creature0 + 4, 0); f.refuses(PP_PACK_BAD_LAYOUT); }          // line_base 0
   { Fx f; put16(f.b, f.line0, 0); f.refuses(PP_PACK_BAD_LAYOUT); }                  // line id 0
-  { Fx f; put16(f.b, f.line0 + 2, 256); f.refuses(PP_PACK_BAD_LAYOUT); }            // line id above 255
+  { Fx f; put16(f.b, f.line0 + 2, 1280); f.refuses(PP_PACK_BAD_LAYOUT); }            // line id above the limit
   { Fx f; put16(f.b, f.crtr + 2, 20); f.refuses(PP_PACK_BAD_LAYOUT); }              // creature stride too small
   { Fx f; put16(f.b, f.crtr + 2, 0xFFFF); f.refuses(PP_PACK_BAD_LAYOUT); }          // count * stride overflows CRTR
   { Fx f; memcpy(f.b + dirEntry(f.b, "SPRT"), "SPRX", 4); f.refuses(PP_PACK_BAD_LAYOUT); }         // no SPRT
@@ -299,7 +299,96 @@ static void testCrcMatchesZlib() {
   CHECK(ppPackCrc32((const uint8_t*)"6789", 4, part) == 0xCBF43926u);
 }
 
+// A roster pack: creatures with ids above 255, no pictures of its own, one creature with
+// two next forms. 300 ALPHA -> 301 BETA -> 302 GAMMA, 310 FORK -> 311 LEFT or 312 RIGHT, 320 SOLO.
+static void refixCrc(uint8_t* bytes, uint32_t length) {
+  bytes[12] = bytes[13] = bytes[14] = bytes[15] = 0;
+  uint32_t crc = ppPackCrc32(bytes, length, 0);
+  bytes[12] = (uint8_t)crc;
+  bytes[13] = (uint8_t)(crc >> 8);
+  bytes[14] = (uint8_t)(crc >> 16);
+  bytes[15] = (uint8_t)(crc >> 24);
+}
+
+static void testRoster() {
+  PpPack p;
+  PpPackSource src = load(2, "roster");
+  CHECK(ppPackOpen(src, p) == PP_PACK_OK);
+  CHECK(ppPackIsRoster(p));
+  CHECK(p.creatureCount == 7 && p.lineCount == 3 && p.spriteCount == 0);
+  PpCreature c;
+  CHECK(ppPackCreatureById(p, 301, c) && c.id == 301 && c.evolvesTo == 302 && c.lineBase == 300);
+  CHECK(c.stage == 2 && c.stages == 3 && !c.hasShiny);
+  CHECK(ppPackCreatureIndex(p, 320) == 6 && ppPackCreatureIndex(p, 44) == -1);   // 44 is 300 & 0xFF
+  CHECK(ppPackCreatureById(p, 300, c) && c.hasShiny && ppPackCreatureById(p, 320, c) && c.hasShiny);
+  CHECK(ppPackCreatureById(p, 312, c) && c.lineBase == 310 && c.stage == 2 && c.stages == 2 && !c.hasShiny);
+  PpPackLine l;
+  CHECK(ppPackLineAt(p, 1, l) && l.baseId == 310 && l.finalId == 311);
+  // Next forms.
+  CHECK(ppPackBranchCount(p, 300) == 1 && ppPackBranchAt(p, 300, 0) == 301 && ppPackBranchAt(p, 300, 1) == 0);
+  CHECK(ppPackBranchCount(p, 310) == 2 && ppPackBranchAt(p, 310, 0) == 311 && ppPackBranchAt(p, 310, 1) == 312);
+  CHECK(ppPackBranchAt(p, 310, 2) == 0);
+  CHECK(ppPackBranchCount(p, 302) == 0 && ppPackBranchAt(p, 302, 0) == 0);
+  CHECK(ppPackBranchCount(p, 999) == 0 && ppPackBranchCount(p, 0) == 0);
+  // No pictures, and the art numbers on the card.
+  PpGachiSprite s;
+  CHECK(!ppPackSprite(p, 300, false, s) && !ppPackSprite(p, 300, true, s));
+  uint16_t n = 0;
+  CHECK(std::strcmp(p.richSet, "pmd") == 0 && ppPackRichArt(p, 311, n) && n == 311);
+
+  // A pack with pictures is not a roster, and its plain links are its branches.
+  PpPack trio;
+  CHECK(ppPackOpen(load(3, "trio"), trio) == PP_PACK_OK);
+  CHECK(!ppPackIsRoster(trio));
+  PpCreature t;
+  CHECK(ppPackCreatureAt(trio, 0, t));
+  CHECK(ppPackBranchCount(trio, t.id) == (t.evolvesTo != 0 ? 1 : 0) && ppPackBranchAt(trio, t.id, 0) == t.evolvesTo);
+  PpPack cleared;
+  ppPackClear(cleared);
+  CHECK(!ppPackIsRoster(cleared) && ppPackBranchCount(cleared, 300) == 0);
+
+  // A branch row that names a creature the pack lacks: refused.
+  uint8_t* bytes = testPackBytes(2);
+  uint32_t secCount = (uint32_t)(bytes[36] | (bytes[37] << 8));
+  uint32_t brch = 0;
+  for (uint32_t i = 0; i < secCount; ++i) {
+    const uint8_t* e = bytes + 40 + 12 * i;
+    if (e[0] == 'B' && e[1] == 'R' && e[2] == 'C' && e[3] == 'H') {
+      brch = (uint32_t)e[4] | ((uint32_t)e[5] << 8) | ((uint32_t)e[6] << 16) | ((uint32_t)e[7] << 24);
+    }
+  }
+  CHECK(brch != 0);
+  bytes[brch + 4 + 2] = 0xE7;   // first row's target: 999
+  bytes[brch + 4 + 3] = 0x03;
+  refixCrc(bytes, src.length);
+  CHECK(ppPackOpen(src, p) == PP_PACK_BAD_LAYOUT && !p.ok);
+
+  // A newer minor version still opens; a newer major does not.
+  src = load(2, "roster");
+  bytes[6] = 2;
+  refixCrc(bytes, src.length);
+  CHECK(ppPackOpen(src, p) == PP_PACK_OK);
+  bytes[4] = 2;
+  refixCrc(bytes, src.length);
+  CHECK(ppPackOpen(src, p) == PP_PACK_TOO_NEW);
+
+  // A creature with a picture index in a pack that has no pictures: refused.
+  src = load(2, "roster");
+  uint32_t crtr = 0;
+  for (uint32_t i = 0; i < secCount; ++i) {
+    const uint8_t* e = bytes + 40 + 12 * i;
+    if (e[0] == 'C' && e[1] == 'R' && e[2] == 'T' && e[3] == 'R') {
+      crtr = (uint32_t)e[4] | ((uint32_t)e[5] << 8) | ((uint32_t)e[6] << 16) | ((uint32_t)e[7] << 24);
+    }
+  }
+  bytes[crtr + 8 + 22] = 0;
+  bytes[crtr + 8 + 23] = 0;
+  refixCrc(bytes, src.length);
+  CHECK(ppPackOpen(src, p) == PP_PACK_BAD_LAYOUT);
+}
+
 int main() {
+  testRoster();
   testRichArtNumbers();
   testOpensStandin();
   testSprites();
