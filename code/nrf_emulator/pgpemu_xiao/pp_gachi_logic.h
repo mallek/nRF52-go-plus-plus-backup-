@@ -53,7 +53,9 @@ PpGachiGrant ppGachiOnEvent(PpGachiState& st, const PpPack& pack, PpFeedbackEven
 bool ppGachiDexRaised(const PpGachiState& st, PpCreatureId dex);
 bool ppGachiDexShiny(const PpGachiState& st, PpCreatureId dex);
 void ppGachiDexMark(PpGachiState& st, PpCreatureId dex, bool shiny);      // sets raised, and shiny when asked
-uint16_t ppGachiDexRaisedCount(const PpGachiState& st, const PpPack& pack);   // creatures of the pack that are raised
+uint16_t ppGachiDexRaisedCount(const PpGachiState& st, const PpPack& pack);
+// The nth raised creature of the pack (from 0), in the pack's order. False past the last.
+bool ppGachiDexRaisedAt(const PpGachiState& st, const PpPack& pack, uint16_t n, PpCreature& out);   // creatures of the pack that are raised
 bool ppGachiDexEmpty(const PpGachiState& st);                        // nothing raised yet
 bool ppGachiLineComplete(const PpGachiState& st, const PpPack& pack, uint16_t line);  // every final form of it is raised
 

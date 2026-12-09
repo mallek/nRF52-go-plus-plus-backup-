@@ -922,6 +922,27 @@ static void testBranchingLineIsCompleteWithEveryFinalForm()
   CHECK(!ppGachiLineComplete(st, roster, 2) && !ppGachiLineComplete(st, roster, 3));
 }
 
+// The raised creatures of a pack, in the pack's order.
+static void testDexRaisedAt()
+{
+  PpGachiState st;
+  ppGachiInit(st, 3);
+  PpCreature c;
+  CHECK(!ppGachiDexRaisedAt(st, roster, 0, c));
+  ppGachiDexMark(st, 320, false);
+  ppGachiDexMark(st, 301, true);
+  ppGachiDexMark(st, 311, false);
+  ppGachiDexMark(st, 999, false);   // not in the pack: never listed
+  CHECK(ppGachiDexRaisedCount(st, roster) == 3);
+  CHECK(ppGachiDexRaisedAt(st, roster, 0, c) && c.id == 301);
+  CHECK(ppGachiDexRaisedAt(st, roster, 1, c) && c.id == 311);
+  CHECK(ppGachiDexRaisedAt(st, roster, 2, c) && c.id == 320);
+  CHECK(!ppGachiDexRaisedAt(st, roster, 3, c) && !ppGachiDexRaisedAt(st, roster, 65535, c));
+  PpPack broken;
+  ppPackClear(broken);
+  CHECK(!ppGachiDexRaisedAt(st, broken, 0, c));
+}
+
 // The Pokedex holds ids up to PP_CREATURE_ID_MAX; anything past it marks and reads nothing.
 static void testDexWideIds()
 {
@@ -949,6 +970,7 @@ int main()
   testNextFormIsPicked();
   testEvolveFollowsTheNextForm();
   testBranchingLineIsCompleteWithEveryFinalForm();
+  testDexRaisedAt();
   standin = loadPack(0, "standin");
   trio = loadPack(1, "trio");
   odd = loadPack(2, "odd");

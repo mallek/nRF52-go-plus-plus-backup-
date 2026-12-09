@@ -170,6 +170,23 @@ void ppGachiDexMark(PpGachiState& st, PpCreatureId dex, bool shiny)
   }
 }
 
+bool ppGachiDexRaisedAt(const PpGachiState& st, const PpPack& pack, uint16_t n, PpCreature& out)
+{
+  if (!pack.ok) {
+    return false;
+  }
+  for (uint16_t i = 0; i < pack.creatureCount; ++i) {
+    if (!ppPackCreatureAt(pack, i, out) || !ppGachiDexRaised(st, out.id)) {
+      continue;
+    }
+    if (n == 0) {
+      return true;
+    }
+    --n;
+  }
+  return false;
+}
+
 uint16_t ppGachiDexRaisedCount(const PpGachiState& st, const PpPack& pack)
 {
   uint16_t count = 0;

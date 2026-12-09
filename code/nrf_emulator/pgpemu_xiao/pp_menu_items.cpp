@@ -252,8 +252,11 @@ static uint8_t listCount(uint8_t listId)
     case PP_MENU_ACTION_IDENTITY:
       return ppIdentityCount();
     case PP_MENU_LIST_POKEDEX: {
-      // A menu list holds at most 255 rows.
-      const uint16_t count = ppGachiActivePack().creatureCount;
+      // A menu list holds at most 255 rows. A roster: the count row, then what was raised.
+      const PpPack& pack = ppGachiActivePack();
+      const uint16_t count = ppPackIsRoster(pack)
+                                 ? static_cast<uint16_t>(1 + ppGachiDexRaisedCount(ppGachiState(), pack))
+                                 : pack.creatureCount;
       return static_cast<uint8_t>(count < 255 ? count : 255);
     }
     case PP_MENU_LIST_SANCTUARY:
@@ -265,11 +268,24 @@ static uint8_t listCount(uint8_t listId)
   }
 }
 
+// A pack with pictures lists every creature, "???" until it is raised. A roster is too long
+// for that: its first row is "<raised> / <total>" and the rest are the raised creatures.
 static const char* pokedexText(uint8_t n)
 {
   const PpGachiState& g = ppGachiState();
+  const PpPack& pack = ppGachiActivePack();
   PpCreature c;
-  if (!ppPackCreatureAt(ppGachiActivePack(), n, c) || !ppGachiDexRaised(g, c.id)) {
+  if (ppPackIsRoster(pack)) {
+    if (n == 0) {
+      char* t = ringSlot();
+      snprintf(t, kTextLen, "%u / %u", static_cast<unsigned>(ppGachiDexRaisedCount(g, pack)),
+               static_cast<unsigned>(pack.creatureCount));
+      return t;
+    }
+    if (!ppGachiDexRaisedAt(g, pack, static_cast<uint16_t>(n - 1), c)) {
+      return "";
+    }
+  } else if (!ppPackCreatureAt(pack, n, c) || !ppGachiDexRaised(g, c.id)) {
     return "???";
   }
   char* t = ringSlot();
@@ -312,7 +328,7 @@ static const char* listText(uint8_t listId, uint8_t n)
     case PP_MENU_ACTION_IDENTITY:
       return n < ppIdentityCount() ? ppIdentityName(n) : "";
     case PP_MENU_LIST_POKEDEX:
-      return n < ppGachiActivePack().creatureCount ? pokedexText(n) : "";
+      return n < listCount(PP_MENU_LIST_POKEDEX) ? pokedexText(n) : "";
     case PP_MENU_LIST_SANCTUARY:
       return sanctuaryText(n);
     case PP_MENU_LIST_PACKS:
