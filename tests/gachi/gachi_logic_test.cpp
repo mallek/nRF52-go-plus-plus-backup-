@@ -37,7 +37,7 @@ static PpPack loadPack(uint8_t slot, const char* name)
   return p;
 }
 
-static bool inPack(const PpPack& pack, uint8_t id)
+static bool inPack(const PpPack& pack, PpCreatureId id)
 {
   PpCreature c;
   return ppPackCreatureById(pack, id, c);
@@ -141,7 +141,7 @@ static void testCatchWithPetGrantsOpponentToCap()
     CHECK(ppGachiOnEvent(st, standin, PP_FEEDBACK_CAUGHT, true) == PP_GACHI_GRANT_OPPONENT);
     CHECK(st.opponentCount == i + 1);
   }
-  uint8_t kept[PP_GACHI_OPPONENT_CAP];
+  PpCreatureId kept[PP_GACHI_OPPONENT_CAP];
   std::memcpy(kept, st.opponents, sizeof(kept));
   for (int i = 0; i < 2; ++i) {
     CHECK(ppGachiOnEvent(st, standin, PP_FEEDBACK_CAUGHT, true) == PP_GACHI_GRANT_NONE);
@@ -157,7 +157,7 @@ static void testCatchWithPetGrantsOpponentToCap()
   ppGachiInit(b, 11);
   ppGachiOnEvent(b, standin, PP_FEEDBACK_CAUGHT, true);
   for (int i = 0; i < 5; ++i) {
-    uint8_t before[PP_GACHI_OPPONENT_CAP];
+    PpCreatureId before[PP_GACHI_OPPONENT_CAP];
     std::memcpy(before, b.opponents, sizeof(before));
     ppGachiOnEvent(b, standin, PP_FEEDBACK_CAUGHT, true);
     for (int j = 0; j < i; ++j) {
@@ -805,8 +805,29 @@ static void testBrokenPackGrantsNothing()
   CHECK(!ppGachiIsFinalForm(pet, broken));
 }
 
+// The Pokedex holds ids up to PP_CREATURE_ID_MAX; anything past it marks and reads nothing.
+static void testDexWideIds()
+{
+  PpGachiState st;
+  ppGachiInit(st, 3);
+  ppGachiDexMark(st, 1025, true);
+  ppGachiDexMark(st, 256, false);
+  ppGachiDexMark(st, PP_CREATURE_ID_MAX, false);
+  CHECK(ppGachiDexRaised(st, 1025) && ppGachiDexShiny(st, 1025));
+  CHECK(ppGachiDexRaised(st, 256) && !ppGachiDexShiny(st, 256));
+  CHECK(ppGachiDexRaised(st, PP_CREATURE_ID_MAX));
+  CHECK(!ppGachiDexRaised(st, 1) && !ppGachiDexRaised(st, 0) && !ppGachiDexRaised(st, 1024));
+  PpGachiState before = st;
+  ppGachiDexMark(st, (PpCreatureId)(PP_CREATURE_ID_MAX + 1), true);
+  ppGachiDexMark(st, 65535, true);
+  CHECK(std::memcmp(&before, &st, sizeof(st)) == 0);
+  CHECK(!ppGachiDexRaised(st, (PpCreatureId)(PP_CREATURE_ID_MAX + 1)) && !ppGachiDexShiny(st, 65535));
+  CHECK(!ppGachiDexEmpty(st));
+}
+
 int main()
 {
+  testDexWideIds();
   standin = loadPack(0, "standin");
   trio = loadPack(1, "trio");
   odd = loadPack(2, "odd");

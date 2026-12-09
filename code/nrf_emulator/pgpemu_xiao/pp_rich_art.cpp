@@ -54,7 +54,7 @@ char lastPath[40] = "";     // the last card file asked for, for the log
 bool lastOpened = false;
 char wantSet[PP_ART_SET_MAX + 1] = "";
 uint16_t wantNumber = 0;
-uint8_t wantCreature = 0;   // the pack's id of the pet, 0 = none
+PpCreatureId wantCreature = 0;   // the pack's id of the pet, 0 = none
 bool wantShiny = false;
 uint8_t wantReach = 0;
 
@@ -236,7 +236,7 @@ void ppRichArtBegin()
   startStore();
 }
 
-void ppRichArtWant(uint8_t creature, const char* set, uint16_t number, bool shiny, uint8_t maxReach)
+void ppRichArtWant(PpCreatureId creature, const char* set, uint16_t number, bool shiny, uint8_t maxReach)
 {
   if (set == nullptr || set[0] == 0) {
     creature = 0;
@@ -295,7 +295,7 @@ bool ppRichArtPosed(uint8_t role, bool quiet)
   return ppRichShown(rich, role, quiet);
 }
 
-const PpGachiAnim* ppRichArtAnim(uint8_t dex, bool shiny, uint8_t role, uint8_t facing, bool& mirror)
+const PpGachiAnim* ppRichArtAnim(PpCreatureId dex, bool shiny, uint8_t role, uint8_t facing, bool& mirror)
 {
   if (!rich.on || wantCreature != dex || wantShiny != shiny) {
     return nullptr;
@@ -360,7 +360,7 @@ void ppRichArtResume()
 #else
 
 void ppRichArtBegin() {}
-void ppRichArtWant(uint8_t, const char*, uint16_t, bool, uint8_t) {}
+void ppRichArtWant(PpCreatureId, const char*, uint16_t, bool, uint8_t) {}
 bool ppRichArtUpdate()
 {
   return false;

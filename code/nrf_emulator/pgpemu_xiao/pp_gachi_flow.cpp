@@ -28,7 +28,7 @@ void ppGachiFlowShowCard(PpGachiFlow& flow, const PpGachiCard& card, uint32_t no
   flow.screen = PP_GSCREEN_CARD;
 }
 
-void ppGachiFlowStartBattle(PpGachiFlow& flow, uint8_t opponentDex)
+void ppGachiFlowStartBattle(PpGachiFlow& flow, PpCreatureId opponentDex)
 {
   ppGachiBattleBegin(flow.battle, opponentDex);
   flow.roundShowing = false;

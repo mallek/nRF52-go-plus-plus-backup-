@@ -48,7 +48,7 @@ static constexpr uint8_t kSettingsItemDemo = 2;  // Demo, only where the stage c
 // A view holds the text pointers of every visible row at once, so each formatted
 // text needs its own slot until the next view is built. One view needs at most
 // PP_MENU_MAX_VISIBLE slots; the ring is twice that plus slack.
-static constexpr uint8_t kTextLen = 20;
+static constexpr uint8_t kTextLen = 24;   // "<name> <raised>/<total>" with a 10 character name and two 5 digit counts
 static constexpr uint8_t kRingSize = 2 * (PP_MENU_MAX_VISIBLE + 1);
 static char gRing[kRingSize][kTextLen];
 static uint8_t gRingNext = 0;
@@ -251,8 +251,11 @@ static uint8_t listCount(uint8_t listId)
   switch (listId) {
     case PP_MENU_ACTION_IDENTITY:
       return ppIdentityCount();
-    case PP_MENU_LIST_POKEDEX:
-      return ppGachiActivePack().creatureCount;
+    case PP_MENU_LIST_POKEDEX: {
+      // A menu list holds at most 255 rows.
+      const uint16_t count = ppGachiActivePack().creatureCount;
+      return static_cast<uint8_t>(count < 255 ? count : 255);
+    }
     case PP_MENU_LIST_SANCTUARY:
       return ppGachiState().sanctuaryCount;
     case PP_MENU_LIST_PACKS:
@@ -292,8 +295,8 @@ static const char* sanctuaryText(uint8_t n)
 // "<name> <raised>/<total>", for example "SHAPES 2/6".
 static const char* packText(uint8_t n)
 {
-  uint8_t raised = 0;
-  uint8_t total = 0;
+  uint16_t raised = 0;
+  uint16_t total = 0;
   if (!ppGachiPackDex(n, raised, total)) {
     return ppGachiPackAt(n).name;
   }

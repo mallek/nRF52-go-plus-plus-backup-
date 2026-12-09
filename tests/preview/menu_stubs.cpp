@@ -64,7 +64,7 @@ const PpPack& ppGachiPackAt(uint8_t index) {
   return gStubPacks[index];
 }
 uint8_t ppGachiActivePackIndex() { return gStubPackActive; }
-bool ppGachiPackDex(uint8_t index, uint8_t& raised, uint8_t& total) {
+bool ppGachiPackDex(uint8_t index, uint16_t& raised, uint16_t& total) {
   if (index >= gStubPackCount || index >= STUB_MAX_PACKS) {
     return false;
   }

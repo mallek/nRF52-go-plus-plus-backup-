@@ -10,7 +10,7 @@ namespace {
 // leaves a fresh game seeded by `seed`. Returns true only when a record was read.
 bool loadGame(const PpPack& p, const PpGachiStore& store, uint32_t seed, PpGachiState& out)
 {
-  uint8_t buf[PP_GACHI_SAVE_MAX];
+  static uint8_t buf[PP_GACHI_SAVE_MAX];   // not on the stack: the loop task's is small
   size_t n = 0;
   if (store.load != nullptr) {
     n = store.load(store.ctx, p.id, buf, sizeof(buf));
@@ -91,7 +91,7 @@ bool ppSessionSave(PpGachiSession& s, const PpGachiStore& store)
   if (s.packCount == 0 || s.active >= s.packCount || store.save == nullptr) {
     return false;
   }
-  uint8_t buf[PP_GACHI_SAVE_MAX];
+  static uint8_t buf[PP_GACHI_SAVE_MAX];   // not on the stack: the loop task's is small
   size_t n = ppGachiSaveWrite(s.game, s.packs[s.active].id, buf, sizeof(buf));
   if (n == 0) {
     return false;
@@ -149,7 +149,7 @@ bool ppSessionSwitch(PpGachiSession& s, uint8_t index, const PpGachiStore& store
   return true;
 }
 
-bool ppSessionDexCount(const PpGachiSession& s, uint8_t index, const PpGachiStore& store, uint8_t& raised, uint8_t& total)
+bool ppSessionDexCount(const PpGachiSession& s, uint8_t index, const PpGachiStore& store, uint16_t& raised, uint16_t& total)
 {
   raised = 0;
   total = 0;
@@ -162,7 +162,7 @@ bool ppSessionDexCount(const PpGachiSession& s, uint8_t index, const PpGachiStor
     raised = ppGachiDexRaisedCount(s.game, p);
     return true;
   }
-  PpGachiState other;
+  static PpGachiState other;   // not on the stack: the loop task's is small
   if (loadGame(p, store, 1, other)) {
     raised = ppGachiDexRaisedCount(other, p);
   }

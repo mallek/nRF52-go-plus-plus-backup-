@@ -582,7 +582,7 @@ int16_t ppGachiCardBandBottom(int16_t w, int16_t h)
   return static_cast<int16_t>(h * 55 / 100 + 2);
 }
 
-void ppGachiDrawSprite(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t boxW, int16_t boxH, PpArtRole role, uint8_t dex, bool shiny, const PpMenuColors& colors)
+void ppGachiDrawSprite(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t boxW, int16_t boxH, PpArtRole role, PpCreatureId dex, bool shiny, const PpMenuColors& colors)
 {
   const PpGachiSprite* spr = ppGachiSpriteFor(role, dex, shiny);
   uint8_t scale = 0;
@@ -737,7 +737,7 @@ void ppGachiDrawCard(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiCard&
   printCentered(gfx, w, y1 + 8 * size + 10, b, size, colors.dim);
 }
 
-void ppGachiDrawBattle(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiBattle& battle, bool roundShowing, uint8_t myDex, bool myShiny, const PpMenuColors& colors)
+void ppGachiDrawBattle(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiBattle& battle, bool roundShowing, PpCreatureId myDex, bool myShiny, const PpMenuColors& colors)
 {
   gfx.fillScreen(colors.bg);
   gfx.setTextWrap(false);
@@ -963,7 +963,7 @@ void drawScoreLine(Adafruit_GFX& gfx, int16_t y, uint8_t mine, uint8_t theirs, c
 
 // A fighter at the tall stage's scale with its feet on groundY. edge: the crop's left
 // edge (align 0), its centre (1) or its right edge (2, drawn facing left).
-void drawFighter(Adafruit_GFX& gfx, PpArtRole role, uint8_t dex, bool shiny, int16_t x, uint8_t align, int16_t groundY,
+void drawFighter(Adafruit_GFX& gfx, PpArtRole role, PpCreatureId dex, bool shiny, int16_t x, uint8_t align, int16_t groundY,
                  const PpMenuColors& colors)
 {
   const PpGachiSprite* spr = ppGachiSpriteFor(role, dex, shiny);
@@ -986,7 +986,7 @@ void drawFighter(Adafruit_GFX& gfx, PpArtRole role, uint8_t dex, bool shiny, int
 }
 
 // "VS NAME" at the top of the battle screens.
-void drawVersus(Adafruit_GFX& gfx, int16_t w, uint8_t opponentDex, const PpMenuColors& colors)
+void drawVersus(Adafruit_GFX& gfx, int16_t w, PpCreatureId opponentDex, const PpMenuColors& colors)
 {
   char name[16];
   ppGachiUpperName(opponentDex, name, sizeof(name));
@@ -1027,7 +1027,7 @@ void drawStageCardFrame(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiTa
 
 }  // namespace
 
-void ppGachiUpperName(uint8_t dex, char* out, int16_t cap)
+void ppGachiUpperName(PpCreatureId dex, char* out, int16_t cap)
 {
   if (cap <= 0) {
     return;
@@ -1088,7 +1088,7 @@ void ppGachiDrawTallCaption(Adafruit_GFX& gfx, int16_t w, int16_t h, const char*
 }
 
 void ppGachiDrawTallBattle(Adafruit_GFX& gfx, int16_t w, int16_t h, const PpGachiBattle& battle, bool roundShowing,
-                           uint8_t myDex, bool myShiny, const PpGachiHomeLines& header, const PpMenuColors& colors)
+                           PpCreatureId myDex, bool myShiny, const PpGachiHomeLines& header, const PpMenuColors& colors)
 {
   PpGachiTallLayout L;
   if (!ppGachiTallHome(w, h, L)) {

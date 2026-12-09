@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pp_creature_id.h"
 #include <stdint.h>
 
 #include "pp_gachi_tuning.h"
@@ -13,7 +14,7 @@ enum PpGachiRound : uint8_t { PP_ROUND_NONE, PP_ROUND_WIN, PP_ROUND_LOSE, PP_ROU
 
 struct PpGachiBattle {
   bool active;
-  uint8_t opponentDex;
+  PpCreatureId opponentDex;
   uint8_t myWins, theirWins;
   uint8_t cursor;                 // the pick under the cursor
   PpGachiPick myPick, theirPick;  // the last round thrown
@@ -25,6 +26,6 @@ struct PpGachiBattle {
 // Fire beats grass, grass beats water, water beats fire. From my side.
 PpGachiRound ppGachiRoundOutcome(PpGachiPick mine, PpGachiPick theirs);
 const char* ppGachiPickName(PpGachiPick pick);                           // "FIRE", "WATER", "GRASS"
-void ppGachiBattleBegin(PpGachiBattle& b, uint8_t opponentDex);
+void ppGachiBattleBegin(PpGachiBattle& b, PpCreatureId opponentDex);
 void ppGachiBattleNext(PpGachiBattle& b);                                // cursor to the next pick, wraps
 void ppGachiBattleThrow(PpGachiBattle& b, PpGachiPick theirPick);        // throws the cursor's pick

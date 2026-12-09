@@ -9,26 +9,27 @@
 // PokeGachi game state, grants and pet arrival. Pure logic: no Arduino, no
 // allocation. Compiled into the sketch and also by the host tests in tests/gachi/.
 
-static constexpr uint8_t PP_GACHI_DEX_BYTES = 32;      // one bit per creature id, 0..255
+static constexpr uint16_t PP_GACHI_DEX_BYTES = 160;    // one bit per creature id, 0..PP_CREATURE_ID_MAX
 // Where the pet lives (the tall screen's ten locations); 0 is the meadow.
 static constexpr uint8_t PP_GACHI_LOCATION_COUNT = 10;
 
 struct PpGachiRetired {
-  uint8_t dex;
+  PpCreatureId dex;
   bool shiny;
   uint16_t battlesWon;
 };
 
 struct PpGachiState {
   bool hasPet;
-  uint8_t petDex;
+  PpCreatureId petDex;
+  PpCreatureId petNext;                       // the form the pet evolves into; 0 = a final form, or not picked yet
   bool petShiny;
   uint8_t nutrition, happiness, experience;   // for the current stage
   uint16_t petBattlesWon;                     // this pet, all stages; saturates
   bool arrivalPending;                        // a new pet the player has not been shown
   uint8_t berries;
   uint8_t opponentCount;
-  uint8_t opponents[PP_GACHI_OPPONENT_CAP];   // creature ids; [0] is the oldest
+  PpCreatureId opponents[PP_GACHI_OPPONENT_CAP];   // creature ids; [0] is the oldest
   uint8_t dexRaised[PP_GACHI_DEX_BYTES];      // bit = creature id
   uint8_t dexShiny[PP_GACHI_DEX_BYTES];
   uint8_t sanctuaryCount;
@@ -48,12 +49,13 @@ void ppGachiInit(PpGachiState& st, uint32_t seed);        // a fresh game; seed 
 uint32_t ppGachiRandom(PpGachiState& st, uint32_t n);     // 0..n-1; n == 0 returns 0
 // With a pack that is not ok an event grants nothing.
 PpGachiGrant ppGachiOnEvent(PpGachiState& st, const PpPack& pack, PpFeedbackEvent event, bool enabled);
-bool ppGachiDexRaised(const PpGachiState& st, uint8_t dex);          // by creature id
-bool ppGachiDexShiny(const PpGachiState& st, uint8_t dex);
-void ppGachiDexMark(PpGachiState& st, uint8_t dex, bool shiny);      // sets raised, and shiny when asked
-uint8_t ppGachiDexRaisedCount(const PpGachiState& st, const PpPack& pack);   // creatures of the pack that are raised
+// By creature id. An id of 0 or above PP_CREATURE_ID_MAX is never raised and marks nothing.
+bool ppGachiDexRaised(const PpGachiState& st, PpCreatureId dex);
+bool ppGachiDexShiny(const PpGachiState& st, PpCreatureId dex);
+void ppGachiDexMark(PpGachiState& st, PpCreatureId dex, bool shiny);      // sets raised, and shiny when asked
+uint16_t ppGachiDexRaisedCount(const PpGachiState& st, const PpPack& pack);   // creatures of the pack that are raised
 bool ppGachiDexEmpty(const PpGachiState& st);                        // nothing raised yet
-bool ppGachiLineComplete(const PpGachiState& st, const PpPack& pack, uint8_t line);  // its final form is raised
+bool ppGachiLineComplete(const PpGachiState& st, const PpPack& pack, uint16_t line);  // every final form of it is raised
 
 enum PpGachiResult : uint8_t {
   PP_GACHI_OK,

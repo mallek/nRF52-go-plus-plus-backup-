@@ -51,5 +51,5 @@ void ppSessionSaveFailed(PpGachiSession& s, uint32_t now);
 // index is bad or already active, or when the save fails.
 bool ppSessionSwitch(PpGachiSession& s, uint8_t index, const PpGachiStore& store, uint32_t seed);
 // Pokedex count of any pack in the build without making it active. For the active pack it reads the live game.
-bool ppSessionDexCount(const PpGachiSession& s, uint8_t index, const PpGachiStore& store, uint8_t& raised, uint8_t& total);
+bool ppSessionDexCount(const PpGachiSession& s, uint8_t index, const PpGachiStore& store, uint16_t& raised, uint16_t& total);
 void ppSessionResetGame(PpGachiSession& s);                  // the active pack's game only; sets dirty

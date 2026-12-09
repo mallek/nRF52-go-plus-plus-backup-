@@ -25,14 +25,14 @@ void ppGachiStageRect(int16_t w, int16_t h, int16_t& x, int16_t& y, int16_t& sw,
 // Never push it with one drawRGBBitmap(x, y, buffer, sw, sh): every row after the first
 // would be skewed. Push it with ppGachiStagePush below.
 void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStagePose& pose,
-                      uint8_t dex, bool shiny, uint8_t oldDex, const PpMenuColors& colors);
+                      PpCreatureId dex, bool shiny, PpCreatureId oldDex, const PpMenuColors& colors);
 
 // Rich art for the pet (pp_gachi_rich.h), handed in by the sketch so this file needs no
 // storage. anim returns the animation to draw for a role and facing of that pet, or
 // nullptr to draw the pack's; `mirror` goes in as the pose's and comes out false when the
 // art has that side drawn. sprite carries the palette of what anim returned.
 struct PpStageRichArt {
-  const PpGachiAnim* (*anim)(uint8_t dex, bool shiny, uint8_t role, uint8_t facing, bool& mirror);
+  const PpGachiAnim* (*anim)(PpCreatureId dex, bool shiny, uint8_t role, uint8_t facing, bool& mirror);
   const PpGachiSprite* (*sprite)();
   // For what anim last returned: art rows each frame is lowered to stand on the ground.
   const uint8_t* (*lift)();
@@ -82,7 +82,7 @@ uint8_t ppGachiTallScale(const PpGachiSprite* sprite);
 void ppGachiDrawEmptyBall(Adafruit_GFX& gfx, int16_t cx, int16_t groundY, int16_t r);
 
 // The dex-number placeholder box, centred in a box. With `fill` the inside is cleared to the background first.
-void ppGachiDrawPlaceholder(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t boxW, int16_t boxH, uint8_t dex,
+void ppGachiDrawPlaceholder(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t boxW, int16_t boxH, PpCreatureId dex,
                             bool fill, const PpMenuColors& colors);
 
 // A berry of radius r centred at (cx, cy).

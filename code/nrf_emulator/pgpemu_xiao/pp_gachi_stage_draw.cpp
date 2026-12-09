@@ -981,14 +981,15 @@ void drawProp(Adafruit_GFX& gfx, int16_t sw, int16_t groundY, const PpStagePose&
   }
 }
 
-void putDex(char* buf, uint8_t v)
+// Up to four digits (ids go to PP_CREATURE_ID_MAX); buf holds five characters.
+void putDex(char* buf, PpCreatureId v)
 {
-  char tmp[4];
+  char tmp[5];
   int16_t n = 0;
   do {
     tmp[n++] = static_cast<char>('0' + (v % 10));
-    v = static_cast<uint8_t>(v / 10);
-  } while (v != 0 && n < 3);
+    v = static_cast<PpCreatureId>(v / 10);
+  } while (v != 0 && n < 4);
   int16_t pos = 0;
   while (n > 0) {
     buf[pos++] = tmp[--n];
@@ -1145,7 +1146,7 @@ void ppGachiDrawEmptyBall(Adafruit_GFX& gfx, int16_t cx0, int16_t groundY, int16
   gfx.fillTriangle(ax, ay, cx2, cy2, dx2, dy2, kBallDark);
 }
 
-void ppGachiDrawPlaceholder(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t boxW, int16_t boxH, uint8_t dex,
+void ppGachiDrawPlaceholder(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t boxW, int16_t boxH, PpCreatureId dex,
                             bool fill, const PpMenuColors& colors)
 {
   int16_t side = static_cast<int16_t>(minI(boxW, boxH) - 4);
@@ -1158,7 +1159,7 @@ void ppGachiDrawPlaceholder(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t box
     gfx.fillRoundRect(bx, by, side, side, 8, colors.bg);
   }
   gfx.drawRoundRect(bx, by, side, side, 8, colors.dim);
-  char num[4];
+  char num[5];
   putDex(num, dex);
   uint8_t size = side >= 80 ? 3 : 2;
   int16_t n = 0;
@@ -1639,7 +1640,7 @@ void ppGachiStageSetRichArt(const PpStageRichArt* art)
 }
 
 void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStagePose& pose,
-                      uint8_t dex, bool shiny, uint8_t oldDex, const PpMenuColors& colors)
+                      PpCreatureId dex, bool shiny, PpCreatureId oldDex, const PpMenuColors& colors)
 {
   if (sw <= 0 || sh <= 0) {
     return;
@@ -1669,7 +1670,7 @@ void ppGachiStageDraw(Adafruit_GFX& canvas, int16_t sw, int16_t sh, const PpStag
     return;
   }
 
-  uint8_t drawDex = (pose.oldForm && oldDex != 0) ? oldDex : dex;
+  PpCreatureId drawDex = (pose.oldForm && oldDex != 0) ? oldDex : dex;
   const PpGachiSprite* sprite = ppGachiSpriteFor(pose.oldForm && oldDex != 0 ? PP_ART_GUEST : PP_ART_PET, drawDex, shiny);
   const PpGachiAnim* idle = ppGachiSpriteAnim(sprite, PP_SANIM_IDLE);
   const PpGachiAnim* anim = ppGachiSpriteAnim(sprite, pose.anim);

@@ -10,7 +10,7 @@
 // (the sketch passes a pack inside its static session).
 void ppGachiSetActivePack(const PpPack* pack);  // nullptr = none. Forgets the art of both roles.
 const PpPack& ppGachiActivePack();              // a cleared pack when there is none
-bool ppGachiCreature(uint8_t dex, PpCreature& out);   // a record of the active pack, by value
+bool ppGachiCreature(PpCreatureId dex, PpCreature& out);   // a record of the active pack, by value
 
 // The game shows at most two creatures at once. PET is the current pet, anywhere it is drawn: the stage,
 // cards, its side of a battle. GUEST is the one other creature: the opponent in a battle, the form being left
@@ -20,7 +20,7 @@ enum PpArtRole : uint8_t { PP_ART_PET, PP_ART_GUEST, PP_ART_ROLE_COUNT };
 // The art for a role. With shiny set and no shiny art, the normal art. nullptr when the active pack has no
 // such creature. The pointer is good until the next call for the same role with another creature or shiny
 // flag, or until the active pack changes.
-const PpGachiSprite* ppGachiSpriteFor(PpArtRole role, uint8_t dex, bool shiny);
+const PpGachiSprite* ppGachiSpriteFor(PpArtRole role, PpCreatureId dex, bool shiny);
 
 // The animation to draw: the one asked for, or Idle when it is missing.
 // nullptr when the sprite is null or has no Idle either.

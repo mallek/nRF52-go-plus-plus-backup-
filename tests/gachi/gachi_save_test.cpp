@@ -37,7 +37,7 @@ static PpPack loadPack(uint8_t slot, const char* name)
   return p;
 }
 
-static bool inPack(const PpPack& pack, uint8_t id)
+static bool inPack(const PpPack& pack, PpCreatureId id)
 {
   PpCreature c;
   return ppPackCreatureById(pack, id, c);
@@ -76,7 +76,7 @@ static void refix(uint8_t* rec, size_t len)
 
 static bool sameState(const PpGachiState& a, const PpGachiState& b)
 {
-  if (a.hasPet != b.hasPet || a.petDex != b.petDex || a.petShiny != b.petShiny ||
+  if (a.hasPet != b.hasPet || a.petDex != b.petDex || a.petNext != b.petNext || a.petShiny != b.petShiny ||
       a.nutrition != b.nutrition || a.happiness != b.happiness ||
       a.experience != b.experience || a.petBattlesWon != b.petBattlesWon ||
       a.arrivalPending != b.arrivalPending || a.berries != b.berries ||
@@ -137,10 +137,22 @@ static bool invariantsHold(const PpGachiState& st, const PpPack& pack)
       return false;
     }
   }
-  for (uint16_t id = 0; id <= 255; ++id) {
-    if (!inPack(pack, (uint8_t)id) && (ppGachiDexRaised(st, (uint8_t)id) || ppGachiDexShiny(st, (uint8_t)id))) {
+  // The pack's ids, looked up once per pack (this runs many thousands of times in the fuzz).
+  static const void* tableFor = nullptr;
+  static bool table[PP_CREATURE_ID_MAX + 1];
+  if (tableFor != pack.src.ctx) {
+    for (uint16_t id = 0; id <= PP_CREATURE_ID_MAX; ++id) {
+      table[id] = inPack(pack, id);
+    }
+    tableFor = pack.src.ctx;
+  }
+  for (uint16_t id = 0; id <= PP_CREATURE_ID_MAX; ++id) {
+    if (!table[id] && (ppGachiDexRaised(st, id) || ppGachiDexShiny(st, id))) {
       return false;
     }
+  }
+  if (!st.hasPet && st.petNext != 0) {
+    return false;
   }
   return true;
 }
@@ -194,7 +206,7 @@ static void testRoundTripKeepsEveryField()
   uint8_t buf[PP_GACHI_SAVE_MAX];
   size_t n = ppGachiSaveWrite(st, "standin", buf, sizeof(buf));
   CHECK(n > 0 && n <= PP_GACHI_SAVE_MAX);
-  CHECK(buf[0] == 2);
+  CHECK(buf[0] == 3);
   PpGachiState out;
   CHECK(ppGachiSaveRead(buf, n, standin, out, kFresh));
   CHECK(sameState(st, out));
@@ -288,7 +300,7 @@ static void testVersionOneRecordIsRefused()
   std::memset(&out, 0x77, sizeof(out));
   CHECK(!ppGachiSaveRead(buf, n, standin, out, kFresh));
   CHECK(isFresh(out));
-  buf[0] = 3;
+  buf[0] = 4;
   refix(buf, n);
   CHECK(!ppGachiSaveRead(buf, n, standin, out, kFresh));
   CHECK(isFresh(out));
@@ -372,8 +384,8 @@ static void testDexBitsOutsideThePackAreCleared()
 {
   PpGachiState st;
   ppGachiInit(st, 5);
-  for (uint16_t id = 1; id <= 255; ++id) {
-    ppGachiDexMark(st, (uint8_t)id, (id % 2) == 0);
+  for (uint16_t id = 1; id <= PP_CREATURE_ID_MAX; ++id) {
+    ppGachiDexMark(st, id, (id % 2) == 0);
   }
   uint8_t buf[PP_GACHI_SAVE_MAX];
   size_t n = ppGachiSaveWrite(st, "standin", buf, sizeof(buf));
@@ -385,14 +397,15 @@ static void testDexBitsOutsideThePackAreCleared()
     CHECK(ppGachiDexShiny(out, id) == ((id % 2) == 0));
   }
   CHECK(!ppGachiDexRaised(out, 7) && !ppGachiDexRaised(out, 255) && !ppGachiDexShiny(out, 8));
+  CHECK(!ppGachiDexRaised(out, 256) && !ppGachiDexRaised(out, 1279) && !ppGachiDexShiny(out, 1024));
   CHECK(invariantsHold(out, standin));
 }
 
 // Payload layout offsets (see the header): 8 bytes of pack id first.
 enum {
-  O_HASPET = 8, O_DEX = 9, O_SHINY = 10, O_NUT = 11, O_HAP = 12, O_EXP = 13, O_WON = 14, O_ARR = 16,
-  O_BERRIES = 17, O_OPPCOUNT = 18, O_OPP = 19, O_RAISED = 24, O_DSHINY = 56, O_RNG = 88,
-  O_SANCCOUNT = 92, O_SANC = 93
+  O_HASPET = 8, O_DEX = 9, O_NEXT = 11, O_SHINY = 13, O_NUT = 14, O_HAP = 15, O_EXP = 16, O_WON = 17, O_ARR = 19,
+  O_BERRIES = 20, O_OPPCOUNT = 21, O_OPP = 22, O_RAISED = 32, O_DSHINY = 192, O_RNG = 352,
+  O_SANCCOUNT = 356, O_SANC = 357
 };
 
 static void testOutOfRangeMadeSafe()
@@ -453,7 +466,7 @@ static void testLocation()
 static void testOlderShortRecord()
 {
   // Pack id, then the pet fields up to berries.
-  uint8_t payload[18] = {'s', 't', 'a', 'n', 'd', 'i', 'n', 0, 1, 1, 0, 2, 1, 1, 0, 0, 0, 7};
+  uint8_t payload[21] = {'s', 't', 'a', 'n', 'd', 'i', 'n', 0, 1, 1, 0, 0, 0, 0, 2, 1, 1, 0, 0, 0, 7};
   uint8_t rec[48];
   size_t n = seal(PP_GACHI_SAVE_VERSION, payload, sizeof(payload), rec);
   PpGachiState out;
@@ -531,9 +544,165 @@ static void testFuzzFlips()
   }
 }
 
+// ---- two-byte ids, and reading the older one-byte record (version 2) ----
+
+static PpPack roster;   // 300 ALPHA -> 301 BETA -> 302 GAMMA, 310 FORK -> 311 LEFT or 312 RIGHT, 320 SOLO
+
+static void testWideIdsRoundTrip()
+{
+  PpGachiState st;
+  ppGachiInit(st, 77);
+  st.hasPet = true;
+  st.petDex = 310;
+  st.petNext = 312;
+  st.petShiny = true;
+  st.opponentCount = 2;
+  st.opponents[0] = 302;
+  st.opponents[1] = 320;
+  ppGachiDexMark(st, 300, false);
+  ppGachiDexMark(st, 320, true);
+  st.sanctuaryCount = 1;
+  st.sanctuary[0] = {320, true, 12};
+  uint8_t buf[PP_GACHI_SAVE_MAX];
+  size_t n = ppGachiSaveWrite(st, "roster", buf, sizeof(buf));
+  CHECK(n > 0 && buf[0] == 3);
+  PpGachiState out;
+  uint8_t version = 9;
+  CHECK(ppGachiSaveRead(buf, n, roster, out, kFresh, &version) && version == 3);
+  CHECK(sameState(st, out));
+  CHECK(out.petDex == 310 && out.petNext == 312 && out.opponents[1] == 320 && out.sanctuary[0].dex == 320);
+  CHECK(ppGachiDexRaised(out, 300) && ppGachiDexShiny(out, 320) && !ppGachiDexRaised(out, 301));
+
+  // A next form that is not one of the pet's is dropped, to be picked again.
+  st.petNext = 302;
+  n = ppGachiSaveWrite(st, "roster", buf, sizeof(buf));
+  CHECK(ppGachiSaveRead(buf, n, roster, out, kFresh) && out.petDex == 310 && out.petNext == 0);
+  // With no pet there is no next form.
+  st.hasPet = false;
+  st.petNext = 311;
+  n = ppGachiSaveWrite(st, "roster", buf, sizeof(buf));
+  CHECK(ppGachiSaveRead(buf, n, roster, out, kFresh) && !out.hasPet && out.petNext == 0);
+  // A failed read says so.
+  version = 9;
+  buf[n - 1] ^= 1;
+  CHECK(!ppGachiSaveRead(buf, n, roster, out, kFresh, &version) && version == 0);
+}
+
+// A version 2 payload as the older firmware wrote it: one-byte ids, 32-byte bitmaps.
+static size_t narrowPayload(uint8_t* p)
+{
+  std::memset(p, 0, 128);
+  std::memcpy(p, "standin", 7);
+  p[8] = 1;            // hasPet
+  p[9] = 2;            // petDex
+  p[10] = 1;           // shiny
+  p[11] = 3;           // nutrition
+  p[12] = 2;           // happiness
+  p[13] = 1;           // experience
+  p[14] = 0x2C;        // petBattlesWon 300
+  p[15] = 0x01;
+  p[16] = 1;           // arrivalPending
+  p[17] = 6;           // berries
+  p[18] = 3;           // opponentCount
+  p[19] = 1;
+  p[20] = 4;
+  p[21] = 6;
+  p[24 + 0] = 0x16;    // raised: ids 1, 2, 4
+  p[56 + 0] = 0x04;    // shiny: id 2
+  p[88] = 0xEF;        // rng 0xDEADBEEF
+  p[89] = 0xBE;
+  p[90] = 0xAD;
+  p[91] = 0xDE;
+  p[92] = 2;           // sanctuaryCount
+  p[93] = 3;           // dex 3, not shiny, won 7
+  p[95] = 7;
+  p[97] = 5;           // dex 5, shiny, won 258
+  p[98] = 1;
+  p[99] = 0x02;
+  p[100] = 0x01;
+  p[101] = 5;          // location
+  return 102;
+}
+
+static void testNarrowRecordConverts()
+{
+  uint8_t payload[128];
+  size_t pn = narrowPayload(payload);
+  uint8_t rec[160];
+  size_t n = seal(2, payload, pn, rec);
+  PpGachiState out;
+  uint8_t version = 0;
+  CHECK(ppGachiSaveRead(rec, n, standin, out, kFresh, &version) && version == 2);
+  CHECK(out.hasPet && out.petDex == 2 && out.petNext == 0 && out.petShiny);
+  CHECK(out.nutrition == 3 && out.happiness == 2 && out.experience == 1 && out.petBattlesWon == 300);
+  CHECK(out.arrivalPending && out.berries == 6);
+  CHECK(out.opponentCount == 3 && out.opponents[0] == 1 && out.opponents[1] == 4 && out.opponents[2] == 6);
+  CHECK(ppGachiDexRaised(out, 1) && ppGachiDexRaised(out, 2) && ppGachiDexRaised(out, 4) && !ppGachiDexRaised(out, 3));
+  CHECK(ppGachiDexShiny(out, 2) && !ppGachiDexShiny(out, 1));
+  CHECK(ppGachiDexRaisedCount(out, standin) == 3);
+  CHECK(out.rng == 0xDEADBEEFu);
+  CHECK(out.sanctuaryCount == 2 && out.sanctuary[0].dex == 3 && !out.sanctuary[0].shiny && out.sanctuary[0].battlesWon == 7);
+  CHECK(out.sanctuary[1].dex == 5 && out.sanctuary[1].shiny && out.sanctuary[1].battlesWon == 258);
+  CHECK(out.location == 5);
+  CHECK(invariantsHold(out, standin));
+
+  // Written back it is a version 3 record of the same game.
+  uint8_t buf[PP_GACHI_SAVE_MAX];
+  size_t m = ppGachiSaveWrite(out, "standin", buf, sizeof(buf));
+  CHECK(m > 0 && buf[0] == 3);
+  PpGachiState again;
+  CHECK(ppGachiSaveRead(buf, m, standin, again, kFresh, &version) && version == 3);
+  CHECK(sameState(out, again));
+}
+
+static void testNarrowRecordDamaged()
+{
+  uint8_t payload[128];
+  size_t pn = narrowPayload(payload);
+  uint8_t rec[160];
+  size_t n = seal(2, payload, pn, rec);
+  PpGachiState out;
+  uint8_t version = 9;
+  // A bad checksum, and a record cut short: refused, and the caller gets a fresh game.
+  rec[n - 1] ^= 1;
+  CHECK(!ppGachiSaveRead(rec, n, standin, out, kFresh, &version) && version == 0 && isFresh(out));
+  n = seal(2, payload, pn, rec);
+  CHECK(!ppGachiSaveRead(rec, n - 3, standin, out, kFresh) && isFresh(out));
+  // Ids the pack lacks (a save from another pack's creatures): dropped, the rest kept.
+  payload[9] = 200;      // pet
+  payload[19] = 201;     // first opponent
+  payload[93] = 202;     // first retired pet
+  payload[24 + 25] = 0xFF;   // raised bits for ids 200..207
+  n = seal(2, payload, pn, rec);
+  CHECK(ppGachiSaveRead(rec, n, standin, out, kFresh));
+  CHECK(!out.hasPet && out.petDex == 0 && out.berries == 6);
+  CHECK(out.opponentCount == 2 && out.opponents[0] == 4);
+  CHECK(out.sanctuaryCount == 1 && out.sanctuary[0].dex == 5);
+  CHECK(!ppGachiDexRaised(out, 200) && ppGachiDexRaised(out, 4));
+  CHECK(invariantsHold(out, standin));
+  // Every length of a version 2 record: never reads past it, always leaves a safe state.
+  n = seal(2, payload, narrowPayload(payload), rec);
+  for (size_t cut = 0; cut <= n; ++cut) {
+    std::memset(&out, 0x77, sizeof(out));
+    ppGachiSaveRead(rec, cut, standin, out, kFresh);
+    CHECK(invariantsHold(out, standin));
+  }
+  for (size_t pl = 0; pl <= pn; ++pl) {
+    uint8_t shortRec[160];
+    size_t sn = seal(2, payload, pl, shortRec);
+    std::memset(&out, 0x77, sizeof(out));
+    ppGachiSaveRead(shortRec, sn, standin, out, kFresh);
+    CHECK(invariantsHold(out, standin));
+  }
+}
+
 int main()
 {
   standin = loadPack(0, "standin");
+  roster = loadPack(1, "roster");
+  testWideIdsRoundTrip();
+  testNarrowRecordConverts();
+  testNarrowRecordDamaged();
   testLocation();
   testRoundTripFresh();
   testRoundTripKeepsEveryField();

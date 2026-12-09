@@ -393,7 +393,7 @@ static PpStageTimings stageTimings = {};
 static char timingsPackId[PP_PACK_ID_MAX + 1] = "";
 static bool timingsLoaded = false;
 static bool timingsHasPet = false;
-static uint8_t timingsDex = 0;
+static PpCreatureId timingsDex = 0;
 static bool timingsShiny = false;
 // GO finished its handshake (READY) since the last disconnect: the pet is awake.
 // The raw connect does not wake it.
@@ -403,7 +403,7 @@ static bool goReady = false;
 static uint32_t stagePosedAt = 0;
 static constexpr uint32_t kStageFrameMs = 100;
 // The form the pet is leaving, drawn during the evolve flicker; 0 otherwise.
-static uint8_t stageOldDex = 0;
+static PpCreatureId stageOldDex = 0;
 
 // True on a screen with the tall home layout (the 1.47); the CLUE is false.
 static bool tallScreen()
@@ -501,7 +501,7 @@ bool debugCommand(const char* cmd)
     return true;
   }
   if (pet) {
-    if (n > 255 || !ppGachiDebugSetPet(static_cast<uint8_t>(n), shiny)) {
+    if (n > PP_CREATURE_ID_MAX || !ppGachiDebugSetPet(static_cast<PpCreatureId>(n), shiny)) {
       Serial.println("Debug: no pet, or the pack has no such creature");
       return true;
     }
@@ -657,7 +657,7 @@ static void tickStage(uint32_t now)
 // top line, the pet (or the empty ball) and the stage's base state.
 static const char* frameLink = nullptr;
 static bool frameHasPet = false;
-static uint8_t frameDex = 0;
+static PpCreatureId frameDex = 0;
 static bool frameShiny = false;
 static PpStageBase frameBase = PP_STAGE_EMPTY;
 static uint8_t frameSign = PP_SIGN_NONE;
@@ -1258,7 +1258,7 @@ static void showArrivalCard(uint32_t now)
 // Starts a moment that shows `card` when it ends, then returns to `from`. False,
 // with nothing changed, when it cannot run; the caller then shows the card at
 // once, as in step 1.
-static bool startMoment(bool evolve, uint8_t oldDex, const PpGachiCard& card, Mode from)
+static bool startMoment(bool evolve, PpCreatureId oldDex, const PpGachiCard& card, Mode from)
 {
   if (!ppSettings().animations || !ppGachiState().hasPet || !stageCanMove()) {
     return false;
@@ -1485,7 +1485,7 @@ static void runGachiAction(uint8_t id, uint32_t now, Mode from)
   const char* line1 = "";
   const char* line2 = "";
   if (id == PP_MENU_ACTION_GACHI_BATTLE) {
-    uint8_t opponent = 0;
+    PpCreatureId opponent = 0;
     if (ppGachiBattleOpponent(opponent)) {
       ppGachiFlowStartBattle(flow, opponent);
       // The tall screen lets A (or a tap) move on from a shown round.
@@ -1524,7 +1524,7 @@ static void runGachiAction(uint8_t id, uint32_t now, Mode from)
   retireConfirmed = false;
   const PpGachiState before = st;
   bool hadPet = st.hasPet;
-  uint8_t dexBefore = st.petDex;
+  PpCreatureId dexBefore = st.petDex;
   bool shinyBefore = st.petShiny;
   PpGachiAction action;
   PpGachiResult result;

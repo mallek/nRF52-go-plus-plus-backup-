@@ -6,6 +6,7 @@
 // 4-byte aligned bytes (the memory source does for a 4-aligned block; open refuses packs
 // whose blocks are not on a 4-byte boundary).
 
+#include "pp_creature_id.h"
 #include <stdint.h>
 
 #include "pp_gachi_stage.h"   // PpStageAnim, PP_SANIM_COUNT
@@ -32,10 +33,6 @@ struct PpGachiAnim {
   const uint16_t* ms;    // `frames` entries
   const uint8_t* pixels; // frames one after another; each frame h rows of 4 bits per pixel, high nibble first, rows padded to a byte
 };
-
-// A creature's id within its pack: 1..PP_CREATURE_ID_MAX, 0 for none.
-typedef uint16_t PpCreatureId;
-static constexpr PpCreatureId PP_CREATURE_ID_MAX = 1279;
 
 struct PpGachiSprite {
   PpCreatureId dex;

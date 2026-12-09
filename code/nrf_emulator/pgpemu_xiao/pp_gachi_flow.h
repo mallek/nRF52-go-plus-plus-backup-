@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pp_creature_id.h"
 #include <stdint.h>
 
 #include "pp_gachi_battle.h"
@@ -36,13 +37,13 @@ struct PpGachiTallCard {
   uint16_t detail1Color;
   const char* detail2;
   const char* hint;        // "A:ok", "A:skip"
-  uint8_t opponentDex;     // FIGHT: the opponent's name at the top
+  PpCreatureId opponentDex;     // FIGHT: the opponent's name at the top
   uint8_t myWins, theirWins;
   uint8_t fightMark;       // FIGHT: 0 none, 1 hearts (won), 2 stars (lost)
 };
 
 struct PpGachiCard {
-  uint8_t dex;          // 0 = no sprite
+  PpCreatureId dex;     // 0 = no sprite
   bool shiny;
   bool emptyBall;       // with dex 0: draw the empty ball (the no-pet card)
   const char* line1;    // never nullptr once shown
@@ -75,7 +76,7 @@ enum PpGachiFlowEvent : uint8_t {
 
 void ppGachiFlowReset(PpGachiFlow& flow);
 void ppGachiFlowShowCard(PpGachiFlow& flow, const PpGachiCard& card, uint32_t now);
-void ppGachiFlowStartBattle(PpGachiFlow& flow, uint8_t opponentDex);
+void ppGachiFlowStartBattle(PpGachiFlow& flow, PpCreatureId opponentDex);
 // A yes / no question (retire the pet). The cursor starts on the safe choice; B moves
 // it, A chooses. It never closes by itself.
 void ppGachiFlowShowConfirm(PpGachiFlow& flow);

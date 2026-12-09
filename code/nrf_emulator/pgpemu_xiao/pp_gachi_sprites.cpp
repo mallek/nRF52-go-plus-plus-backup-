@@ -7,7 +7,7 @@ const PpPack* activePack = nullptr;
 struct RoleSlot {
   PpGachiSprite sprite;
   bool valid;          // sprite holds the art asked for last
-  uint8_t dex;         // what was asked for (a shiny that fell back still answers for shiny true)
+  PpCreatureId dex;    // what was asked for (a shiny that fell back still answers for shiny true)
   bool shinyAsked;
 };
 RoleSlot slots[PP_ART_ROLE_COUNT];
@@ -39,7 +39,7 @@ const PpPack& ppGachiActivePack()
   return none;
 }
 
-bool ppGachiCreature(uint8_t dex, PpCreature& out)
+bool ppGachiCreature(PpCreatureId dex, PpCreature& out)
 {
   if (activePack == nullptr || !activePack->ok) {
     return false;
@@ -47,7 +47,7 @@ bool ppGachiCreature(uint8_t dex, PpCreature& out)
   return ppPackCreatureById(*activePack, dex, out);
 }
 
-const PpGachiSprite* ppGachiSpriteFor(PpArtRole role, uint8_t dex, bool shiny)
+const PpGachiSprite* ppGachiSpriteFor(PpArtRole role, PpCreatureId dex, bool shiny)
 {
   if (role >= PP_ART_ROLE_COUNT || activePack == nullptr || !activePack->ok) {
     return nullptr;

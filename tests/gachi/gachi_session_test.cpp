@@ -324,7 +324,7 @@ static void testGrantsReachOnlyTheActivePack()
   CHECK(ppSessionStart(s, "standin", st, kSeed));
   catchOnce(s);
   spin(s, 3);
-  uint8_t raised = 9, total = 0;
+  uint16_t raised = 9, total = 0;
   CHECK(ppSessionDexCount(s, 1, st, raised, total));
   CHECK(raised == 0 && total == 3);
   CHECK(findSlot(&m, "trio", false) == nullptr);   // nothing was written for trio
@@ -375,7 +375,7 @@ static void testDexCount()
   PpGachiSession s;
   build(s, "standin", "trio", "solo");
   CHECK(ppSessionStart(s, "standin", st, kSeed));
-  uint8_t raised = 9, total = 9;
+  uint16_t raised = 9, total = 9;
   // a pack with no record: raised 0, total = creatureCount
   CHECK(ppSessionDexCount(s, 1, st, raised, total));
   CHECK(raised == 0 && total == s.packs[1].creatureCount && total == 3);
@@ -443,7 +443,7 @@ static void testARecordOfAnotherPackUnderThisIdStartsFresh()
   CHECK(ppSessionStart(s, "standin", st, kSeed));
   CHECK(!s.game.hasPet && s.game.berries == 0);
   CHECK(!s.dirty);
-  uint8_t raised = 9, total = 0;
+  uint16_t raised = 9, total = 0;
   CHECK(ppSessionDexCount(s, 0, st, raised, total));
   CHECK(raised == 0);
 }
