@@ -7,6 +7,7 @@
 #include "pack_file.h"
 #include "pp_gachi_pack.h"
 #include "pp_gachi_sprites.h"
+#include "pp_gachi_standin.h"
 
 static int failures = 0;
 
@@ -20,10 +21,12 @@ static int failures = 0;
 
 static PpPack standin;
 static PpPack trio;
+static PpPack roster;
 
 static void openAll() {
   CHECK(ppPackOpen(testPackSource(0, "../packs/standin.pgpk"), standin) == PP_PACK_OK);
   CHECK(ppPackOpen(testPackSource(1, "../packs/trio.pgpk"), trio) == PP_PACK_OK);
+  CHECK(ppPackOpen(testPackSource(2, "../packs/roster.pgpk"), roster) == PP_PACK_OK);
 }
 
 static void testNoActivePack() {
@@ -141,6 +144,48 @@ static void testPackFitScale() {
   CHECK(ppGachiPackFitScale(standin, 1, 1) == 0);
 }
 
+// A roster pack has no pictures of its own: every creature of it is drawn as the built-in
+// stand-in until its art is on the chip.
+static void testRosterDrawsTheStandin() {
+  const PpGachiSprite* egg = ppGachiStandin();
+  CHECK(egg != nullptr && egg->palette != nullptr);
+  const PpGachiAnim& idle = egg->anim[PP_SANIM_IDLE];
+  CHECK(idle.frames == 2 && idle.w > 0 && idle.h > 0 && idle.ms != nullptr && idle.pixels != nullptr);
+  CHECK(idle.ms[0] > 0 && idle.ms[1] > 0 && idle.baseline <= idle.h && idle.originX > 0 && idle.originX < idle.w);
+  for (uint8_t a = 0; a < PP_SANIM_COUNT; ++a) {
+    if (a != PP_SANIM_IDLE) {
+      CHECK(egg->anim[a].frames == 0);
+    }
+  }
+  // The frames differ (it bobs), and something is drawn on the ground line's row.
+  const size_t frameBytes = (size_t)((idle.w + 1) / 2) * idle.h;
+  CHECK(std::memcmp(idle.pixels, idle.pixels + frameBytes, frameBytes) != 0);
+
+  ppGachiSetActivePack(&roster);
+  const PpGachiSprite* pet = ppGachiSpriteFor(PP_ART_PET, 300, false);
+  CHECK(pet != nullptr && pet->dex == 300 && !pet->shiny);
+  CHECK(pet->anim[PP_SANIM_IDLE].pixels == idle.pixels && pet->palette == egg->palette);
+  CHECK(ppGachiSpriteAnim(pet, PP_SANIM_HOP) == &pet->anim[PP_SANIM_IDLE]);
+  const PpGachiSprite* guest = ppGachiSpriteFor(PP_ART_GUEST, 312, true);
+  CHECK(guest != nullptr && guest->dex == 312 && guest->anim[PP_SANIM_IDLE].pixels == idle.pixels);
+  CHECK(pet->dex == 300);   // the roles stay separate
+  CHECK(ppGachiSpriteFor(PP_ART_PET, 999, false) == nullptr && ppGachiSpriteFor(PP_ART_PET, 0, false) == nullptr);
+  // The stage scale of a roster is the one the stand-in fits at.
+  const uint8_t scale = ppGachiPackFitScale(roster, 156, 147);
+  CHECK(scale == 3);   // not the largest that fits: the egg would fill the stage
+  PpPack scaled = roster;
+  scaled.stageScale = 2;   // the pack's own scale, when it names one
+  CHECK(ppGachiPackFitScale(scaled, 156, 147) == 2);
+  scaled.stageScale = 8;   // but never one the stand-in does not fit at
+  CHECK(ppGachiPackFitScale(scaled, 156, 147) < 8 && ppGachiPackFitScale(scaled, 156, 147) >= 3);
+  CHECK(2 * (idle.w - idle.originX) * scale <= 156 && idle.baseline * scale <= 147 + scale);
+
+  // A pack with pictures is drawn from its own, as before.
+  ppGachiSetActivePack(&trio);
+  const PpGachiSprite* own = ppGachiSpriteFor(PP_ART_PET, 1, false);
+  CHECK(own != nullptr && own->anim[PP_SANIM_IDLE].pixels != idle.pixels);
+}
+
 int main() {
   openAll();
   testNoActivePack();
@@ -150,6 +195,7 @@ int main() {
   testShinyFallsBackAndUnknownIsNull();
   testChangingThePackForgetsTheArt();
   testIdleOnlyCreatureAnswersIdleForEverything();
+  testRosterDrawsTheStandin();
   if (failures == 0) {
     std::printf("gachi_sprites_test: all passed\n");
   }

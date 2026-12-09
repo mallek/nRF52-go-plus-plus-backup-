@@ -130,7 +130,7 @@ void saveTall(Canvas& c, const std::string& name) {
   save(c, name.c_str());
 }
 
-PpGachiState basePet(uint8_t dex, bool shiny) {
+PpGachiState basePet(PpCreatureId dex, bool shiny) {
   PpGachiState st;
   ppGachiInit(st, 1234);
   st.hasPet = true;
@@ -171,7 +171,7 @@ PpGachiHomeLines asleepLines() {
 constexpr uint16_t kMarker = 0x1234;
 int gOffStage = 0;
 
-void drawStage(Canvas& screen, int16_t w, int16_t h, const PpStagePose& pose, uint8_t dex, bool shiny, uint8_t oldDex) {
+void drawStage(Canvas& screen, int16_t w, int16_t h, const PpStagePose& pose, PpCreatureId dex, bool shiny, PpCreatureId oldDex) {
   int16_t x = 0;
   int16_t y = 0;
   int16_t sw = 0;
@@ -205,14 +205,14 @@ void drawStage(Canvas& screen, int16_t w, int16_t h, const PpStagePose& pose, ui
   }
 }
 
-PpStageTimings timingsFor(uint8_t dex, bool shiny) {
+PpStageTimings timingsFor(PpCreatureId dex, bool shiny) {
   PpStageTimings t;
   ppGachiSpriteTimings(ppGachiSpriteFor(PP_ART_PET, dex, shiny), t);
   return t;
 }
 
 // The pose a freshly drawn home screen shows for a base state.
-PpStagePose stillPose(PpStageBase base, uint8_t dex, bool shiny) {
+PpStagePose stillPose(PpStageBase base, PpCreatureId dex, bool shiny) {
   PpStage st;
   ppStageInit(st, 1000);
   ppStageSetBase(st, base, 1000);
@@ -278,7 +278,7 @@ struct StageRun {
   int16_t h = 240;
   PpGachiState game;
   PpGachiHomeLines lines;
-  uint8_t oldDex = 0;
+  PpCreatureId oldDex = 0;
   uint32_t lengthMs = 3000;
   std::function<void(PpStage&, uint32_t)> setup;   // called once at kStart
   std::function<void(PpStage&, uint32_t)> event;   // called every step before the pose
@@ -1499,7 +1499,7 @@ PpGachiHomeLines tallLines(const char* link, uint16_t linkColor, const PpBattery
 const PpBatteryView kBattery = {true, 80, false};
 
 // A pet whose three tracks show these pip counts (0..5) for its stage's need.
-PpGachiState petWithPips(uint8_t dex, uint8_t food, uint8_t joy, uint8_t xp) {
+PpGachiState petWithPips(PpCreatureId dex, uint8_t food, uint8_t joy, uint8_t xp) {
   PpGachiState st = basePet(dex, false);
   uint8_t need = ppGachiNeed(st, ppGachiActivePack());
   auto valueFor = [need](uint8_t pips) {
@@ -1541,9 +1541,9 @@ void tallHomeSign(const char* name, const PpGachiState& st, const PpGachiHomeLin
 }
 
 // Slice 2: the lasting states. Each is a state, drawn as it stays on screen.
-void renderT147States(uint8_t dexA, uint8_t dexDark) {
+void renderT147States(PpCreatureId dexA, PpCreatureId dexDark) {
   for (uint8_t i = 0; i < 2; ++i) {
-    uint8_t dex = i == 0 ? dexA : dexDark;
+    PpCreatureId dex = i == 0 ? dexA : dexDark;
     const char* tag = i == 0 ? "" : "_dark";
     char name[64];
     PpGachiState st = petWithPips(dex, 4, 2, 3);
@@ -1590,12 +1590,12 @@ void tallHomeStage(const char* name, const PpGachiState& st, const PpGachiHomeLi
 }
 
 // Slice 3: the event marks, frame by frame (80 ms steps), and the rare reactions.
-void renderT147Marks(uint8_t dexA, uint8_t dexDark) {
+void renderT147Marks(PpCreatureId dexA, PpCreatureId dexDark) {
   const uint32_t t0 = 1000;
   PpGachiHomeLines l = tallLines("CONNECTED", kGood, kBattery);
   l.bottom = "caught 12 fled 3 spun 8";
   for (uint8_t i = 0; i < 2; ++i) {
-    uint8_t dex = i == 0 ? dexA : dexDark;
+    PpCreatureId dex = i == 0 ? dexA : dexDark;
     const char* tag = i == 0 ? "" : "_dark";
     char name[64];
     PpGachiState st = petWithPips(dex, 4, 2, 3);
@@ -1724,7 +1724,7 @@ void renderT147Marks(uint8_t dexA, uint8_t dexDark) {
   tallHomeStage("t147_s3_anims_off", st, l, sg, t0 + 10);
 }
 
-void renderT147Homes(uint8_t dexA, uint8_t dexShiny, uint8_t dexFinal) {
+void renderT147Homes(PpCreatureId dexA, PpCreatureId dexShiny, PpCreatureId dexFinal) {
   {
     PpGachiState st = petWithPips(dexA, 2, 1, 3);
     tallHome("t147_home_waiting", st, tallLines("WAITING", kColors.dim, kBattery), PP_STAGE_IDLE);
@@ -1821,7 +1821,7 @@ void renderT147Homes(uint8_t dexA, uint8_t dexShiny, uint8_t dexFinal) {
   }
 }
 
-void renderT147Moments(uint8_t dexA, uint8_t dexB) {
+void renderT147Moments(PpCreatureId dexA, PpCreatureId dexB) {
   auto tall = [dexA](StageRun r) {
     r.w = kTw;
     r.h = kTh;
@@ -1871,7 +1871,7 @@ void renderT147Moments(uint8_t dexA, uint8_t dexB) {
 // A tall card as the display draws it: the card around the stage, then the stage in
 // `location` at its card pose `at` ms after the card showed.
 void tallCard(const char* name, const PpGachiCard& card, uint8_t location = 0, uint32_t at = 600,
-              uint8_t oldDex = 0) {
+              PpCreatureId oldDex = 0) {
   Canvas c(kTw, kTh);
   ppGachiDrawTallCard(c, kTw, kTh, card, tallLines("CONNECTED", kGood, kBattery), kColors);
   if (card.tall.look == PP_CARD_LOOK_STAGE) {
@@ -1889,7 +1889,7 @@ void tallCard(const char* name, const PpGachiCard& card, uint8_t location = 0, u
 
 // A moment as the display draws it: its card under the stage, the stage `at` ms in.
 void tallMoment(const char* name, const PpGachiCard& during, const std::function<void(PpStage&)>& start,
-                uint8_t dex, uint8_t oldDex, uint32_t at) {
+                PpCreatureId dex, PpCreatureId oldDex, uint32_t at) {
   Canvas c(kTw, kTh);
   ppGachiDrawTallCard(c, kTw, kTh, during, tallLines("CONNECTED", kGood, kBattery), kColors);
   PpStage sg;
@@ -1903,7 +1903,7 @@ void tallMoment(const char* name, const PpGachiCard& during, const std::function
   saveTall(c, name);
 }
 
-PpGachiCard stageCard(uint8_t dex, PpStageCard pose) {
+PpGachiCard stageCard(PpCreatureId dex, PpStageCard pose) {
   PpGachiCard card = {};
   card.dex = dex;
   card.tall.look = PP_CARD_LOOK_STAGE;
@@ -1913,7 +1913,7 @@ PpGachiCard stageCard(uint8_t dex, PpStageCard pose) {
 }
 
 // Slice 4: the cards, under the stage, as the display builds them.
-void renderT147Cards(uint8_t dexA, uint8_t dexShiny, uint8_t dexFinal) {
+void renderT147Cards(PpCreatureId dexA, PpCreatureId dexShiny, PpCreatureId dexFinal) {
   static char nameA[16];
   static char line[48];
   static char line2[48];
@@ -1971,7 +1971,7 @@ void renderT147Cards(uint8_t dexA, uint8_t dexShiny, uint8_t dexFinal) {
     during.tall.hint = nullptr;
     auto evolve = [](PpStage& sg) { ppStageStartEvolve(sg, 1000); };
     PpCreature cr;
-    uint8_t dexNew = (ppGachiCreature(dexA, cr) && cr.evolvesTo != 0) ? cr.evolvesTo : dexA;
+    PpCreatureId dexNew = (ppGachiCreature(dexA, cr) && cr.evolvesTo != 0) ? cr.evolvesTo : dexA;
     tallMoment("t147_s4_evolve_charge", during, evolve, dexNew, dexA, 900);
     tallMoment("t147_s4_evolve_silhouette_old", during, evolve, dexNew, dexA, 2200);
     tallMoment("t147_s4_evolve_silhouette_new", during, evolve, dexNew, dexA, 3500);
@@ -2046,7 +2046,7 @@ void renderT147Cards(uint8_t dexA, uint8_t dexShiny, uint8_t dexFinal) {
 }
 
 // Slice 4: the battle screens, the triangle of picks and a round's result.
-void renderT147Battles(uint8_t dexA, uint8_t dexOpp) {
+void renderT147Battles(PpCreatureId dexA, PpCreatureId dexOpp) {
   auto draw = [dexA](const char* name, const PpGachiBattle& b, bool round) {
     Canvas c(kTw, kTh);
     ppGachiDrawTallBattle(c, kTw, kTh, b, round, dexA, false, tallLines("CONNECTED", kGood, kBattery), kColors);
@@ -2075,13 +2075,13 @@ void renderT147Battles(uint8_t dexA, uint8_t dexOpp) {
 
 // Slice 5: the ten places, by day (name pill up) and by night (asleep), and the play
 // moving the pet to the beach.
-void renderT147Locations(uint8_t dexA, uint8_t dexDark) {
+void renderT147Locations(PpCreatureId dexA, PpCreatureId dexDark) {
   PpGachiState st = petWithPips(dexA, 4, 2, 3);
   st.berries = 3;
   st.opponentCount = 1;
   for (uint8_t loc = 0; loc < PP_LOC_COUNT; ++loc) {
     for (uint8_t night = 0; night < 2; ++night) {
-      uint8_t dex = night == 0 ? dexA : dexDark;
+      PpCreatureId dex = night == 0 ? dexA : dexDark;
       PpGachiState g = st;
       g.petDex = dex;
       g.location = loc;
@@ -2134,7 +2134,7 @@ void renderT147Locations(uint8_t dexA, uint8_t dexDark) {
   tallCard("t147_s5_play_card_full", card, PP_LOC_BEACH);
 }
 
-void renderT147Menus(uint8_t dexA) {
+void renderT147Menus(PpCreatureId dexA) {
   const PpMenu& dim = ppSettingsMenuFor(true);
   gStubGachiEnabled = true;
   gStubGachiAvailable = true;
@@ -2304,11 +2304,11 @@ void renderT147Status() {
 // final form with the longest name (shown at its final stage).
 void renderT147() {
   const PpPack& pack = ppGachiActivePack();
-  uint8_t dexA = 1;
-  uint8_t dexB = pack.creatureCount >= 2 ? 2 : 1;
+  PpCreatureId dexA = 1;
+  PpCreatureId dexB = pack.creatureCount >= 2 ? 2 : 1;
   // Creature 10 of the critters pack (SEEDBUD) has shiny art.
-  uint8_t dexShiny = pack.creatureCount >= 10 ? 10 : (pack.creatureCount >= 2 ? 2 : 1);
-  uint8_t dexFinal = 1;
+  PpCreatureId dexShiny = pack.creatureCount >= 10 ? 10 : (pack.creatureCount >= 2 ? 2 : 1);
+  PpCreatureId dexFinal = 1;
   size_t longest = 0;
   for (uint8_t id = 1; id <= pack.creatureCount; ++id) {
     PpCreature sp;
@@ -2405,6 +2405,32 @@ int main(int argc, char** argv) {
     ppGachiSetActivePack(use);
     renderT147();
     ppGachiSetActivePack(&standin);
+  }
+  {
+    // A roster pack has no pictures: its pet is drawn as the built-in stand-in, both frames.
+    static PpPack rosterPack;
+    PpPackError rosterErr = ppPackOpen(testPackSource(5, "tests/packs/roster.pgpk"), rosterPack);
+    CHECK(rosterErr == PP_PACK_OK);
+    if (rosterErr == PP_PACK_OK) {
+      ppGachiSetActivePack(&rosterPack);
+      PpGachiState st;
+      ppGachiInit(st, 1);
+      st.hasPet = true;
+      st.petDex = 300;
+      st.berries = 2;
+      const PpGachiSprite* egg = ppGachiSpriteFor(PP_ART_PET, st.petDex, false);
+      CHECK(egg != nullptr && egg->anim[PP_SANIM_IDLE].frames == 2);
+      const uint32_t frameMs = egg != nullptr ? egg->anim[PP_SANIM_IDLE].ms[0] : 700;
+      for (uint8_t f = 0; f < 2; ++f) {
+        PpStage sg;
+        ppStageInit(sg, 1000);
+        ppStageSetBase(sg, PP_STAGE_IDLE, 1000);
+        char name[64];
+        std::snprintf(name, sizeof(name), "t147_roster_standin_f%u", static_cast<unsigned>(f));
+        tallHomeStage(name, st, tallLines("CONNECTED", kGood, kBattery), sg, 1000 + f * frameMs + 10);
+      }
+      ppGachiSetActivePack(&standin);
+    }
   }
   if (gOffStage != 0) {
     std::printf("FAIL: %d pixel(s) drawn outside the stage\n", gOffStage);

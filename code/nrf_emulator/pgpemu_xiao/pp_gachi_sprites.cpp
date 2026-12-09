@@ -1,5 +1,7 @@
 #include "pp_gachi_sprites.h"
 
+#include "pp_gachi_standin.h"
+
 namespace {
 
 const PpPack* activePack = nullptr;
@@ -57,7 +59,16 @@ const PpGachiSprite* ppGachiSpriteFor(PpArtRole role, PpCreatureId dex, bool shi
     return &s.sprite;
   }
   s.valid = false;
-  if (!ppPackSprite(*activePack, dex, shiny, s.sprite)) {
+  if (ppPackIsRoster(*activePack)) {
+    // A roster has no pictures: every creature of it is the stand-in.
+    PpCreature c;
+    if (!ppPackCreatureById(*activePack, dex, c)) {
+      return nullptr;
+    }
+    s.sprite = *ppGachiStandin();
+    s.sprite.dex = dex;
+    s.sprite.shiny = false;
+  } else if (!ppPackSprite(*activePack, dex, shiny, s.sprite)) {
     return nullptr;
   }
   s.valid = true;
@@ -105,13 +116,21 @@ void ppGachiSpriteTimings(const PpGachiSprite* sprite, PpStageTimings& out)
 uint8_t ppGachiPackFitScale(const PpPack& p, int16_t boxW, int16_t boxH)
 {
   static constexpr uint8_t kMaxScale = 8;
+  static constexpr uint8_t kRosterScale = 3;
   if (!p.ok || boxW <= 0 || boxH <= 0) {
     return 0;
   }
   int16_t reach = 0;    // widest half-width about the frame's centre
   int16_t above = 0;    // tallest height above the ground line
   PpCreature c;
-  for (uint8_t i = 0; ppPackCreatureAt(p, i, c); ++i) {
+  if (ppPackIsRoster(p)) {
+    // No pictures of its own: the stand-in is all that is ever drawn from the pack.
+    const PpGachiAnim& idle = ppGachiStandin()->anim[PP_SANIM_IDLE];
+    const int16_t right = static_cast<int16_t>(idle.w - idle.originX);
+    reach = idle.originX > right ? static_cast<int16_t>(idle.originX) : right;
+    above = idle.baseline;
+  }
+  for (uint16_t i = 0; !ppPackIsRoster(p) && ppPackCreatureAt(p, i, c); ++i) {
     for (uint8_t shiny = 0; shiny < 2; ++shiny) {
       PpGachiSprite sprite;
       if (!ppPackSprite(p, c.id, shiny != 0, sprite)) {
@@ -141,6 +160,11 @@ uint8_t ppGachiPackFitScale(const PpPack& p, int16_t boxW, int16_t boxH)
   // and the stage lowers it to fit. Without this a single tall hop in a pack costs
   // every creature a whole scale step.
   uint8_t s = kMaxScale;
+  if (ppPackIsRoster(p)) {
+    // The largest that fits would fill the stage with the stand-in, and the rich art is
+    // drawn at this scale too: the pack's own scale when it names one, else a modest one.
+    s = p.stageScale != 0 ? p.stageScale : kRosterScale;
+  }
   while (s > 0 && (2 * reach * s > boxW || above * s > boxH + s)) {
     --s;
   }

@@ -33,4 +33,6 @@ void ppGachiSpriteTimings(const PpGachiSprite* sprite, PpStageTimings& out);
 // animation and its shiny art, fits a box: twice its widest reach from the frame's
 // centre in boxW, its height above the ground line in boxH. One scale for the whole
 // pack, so no creature is tuned on its own. 0 when the pack has no art or nothing fits.
+// A roster pack (no pictures of its own) gets the scale it names, else 3, made smaller
+// only if the stand-in would not fit; its rich art is drawn at that scale.
 uint8_t ppGachiPackFitScale(const PpPack& p, int16_t boxW, int16_t boxH);
