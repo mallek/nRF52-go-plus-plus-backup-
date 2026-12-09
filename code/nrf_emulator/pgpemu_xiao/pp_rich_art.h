@@ -15,7 +15,10 @@ void ppRichArtBegin();
 // far from its centre an animation may reach, in art pixels, at the pack's scale. A
 // creature id of 0 or an empty set: none. A change drops the art at once; the new pet's
 // art follows when its file is on the chip.
-void ppRichArtWant(PpCreatureId creature, const char* set, uint16_t number, bool shiny, uint8_t maxReach);
+// nextNumber is the art number of the form the pet evolves into (0: none); its file is kept
+// on the chip beside the pet's, so an evolve away from the card still has its art.
+void ppRichArtWant(PpCreatureId creature, const char* set, uint16_t number, bool shiny, uint8_t maxReach,
+                   uint16_t nextNumber = 0, bool nextShiny = false);
 // Every loop pass: a few milliseconds of copying or checking at most. True when the art
 // just became ready, so the caller refills its stage timings.
 bool ppRichArtUpdate();

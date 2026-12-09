@@ -33,8 +33,8 @@ const SPIFlash_Device_t kFlashChip = {
 constexpr uint8_t kCmdDeepPowerDown = 0xB9;
 constexpr uint8_t kCmdRelease = 0xAB;
 constexpr uint32_t kBlockSize = 65536;
-// The first half of the chip holds the pet's file. The rest is free.
-constexpr uint32_t kRegionSize = PP_ART_MAX_FILE;
+// The chip holds two files, a half each: the pet's and its next form's.
+constexpr uint32_t kRegionSize = 2 * PP_ART_MAX_FILE;
 constexpr uint8_t kPinSdCs = D6;   // the card socket on the display board, on the panel's SPI bus
 constexpr uint32_t kStepBudgetMs = 4;
 
@@ -57,6 +57,9 @@ uint16_t wantNumber = 0;
 PpCreatureId wantCreature = 0;   // the pack's id of the pet, 0 = none
 bool wantShiny = false;
 uint8_t wantReach = 0;
+uint16_t wantNext = 0;      // the art number of the form the pet evolves into, 0 = none
+bool wantNextShiny = false;
+bool loggedNext = false;
 
 // The QSPI block moves whole words between word-aligned memory and word-aligned chip
 // addresses, and the flash library does not make up for a caller that offers anything
@@ -179,14 +182,24 @@ void startStore()
   c.ctx = nullptr;
   ppArtStoreInit(store, flashUp ? &f : nullptr, cardUp ? &c : nullptr);
   loggedState = PP_ARTSTORE_OFF;
+  loggedNext = false;
   attachTried = false;
   if (wantCreature != 0) {
-    ppArtStoreWant(store, wantSet, wantNumber, wantShiny);
+    ppArtStoreWant(store, wantSet, wantNumber, wantShiny, wantNext, wantNextShiny);
   }
 }
 
 void logState()
 {
+  const bool next = ppArtStoreNextReady(store);
+  if (next != loggedNext) {
+    loggedNext = next;
+    if (next) {
+      Serial.print("Rich art: next form ");
+      Serial.print(wantNext);
+      Serial.println(" on the chip too");
+    }
+  }
   if (store.state == loggedState) {
     return;
   }
@@ -195,7 +208,7 @@ void logState()
   (void)was;
   if (store.state == PP_ARTSTORE_READY) {
     Serial.print("Rich art: ready, ");
-    Serial.print(store.tries == 0 ? "already on the chip" : "copied from the card");
+    Serial.print(store.readyCopied ? "copied from the card" : "already on the chip");
     Serial.print(", ");
     Serial.print(store.flashId.length);
     Serial.println(" bytes");
@@ -236,16 +249,28 @@ void ppRichArtBegin()
   startStore();
 }
 
-void ppRichArtWant(PpCreatureId creature, const char* set, uint16_t number, bool shiny, uint8_t maxReach)
+void ppRichArtWant(PpCreatureId creature, const char* set, uint16_t number, bool shiny, uint8_t maxReach,
+                   uint16_t nextNumber, bool nextShiny)
 {
   if (set == nullptr || set[0] == 0) {
     creature = 0;
     set = "";
+    nextNumber = 0;
   }
   if (creature == wantCreature && number == wantNumber && shiny == wantShiny && maxReach == wantReach &&
       strcmp(set, wantSet) == 0) {
+    if (nextNumber != wantNext || nextShiny != wantNextShiny) {
+      // Only the next form changed: the pet's art stays as it is.
+      wantNext = nextNumber;
+      wantNextShiny = nextShiny;
+      if (begun && creature != 0) {
+        ppArtStoreWant(store, wantSet, number, shiny, wantNext, wantNextShiny);
+      }
+    }
     return;
   }
+  wantNext = nextNumber;
+  wantNextShiny = nextShiny;
   strncpy(wantSet, set, PP_ART_SET_MAX);
   wantSet[PP_ART_SET_MAX] = 0;
   wantNumber = number;
@@ -260,7 +285,7 @@ void ppRichArtWant(PpCreatureId creature, const char* set, uint16_t number, bool
   if (creature == 0) {
     ppArtStoreWantNone(store);
   } else {
-    ppArtStoreWant(store, wantSet, number, shiny);
+    ppArtStoreWant(store, wantSet, number, shiny, wantNext, wantNextShiny);
   }
 }
 
@@ -360,7 +385,7 @@ void ppRichArtResume()
 #else
 
 void ppRichArtBegin() {}
-void ppRichArtWant(PpCreatureId, const char*, uint16_t, bool, uint8_t) {}
+void ppRichArtWant(PpCreatureId, const char*, uint16_t, bool, uint8_t, uint16_t, bool) {}
 bool ppRichArtUpdate()
 {
   return false;

@@ -243,6 +243,8 @@ void ppGachiBegin()
   }
   sessionReady = true;
   ppGachiSetActivePack(&session.packs[session.active]);
+  // A game from an older save names no next form for its pet: pick it now.
+  ppGachiPickNext(session.game, ppSessionPack(session));
   Serial.print("Gachi: playing ");
   Serial.println(session.packs[session.active].id);
 }
@@ -343,6 +345,7 @@ bool ppGachiSwitchPack(uint8_t index)
   }
   ppSettingsSetPack(session.packs[session.active].id);
   ppGachiSetActivePack(&session.packs[session.active]);
+  ppGachiPickNext(session.game, ppSessionPack(session));
   lastGrant = PP_GACHI_GRANT_NONE;
   return true;
 }

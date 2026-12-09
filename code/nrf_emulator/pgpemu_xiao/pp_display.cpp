@@ -472,7 +472,14 @@ static void wantRichArt(const PpGachiState& st)
   if (scale == 0) {
     scale = 1;
   }
-  ppRichArtWant(st.petDex, pack.richSet, number, shiny, static_cast<uint8_t>(PP_LOC_W / (2 * scale)));
+  // The form it evolves into, so that its art is on the chip before the evolve. Not while a
+  // debug command names the art.
+  uint16_t nextNumber = 0;
+  if (debugArtOn || st.petNext == 0 || !ppPackRichArt(pack, st.petNext, nextNumber)) {
+    nextNumber = 0;
+  }
+  ppRichArtWant(st.petDex, pack.richSet, number, shiny, static_cast<uint8_t>(PP_LOC_W / (2 * scale)), nextNumber,
+                st.petShiny);
 }
 
 bool debugCommand(const char* cmd)
