@@ -24,7 +24,7 @@ const char* ppGachiPickName(PpGachiPick pick)
   }
 }
 
-void ppGachiBattleBegin(PpGachiBattle& b, uint8_t opponentDex)
+void ppGachiBattleBegin(PpGachiBattle& b, PpCreatureId opponentDex)
 {
   b = PpGachiBattle();
   b.active = true;

@@ -18,6 +18,13 @@ except ImportError:
 MAGIC = b"PGPK"
 FORMAT_MAJOR = 1
 FORMAT_MINOR = 0
+# 1.1: a roster pack (no sprite records, every creature's sprite index is NO_SPRITE, flag 4
+# says its art has a shiny file) and the BRCH section. Written only for a pack that needs it.
+FORMAT_MINOR_ROSTER = 1
+MAX_ID = 1279
+FLAG_STARTER = 1
+FLAG_SHINY_SPRITE = 2
+FLAG_SHINY_ART = 4
 
 # Provisional; the board budgets task sets the final values.
 MAX_SPRITE_BYTES = 20480
@@ -112,9 +119,18 @@ def write_pack(pack, art, extra_sections=()):
     for base, _final, starter in line_list:
         line_starter[base] = starter
 
+    roster = pack.source == "roster"
     sprites = []          # (sprite, share_of)
     creature_rows = []
     for c in pack.creatures:
+        if roster:
+            base, stage, stages = chains[c.id]
+            flags = ((FLAG_STARTER if line_starter[base] else 0)
+                     | (FLAG_SHINY_ART if c.art.get("shiny") is True else 0))
+            creature_rows.append(struct.pack("<HHHBBBB12sHHH", c.id, c.evolves_to, base, c.care,
+                                             flags, stage, stages, _ascii(c.name, 12),
+                                             NO_SPRITE, NO_SPRITE, 0))
+            continue
         pair = art[c.id]
         normal = pair["normal"]
         _check_ranges(pack, c, normal)
@@ -138,6 +154,14 @@ def write_pack(pack, art, extra_sections=()):
     for base, final, starter in line_list:
         crtr += struct.pack("<HHBB", base, final, 1 if starter else 0, 0)
 
+    extra_sections = list(extra_sections)
+    branch_rows = sorted((c.id, t) for c in pack.creatures if len(c.branches) > 1 for t in c.branches)
+    if branch_rows:
+        blob = bytearray(struct.pack("<HH", len(branch_rows), 0))
+        for src, dst in branch_rows:
+            blob += struct.pack("<HH", src, dst)
+        extra_sections.append((b"BRCH", bytes(blob)))
+    minor = FORMAT_MINOR_ROSTER if (roster or branch_rows) else FORMAT_MINOR
     count = 3 + len(extra_sections)
     dir_end = HEADER_SIZE + DIR_ENTRY * count
     crtr_off = _align(dir_end)
@@ -168,7 +192,7 @@ def write_pack(pack, art, extra_sections=()):
     body += b"\0" * (total - (crtr_off + len(body)))
 
     header = bytearray(MAGIC)
-    header += struct.pack("<HHII", FORMAT_MAJOR, FORMAT_MINOR, total, 0)
+    header += struct.pack("<HHII", FORMAT_MAJOR, minor, total, 0)
     header += _ascii(pack.id, 8) + _ascii(pack.name, 12)
     header += struct.pack("<HBB", len(sections), pack.scale, 0)
     out = bytearray(header) + directory
@@ -262,8 +286,8 @@ def read_pack(data):
     c_count, c_size, l_count, l_size = struct.unpack_from("<HHHH", data, c_off)
     if c_count == 0:
         raise _refuse("no creatures")
-    if c_count > 255:
-        raise _refuse("more than 255 creatures")
+    if c_count > MAX_ID:
+        raise _refuse("more than %d creatures" % MAX_ID)
     if c_size < CREATURE_REC or (l_count and l_size < LINE_REC):
         raise _refuse("record size is too small")
     if 8 + c_count * c_size + l_count * l_size > c_len:
@@ -273,36 +297,57 @@ def read_pack(data):
         base = c_off + 8 + i * c_size
         (cid, evo, line_base, care, flags, stage, stages, raw_name,
          ns, ss, _r) = struct.unpack_from("<HHHBBBB12sHHH", data, base)
-        if not 1 <= cid <= 255:
+        if not 1 <= cid <= MAX_ID:
             raise _refuse("creature id %d is out of range" % cid)
-        if not 1 <= line_base <= 255:
+        if not 1 <= line_base <= MAX_ID:
             raise _refuse("creature %d line base %d is out of range" % (cid, line_base))
-        if evo > 255:
+        if evo > MAX_ID:
             raise _refuse("creature %d evolves_to %d is out of range" % (cid, evo))
-        if ns >= s_count or (ss != NO_SPRITE and ss >= s_count):
+        if s_count == 0:
+            if ns != NO_SPRITE or ss != NO_SPRITE:
+                raise _refuse("creature %d points at a missing sprite" % cid)
+        elif ns >= s_count or (ss != NO_SPRITE and ss >= s_count):
             raise _refuse("creature %d points at a missing sprite" % cid)
         creatures.append({
             "id": cid, "name": _text(raw_name), "care": care, "evolves_to": evo,
             "line_base": line_base, "stage": stage, "stages": stages,
-            "starter": bool(flags & 1), "has_shiny": bool(flags & 2),
+            "starter": bool(flags & FLAG_STARTER),
+            "has_shiny": bool(flags & (FLAG_SHINY_SPRITE | FLAG_SHINY_ART)),
             "sprite": ns, "shiny_sprite": ss,
         })
     line_list = []
     for i in range(l_count):
         base = c_off + 8 + c_count * c_size + i * l_size
         b, f, st, _r = struct.unpack_from("<HHBB", data, base)
-        if not (1 <= b <= 255 and 1 <= f <= 255):
+        if not (1 <= b <= MAX_ID and 1 <= f <= MAX_ID):
             raise _refuse("line id is out of range")
         line_list.append({"base": b, "final": f, "starter": bool(st)})
 
+    branches = []
+    if "BRCH" in secs:
+        b_off, b_len = secs["BRCH"]
+        if b_len < 4:
+            raise _refuse("BRCH is too short")
+        b_count = struct.unpack_from("<H", data, b_off)[0]
+        if 4 + 4 * b_count > b_len:
+            raise _refuse("branch rows are outside BRCH")
+        known = {c["id"] for c in creatures}
+        for i in range(b_count):
+            src, dst = struct.unpack_from("<HH", data, b_off + 4 + 4 * i)
+            if src not in known or dst not in known:
+                raise _refuse("branch %d to %d names a creature the pack lacks" % (src, dst))
+            branches.append((src, dst))
+
     return {"id": pack_id, "name": name, "major": major, "minor": minor, "scale": scale,
-            "creatures": creatures, "lines": line_list, "sprites": sprites,
+            "creatures": creatures, "lines": line_list, "sprites": sprites, "branches": branches,
             "sections": tags, "section_info": info}
 
 
 # -------------------------------------------------------------------- build
 
 def _check_caps(pack, art):
+    if pack.source == "roster":
+        return
     for c in pack.creatures:
         pair = art[c.id]
         for sprite in (pair["normal"], pair["shiny"]):
@@ -332,11 +377,14 @@ def rich_art_sections(pack):
     """The RART section of a pack whose art source has rich art on a card: the set's name
     and each creature's number in it (tools/packs/rich_art.py makes the card files).
     char set[8], u16 count, u16 zero, then count x (u16 creature id, u16 number)."""
-    art_set = RICH_SETS.get(pack.source)
+    if pack.source == "roster":
+        art_set, key = pack.art["rich_set"], "art"
+    else:
+        art_set, key = RICH_SETS.get(pack.source), pack.source
     if art_set is None:
         return []
-    rows = [(c.id, c.art[pack.source]) for c in pack.creatures
-            if isinstance(c.art.get(pack.source), int) and 0 <= c.art[pack.source] <= 0xFFFF]
+    rows = [(c.id, c.art[key]) for c in pack.creatures
+            if isinstance(c.art.get(key), int) and 0 <= c.art[key] <= 0xFFFF]
     if not rows:
         return []
     return [(b"RART", rart_blob(art_set, rows))]

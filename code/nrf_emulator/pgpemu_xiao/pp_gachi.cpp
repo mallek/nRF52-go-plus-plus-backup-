@@ -1,8 +1,10 @@
+#include "pp_gachi_files.h"
 #include <Arduino.h>
 #include <string.h>
 #include <Adafruit_LittleFS.h>
 #include <InternalFileSystem.h>
 
+#include "pp_diag.h"
 #include "pp_gachi.h"
 #include "pp_gachi_baked.h"
 #include "pp_gachi_sprites.h"
@@ -35,12 +37,9 @@ static void markDirty(bool soon)
   ppSessionMarkDirty(session, millis(), soon);
 }
 
-// Files for a pack: /g-<pack id>.bin (the save) and /g-<pack id>.new (the save being written).
-// The old /gachi.bin and /gachi.new are never touched.
-static void pathFor(const char* packId, const char* ext, char* out, size_t cap)
-{
-  snprintf(out, cap, "/g-%s.%s", packId, ext);
-}
+// The pack whose save was read from an older layout and still has to be written in
+// today's; "" when none.
+static char convertPack[PP_PACK_ID_MAX + 1] = "";
 
 static const PpPack* packById(const char* packId)
 {
@@ -52,97 +51,97 @@ static const PpPack* packById(const char* packId)
   return nullptr;
 }
 
-// Reads one save file into `out`. Returns the bytes read, 0 when missing, short or not a valid
-// record of this pack (the checks are the save reader's).
-static size_t readFile(const char* path, const char* packId, uint8_t* out, size_t cap)
+// The internal file system, for pp_gachi_files (which decides what is read and replaced).
+static bool fsExists(void*, const char* path)
 {
-  const PpPack* pack = packById(packId);
-  if (pack == nullptr) {
-    return 0;
-  }
-  int n = 0;
+  return InternalFS.exists(path);
+}
+
+static bool fsRemove(void*, const char* path)
+{
+  return InternalFS.remove(path);
+}
+
+static bool fsRename(void*, const char* from, const char* to)
+{
+  return InternalFS.rename(from, to);
+}
+
+static int fsRead(void*, const char* path, uint8_t* out, size_t cap)
+{
+  int n = -1;
   File file(InternalFS);
   if (file.open(path, FILE_O_READ)) {
     n = file.read(out, cap);
     file.close();
   }
-  if (n <= 0) {
-    return 0;
-  }
-  PpGachiState check;
-  if (!ppGachiSaveRead(out, static_cast<size_t>(n), *pack, check, 1)) {
-    return 0;
-  }
-  return static_cast<size_t>(n);
+  return n;
 }
 
-// The session's store: load gives the .bin, or the .new when the .bin is missing or bad.
+static bool fsWrite(void*, const char* path, const uint8_t* data, size_t n)
+{
+  File file(InternalFS);
+  if (!file.open(path, FILE_O_WRITE)) {
+    return false;
+  }
+  const size_t written = file.write(data, n);
+  file.close();
+  return written == n;
+}
+
+static const PpSaveFs kFs = {fsExists, fsRemove, fsRename, fsRead, fsWrite, nullptr};
+
+// A record that reads as a game of the pack: its layout version, else 0.
+static uint8_t checkRecord(void*, const char* packId, const uint8_t* record, size_t n)
+{
+  const PpPack* pack = packById(packId);
+  if (pack == nullptr) {
+    return 0;
+  }
+  static PpGachiState check;   // not on the stack: the loop task's is small
+  uint8_t version = 0;
+  return ppGachiSaveRead(record, n, *pack, check, 1, &version) ? version : 0;
+}
+
+static void logNotes(const char* packId, uint8_t notes)
+{
+  if ((notes & PP_SAVEFILE_SET_ASIDE) != 0) {
+    ppLog().print("Gachi: a save of ");
+    ppLog().print(packId);
+    ppLog().println(" does not read, kept as .bad");
+  }
+  if ((notes & PP_SAVEFILE_KEPT_OLD) != 0) {
+    ppLog().print("Gachi: save of ");
+    ppLog().print(packId);
+    ppLog().println(" converted, the old record is kept");
+  }
+  if ((notes & PP_SAVEFILE_RENAME_FAILED) != 0) {
+    ppLog().println("Gachi: rename failed, kept the .new file");
+  }
+}
+
+// The session's store.
 static size_t storeLoad(void*, const char* packId, uint8_t* out, size_t cap)
 {
-  char binPath[24];
-  char newPath[24];
-  pathFor(packId, "bin", binPath, sizeof(binPath));
-  pathFor(packId, "new", newPath, sizeof(newPath));
-  size_t n = readFile(binPath, packId, out, cap);
-  if (n > 0) {
-    return n;
-  }
-  n = readFile(newPath, packId, out, cap);
-  if (n > 0) {
-    // Only the .new was good (a swap cut short, or a bad .bin): promote it, so the next
-    // save cannot start by deleting the only good copy.
-    InternalFS.remove(binPath);
-    if (!InternalFS.rename(newPath, binPath)) {
-      Serial.println("Gachi: rename failed, kept the .new file");
-    }
+  uint8_t version = 0;
+  uint8_t notes = 0;
+  const size_t n = ppSaveFilesLoad(kFs, packId, checkRecord, nullptr, out, cap, version, notes);
+  logNotes(packId, notes);
+  if (n > 0 && version != PP_GACHI_SAVE_VERSION) {
+    // An older record: it reads as the same game. Once this pack is the one being played it
+    // is marked unsaved, and the ordinary save writes today's layout (ppGachiUpdate).
+    snprintf(convertPack, sizeof(convertPack), "%s", packId);
   }
   return n;
 }
 
-// Never destroys the last good save: the new record is complete on the .new file before
-// the .bin is touched, and a load falls back to the .new file if the rename was cut short.
 static bool storeSave(void*, const char* packId, const uint8_t* record, size_t n)
 {
-  char binPath[24];
-  char newPath[24];
-  pathFor(packId, "bin", binPath, sizeof(binPath));
-  pathFor(packId, "new", newPath, sizeof(newPath));
-  // With no .bin, the .new may hold the last good save (an earlier swap was cut short):
-  // make it the .bin before the .new is written over.
-  if (!InternalFS.exists(binPath) && InternalFS.exists(newPath) && !InternalFS.rename(newPath, binPath)) {
-    Serial.println("Gachi: kept the .new file");
-    return false;
-  }
-  InternalFS.remove(newPath);
-  File file(InternalFS);
-  if (!file.open(newPath, FILE_O_WRITE)) {
-    return false;
-  }
-  size_t written = file.write(record, n);
-  file.close();
-  if (written != n) {
-    InternalFS.remove(newPath);
-    return false;
-  }
-  // Only a record that reads back the same replaces the save.
-  uint8_t back[PP_GACHI_SAVE_MAX];
-  size_t got = 0;
-  File check(InternalFS);
-  if (check.open(newPath, FILE_O_READ)) {
-    int r = check.read(back, sizeof(back));
-    check.close();
-    got = r > 0 ? static_cast<size_t>(r) : 0;
-  }
-  if (got != n || memcmp(back, record, n) != 0) {
-    InternalFS.remove(newPath);
-    return false;
-  }
-  InternalFS.remove(binPath);
-  if (!InternalFS.rename(newPath, binPath)) {
-    Serial.println("Gachi: rename failed, kept the .new file");
-    return false;
-  }
-  return true;
+  static uint8_t back[PP_GACHI_SAVE_MAX];   // not on the stack: the loop task's is small
+  uint8_t notes = 0;
+  const bool ok = ppSaveFilesStore(kFs, packId, record, n, PP_GACHI_SAVE_VERSION, back, sizeof(back), notes);
+  logNotes(packId, notes);
+  return ok;
 }
 
 static const PpGachiStore kStore = {storeLoad, storeSave, nullptr};
@@ -156,7 +155,7 @@ static bool saveNow()
   if (ppSessionSave(session, kStore)) {
     return true;
   }
-  Serial.println("Gachi: could not save");
+  ppLog().println("Gachi: could not save");
   // The retry comes one interval after this failure, not at once.
   ppSessionSaveFailed(session, millis());
   return false;
@@ -168,12 +167,15 @@ static bool saveNow()
 // flush (disconnect, power off, identity switch) still writes it.
 static void saveIfChanged(const uint8_t* before, size_t beforeLen)
 {
-  uint8_t after[PP_GACHI_SAVE_MAX];
+  static uint8_t after[PP_GACHI_SAVE_MAX];   // not on the stack: the loop task's is small
   size_t n = ppGachiSaveWrite(session.game, ppSessionPack(session).id, after, sizeof(after));
   if (n != beforeLen || memcmp(before, after, n) != 0) {
     markDirty(true);
   }
 }
+
+// The record before an action, for saveIfChanged. One at a time: no action runs inside another.
+static uint8_t before[PP_GACHI_SAVE_MAX];
 
 static size_t snapshot(uint8_t* out, size_t cap)
 {
@@ -191,28 +193,30 @@ void ppGachiBegin()
     PpPackSource src = ppGachiBakedSource(i);
     if (ppSessionAddPack(session, src)) {
       // A pack that opens is opened (and its CRC read) once, by the session.
-      Serial.print("Gachi: pack ");
-      Serial.print(session.packs[session.packCount - 1].id);
-      Serial.println(" ok");
+      ppLog().print("Gachi: pack ");
+      ppLog().print(session.packs[session.packCount - 1].id);
+      ppLog().println(" ok");
     } else {
       // Refused: open once more, only to learn why (the session reports no code).
       PpPack probe;
       PpPackError err = ppPackOpen(src, probe);
-      Serial.print("Gachi: pack ");
-      Serial.print(i);
-      Serial.print(" refused (");
-      Serial.print(err == PP_PACK_OK ? 255 : static_cast<int>(err));  // 255: duplicate id or too many packs
-      Serial.println(")");
+      ppLog().print("Gachi: pack ");
+      ppLog().print(i);
+      ppLog().print(" refused (");
+      ppLog().print(err == PP_PACK_OK ? 255 : static_cast<int>(err));  // 255: duplicate id or too many packs
+      ppLog().println(")");
     }
   }
   if (!ppSessionStart(session, ppSettings().pack, kStore, hardwareSeed())) {
-    Serial.println("Gachi: no packs");
+    ppLog().println("Gachi: no packs");
     return;
   }
   sessionReady = true;
   ppGachiSetActivePack(&session.packs[session.active]);
-  Serial.print("Gachi: playing ");
-  Serial.println(session.packs[session.active].id);
+  // A game from an older save names no next form for its pet: pick it now.
+  ppGachiPickNext(session.game, ppSessionPack(session));
+  ppLog().print("Gachi: playing ");
+  ppLog().println(session.packs[session.active].id);
 }
 
 void ppGachiOnEvent(PpFeedbackEvent event)
@@ -237,6 +241,14 @@ PpGachiGrant ppGachiLastGrant()
 
 void ppGachiUpdate(uint32_t now, bool dark)
 {
+  if (sessionReady && convertPack[0] != 0) {
+    // A save read from an older layout. The pack being played: unsaved, so the ordinary
+    // save (and its retry interval) writes today's. Another pack's converts when played.
+    if (strcmp(convertPack, ppSessionPack(session).id) == 0) {
+      markDirty(true);
+    }
+    convertPack[0] = 0;
+  }
   if (sessionReady && ppSessionSaveDue(session, now, dark)) {
     saveNow();  // a failed write restamps the session itself, so the retry comes after another interval
   }
@@ -270,6 +282,11 @@ const PpGachiState& ppGachiState()
   return session.game;
 }
 
+bool ppGachiUnsaved()
+{
+  return sessionReady && session.dirty;
+}
+
 uint8_t ppGachiPackCount()
 {
   return session.packCount;
@@ -297,11 +314,12 @@ bool ppGachiSwitchPack(uint8_t index)
   }
   ppSettingsSetPack(session.packs[session.active].id);
   ppGachiSetActivePack(&session.packs[session.active]);
+  ppGachiPickNext(session.game, ppSessionPack(session));
   lastGrant = PP_GACHI_GRANT_NONE;
   return true;
 }
 
-bool ppGachiPackDex(uint8_t index, uint8_t& raised, uint8_t& total)
+bool ppGachiPackDex(uint8_t index, uint16_t& raised, uint16_t& total)
 {
   return sessionReady && ppSessionDexCount(session, index, kStore, raised, total);
 }
@@ -311,7 +329,6 @@ PpGachiResult ppGachiDoFeed()
   if (!ppGachiEnabled()) {
     return PP_GACHI_NO_PET;
   }
-  uint8_t before[PP_GACHI_SAVE_MAX];
   size_t n = snapshot(before, sizeof(before));
   PpGachiResult r = ppGachiFeed(session.game, ppSessionPack(session));
   saveIfChanged(before, n);
@@ -323,7 +340,6 @@ PpGachiResult ppGachiDoPlay()
   if (!ppGachiEnabled()) {
     return PP_GACHI_NO_PET;
   }
-  uint8_t before[PP_GACHI_SAVE_MAX];
   size_t n = snapshot(before, sizeof(before));
   PpGachiResult r = ppGachiPlay(session.game, ppSessionPack(session));
   saveIfChanged(before, n);
@@ -335,7 +351,6 @@ void ppGachiSetLocation(uint8_t location)
   if (location >= PP_GACHI_LOCATION_COUNT || location == session.game.location) {
     return;
   }
-  uint8_t before[PP_GACHI_SAVE_MAX];
   size_t n = snapshot(before, sizeof(before));
   session.game.location = location;
   saveIfChanged(before, n);
@@ -346,14 +361,13 @@ PpGachiResult ppGachiDoAdvance()
   if (!ppGachiEnabled()) {
     return PP_GACHI_NO_PET;
   }
-  uint8_t before[PP_GACHI_SAVE_MAX];
   size_t n = snapshot(before, sizeof(before));
   PpGachiResult r = ppGachiAdvance(session.game, ppSessionPack(session));
   saveIfChanged(before, n);
   return r;
 }
 
-bool ppGachiBattleOpponent(uint8_t& dex)
+bool ppGachiBattleOpponent(PpCreatureId& dex)
 {
   if (!ppGachiEnabled() || !session.game.hasPet || session.game.opponentCount == 0) {
     return false;
@@ -372,7 +386,6 @@ void ppGachiBattleFinish(bool won)
   if (!ppGachiEnabled()) {
     return;
   }
-  uint8_t before[PP_GACHI_SAVE_MAX];
   size_t n = snapshot(before, sizeof(before));
   ppGachiBattleResult(session.game, ppSessionPack(session), won);
   saveIfChanged(before, n);
@@ -388,13 +401,15 @@ void ppGachiAckArrival()
   saveNow();
 }
 
-bool ppGachiDebugSetPet(uint8_t creature, bool shiny)
+bool ppGachiDebugSetPet(PpCreatureId creature, bool shiny)
 {
   PpCreature c;
   if (!sessionReady || !session.game.hasPet || !ppPackCreatureById(ppSessionPack(session), creature, c)) {
     return false;
   }
   session.game.petDex = creature;
+  session.game.petNext = 0;
+  ppGachiPickNext(session.game, ppSessionPack(session));
   session.game.petShiny = shiny;
   saveNow();   // at once: the board may be switched off before the next timed save
   return true;

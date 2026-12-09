@@ -5,6 +5,8 @@
 #include <cstring>
 
 #include "menu_stubs.h"
+#include "pack_file.h"
+#include "pp_gachi_sprites.h"
 #include "pp_board.h"
 #include "pp_menu_items.h"
 #include "pp_settings.h"
@@ -151,8 +153,50 @@ static void testDemoRow()
   gStubDemoAvailable = false;
 }
 
+// The Species page. A roster pack lists only what was raised, under a row with the count;
+// a pack with pictures lists every creature, unknown ones as "???", as before.
+static void testSpeciesPageOfARoster()
+{
+  static PpPack roster;
+  static PpPack trio;
+  CHECK(ppPackOpen(testPackSource(0, "../packs/roster.pgpk"), roster) == PP_PACK_OK);
+  CHECK(ppPackOpen(testPackSource(1, "../packs/trio.pgpk"), trio) == PP_PACK_OK);
+  const PpMenuProvider& p = *ppSettingsMenuFor(false).provider;
+  ppGachiInit(gStubGachi, 1);
+
+  ppGachiSetActivePack(&roster);
+  CHECK(p.listCount(PP_MENU_LIST_POKEDEX) == 1);
+  CHECK(std::strcmp(p.listText(PP_MENU_LIST_POKEDEX, 0), "0 / 7") == 0);
+  CHECK(std::strcmp(p.listText(PP_MENU_LIST_POKEDEX, 1), "") == 0);
+
+  ppGachiDexMark(gStubGachi, 320, true);
+  ppGachiDexMark(gStubGachi, 300, false);
+  CHECK(p.listCount(PP_MENU_LIST_POKEDEX) == 3);
+  CHECK(std::strcmp(p.listText(PP_MENU_LIST_POKEDEX, 0), "2 / 7") == 0);
+  CHECK(std::strcmp(p.listText(PP_MENU_LIST_POKEDEX, 1), "ALPHA") == 0);    // in the pack's order
+  CHECK(std::strcmp(p.listText(PP_MENU_LIST_POKEDEX, 2), "SOLO *") == 0);
+  CHECK(std::strcmp(p.listText(PP_MENU_LIST_POKEDEX, 3), "") == 0);
+
+  // Another pack is chosen, and back: the page follows.
+  ppGachiSetActivePack(&trio);
+  PpCreature first;
+  CHECK(ppPackCreatureAt(trio, 0, first));
+  CHECK(p.listCount(PP_MENU_LIST_POKEDEX) == trio.creatureCount);
+  CHECK(std::strcmp(p.listText(PP_MENU_LIST_POKEDEX, 0), "???") == 0);
+  ppGachiDexMark(gStubGachi, first.id, false);
+  CHECK(std::strcmp(p.listText(PP_MENU_LIST_POKEDEX, 0), first.name) == 0);
+  CHECK(std::strcmp(p.listText(PP_MENU_LIST_POKEDEX, 1), "???") == 0);
+  ppGachiSetActivePack(&roster);
+  CHECK(p.listCount(PP_MENU_LIST_POKEDEX) == 3);
+  CHECK(std::strcmp(p.listText(PP_MENU_LIST_POKEDEX, 0), "2 / 7") == 0);
+
+  ppGachiSetActivePack(nullptr);
+  ppGachiInit(gStubGachi, 1);
+}
+
 int main()
 {
+  testSpeciesPageOfARoster();
   testDemoRow();
   testTodaysMenuWithoutDimming();
   testBacklightRow();

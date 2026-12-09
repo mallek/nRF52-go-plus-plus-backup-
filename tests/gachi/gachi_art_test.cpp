@@ -2,6 +2,7 @@
 // (pp_gachi_rich) and the card-to-chip copy (pp_gachi_art_store).
 // All host tests: bash tests/run.sh
 
+#include <map>
 #include <cstdio>
 #include <initializer_list>
 #include <cstring>
@@ -453,7 +454,9 @@ static bool ffProgram(void* ctx, uint32_t addr, const void* data, uint32_t len) 
 }
 
 struct FakeCard {
-  std::vector<uint8_t> file;
+  std::vector<uint8_t> file;                        // the one file, whatever is asked for
+  std::map<int, std::vector<uint8_t>> files;        // or, when not empty: by number * 2 + shiny
+  int asks = 0;
   bool present = true;
   int opens = 0;
   int closes = 0;
@@ -467,11 +470,20 @@ static bool fcOpen(void* ctx, const char* packId, uint16_t creature, bool shiny,
   std::strncpy(c->askedPack, packId, sizeof(c->askedPack) - 1);
   c->askedCreature = creature;
   c->askedShiny = shiny;
+  ++c->asks;
   if (!c->present) {
     return false;
   }
+  const std::vector<uint8_t>* file = &c->file;
+  if (!c->files.empty()) {
+    auto it = c->files.find(creature * 2 + (shiny ? 1 : 0));
+    if (it == c->files.end()) {
+      return false;
+    }
+    file = &it->second;
+  }
   ++c->opens;
-  out = ppPackMemorySource(c->file.data(), (uint32_t)c->file.size());
+  out = ppPackMemorySource(file->data(), (uint32_t)file->size());
   return true;
 }
 
@@ -660,6 +672,192 @@ static void testStoreTrouble() {
   }
 }
 
+// ---- the pet and its next form: two files on the chip ----------------------------------------
+
+// Where the chip holds this file: 0 or 1 for the slot, -1 for nowhere.
+static int slotHolding(const FakeFlash& flash, const std::vector<uint8_t>& file) {
+  const size_t half = flash.bytes.size() / 2;
+  for (int slot = 0; slot < 2; ++slot) {
+    if (file.size() <= half && std::memcmp(flash.bytes.data() + slot * half, file.data(), file.size()) == 0) {
+      return slot;
+    }
+  }
+  return -1;
+}
+
+// Steps until the wanted file is settled (READY or NONE), leaving the next form's work undone.
+static PpArtStoreState runWanted(PpArtStore& s) {
+  int steps = 0;
+  while (s.state != PP_ARTSTORE_READY && s.state != PP_ARTSTORE_NONE && s.state != PP_ARTSTORE_OFF && steps < 100000) {
+    ppArtStoreStep(s);
+    ++steps;
+  }
+  return s.state;
+}
+
+static void testStoreNextForm() {
+  FakeFlash flash;
+  flash.bytes.assign(64 * 1024, 0x00);
+  FakeCard card;
+  const std::vector<uint8_t> fileA = makeArt("pmd", 10, false, sampleAnims());
+  std::vector<TestAnim> more = sampleAnims();
+  more.push_back({"Dance", 1, 4, 20, 26, 10, 26});
+  const std::vector<uint8_t> fileB = makeArt("pmd", 11, false, more);
+  const std::vector<uint8_t> fileC = makeArt("pmd", 12, true, sampleAnims());
+  card.files[10 * 2] = fileA;
+  card.files[11 * 2] = fileB;
+  card.files[12 * 2 + 1] = fileC;
+  PpArtFlash fd = flashOf(flash);
+  PpArtCard cd = cardOf(card);
+  int steps = 0;
+  PpArt art;
+
+  // The pet, then its next form, each in a slot of its own.
+  ppArtStoreInit(store, &fd, &cd);
+  ppArtStoreWant(store, "pmd", 10, false, 11, false);
+  CHECK(runWanted(store) == PP_ARTSTORE_READY);
+  CHECK(!ppArtStoreNextReady(store) && ppArtStoreBusy(store));
+  CHECK(ppArtOpen(ppArtStoreSource(store), art) == PP_ART_OK && art.id.number == 10);
+  while (ppArtStoreBusy(store)) {
+    CHECK(ppArtStoreStep(store) == PP_ARTSTORE_READY);   // the next form's copy never leaves READY
+    CHECK(ppArtOpen(ppArtStoreSource(store), art) == PP_ART_OK && art.id.number == 10);
+  }
+  CHECK(ppArtStoreNextReady(store) && store.why == PP_ARTWHY_NOTHING);
+  const int slotA = slotHolding(flash, fileA);
+  const int slotB = slotHolding(flash, fileB);
+  CHECK(slotA >= 0 && slotB >= 0 && slotA != slotB);
+
+  // Wanting the same pair again does nothing.
+  int erases = flash.erases;
+  ppArtStoreWant(store, "pmd", 10, false, 11, false);
+  CHECK(!ppArtStoreBusy(store) && store.state == PP_ARTSTORE_READY && ppArtStoreNextReady(store));
+
+  // The pet evolves with the card gone: its file is already there. The form after it is not.
+  card.present = false;
+  ppArtStoreWant(store, "pmd", 11, false, 12, true);
+  CHECK(run(store, steps) == PP_ARTSTORE_READY);
+  CHECK(ppArtOpen(ppArtStoreSource(store), art) == PP_ART_OK && art.id.number == 11 && art.animCount == 7);
+  CHECK(!ppArtStoreNextReady(store) && store.why == PP_ARTWHY_NOTHING);
+  CHECK(flash.erases == erases && slotHolding(flash, fileA) == slotA);
+
+  // The same after a restart with no card.
+  ppArtStoreInit(store, &fd, nullptr);
+  ppArtStoreWant(store, "pmd", 11, false, 12, true);
+  CHECK(run(store, steps) == PP_ARTSTORE_READY && !ppArtStoreNextReady(store));
+  CHECK(flash.erases == erases);
+
+  // With the card back the form after it replaces the old pet's file, not the pet's.
+  card.present = true;
+  ppArtStoreInit(store, &fd, &cd);
+  ppArtStoreWant(store, "pmd", 11, false, 12, true);
+  CHECK(run(store, steps) == PP_ARTSTORE_READY && ppArtStoreNextReady(store));
+  CHECK(slotHolding(flash, fileB) == slotB && slotHolding(flash, fileC) == slotA && slotHolding(flash, fileA) < 0);
+
+  // Only the next form changes: the pet's file stays in use throughout.
+  ppArtStoreWant(store, "pmd", 11, false, 10, false);
+  CHECK(store.state == PP_ARTSTORE_READY && !ppArtStoreNextReady(store) && ppArtStoreBusy(store));
+  CHECK(run(store, steps) == PP_ARTSTORE_READY && ppArtStoreNextReady(store));
+  CHECK(slotHolding(flash, fileB) == slotB && slotHolding(flash, fileA) == slotA);
+
+  // No next form: one file, and the other slot is left alone.
+  erases = flash.erases;
+  ppArtStoreWant(store, "pmd", 11, false, 0, false);
+  CHECK(run(store, steps) == PP_ARTSTORE_READY && !ppArtStoreNextReady(store));
+  CHECK(flash.erases == erases && slotHolding(flash, fileA) == slotA);
+
+  // A pet that is in neither slot, and no card: no art, and both slots untouched.
+  card.present = false;
+  ppArtStoreWant(store, "pmd", 12, true, 0, false);
+  CHECK(run(store, steps) == PP_ARTSTORE_NONE && store.why == PP_ARTWHY_NO_FILE);
+  CHECK(ppArtStoreSource(store).length == 0 && !ppArtStoreNextReady(store));
+  CHECK(flash.erases == erases && slotHolding(flash, fileA) == slotA && slotHolding(flash, fileB) == slotB);
+}
+
+// The card has no file for the next form: the pet's art is ready all the same, the next form
+// is tried once, and the store comes to rest.
+static void testStoreNextFormMissing() {
+  FakeFlash flash;
+  flash.bytes.assign(64 * 1024, 0xFF);
+  FakeCard card;
+  const std::vector<uint8_t> fileA = makeArt("pmd", 10, false, sampleAnims());
+  card.files[10 * 2] = fileA;
+  PpArtFlash fd = flashOf(flash);
+  PpArtCard cd = cardOf(card);
+  int steps = 0;
+  ppArtStoreInit(store, &fd, &cd);
+  ppArtStoreWant(store, "pmd", 10, false, 11, false);
+  CHECK(run(store, steps) == PP_ARTSTORE_READY);
+  CHECK(!ppArtStoreBusy(store) && !ppArtStoreNextReady(store) && store.why == PP_ARTWHY_NOTHING);
+  const int asked = card.asks;
+  for (int i = 0; i < 50; ++i) {
+    ppArtStoreStep(store);
+  }
+  ppArtStoreWant(store, "pmd", 10, false, 11, false);
+  CHECK(card.asks == asked && store.state == PP_ARTSTORE_READY);
+  // The card is put back in (the store is started again): one more try.
+  ppArtStoreInit(store, &fd, &cd);
+  ppArtStoreWant(store, "pmd", 10, false, 11, false);
+  CHECK(run(store, steps) == PP_ARTSTORE_READY && !ppArtStoreNextReady(store));
+  CHECK(card.asks > asked);
+  // A next form whose file is too big for a slot is skipped the same way.
+  std::vector<TestAnim> many;
+  for (int i = 0; i < 12; ++i) {
+    many.push_back({"Walk", 8, 4, 40, 40, 20, 40});
+  }
+  card.files[11 * 2] = makeArt("pmd", 11, false, many);
+  if (card.files[11 * 2].size() > flash.bytes.size() / 2) {
+    ppArtStoreInit(store, &fd, &cd);
+    ppArtStoreWant(store, "pmd", 10, false, 11, false);
+    CHECK(run(store, steps) == PP_ARTSTORE_READY && !ppArtStoreNextReady(store) && store.why == PP_ARTWHY_NOTHING);
+  }
+}
+
+// Power lost while the next form is being copied: the pet's own file is never at risk.
+static void testStoreNextFormCutShort() {
+  FakeCard card;
+  const std::vector<uint8_t> fileA = makeArt("pmd", 10, false, sampleAnims());
+  const std::vector<uint8_t> fileB = makeArt("pmd", 11, false, sampleAnims());
+  card.files[10 * 2] = fileA;
+  card.files[11 * 2] = fileB;
+  PpArtCard cd = cardOf(card);
+  bool sawCutShort = false;
+  bool sawWhole = false;
+  for (int cut = 0; cut < 4000; cut += 64) {
+    FakeFlash flash;
+    flash.bytes.assign(64 * 1024, 0x00);
+    PpArtFlash fd = flashOf(flash);
+    ppArtStoreInit(store, &fd, &cd);
+    ppArtStoreWant(store, "pmd", 10, false, 11, false);
+    CHECK(runWanted(store) == PP_ARTSTORE_READY);
+    for (int i = 0; i < cut && ppArtStoreBusy(store); ++i) {
+      ppArtStoreStep(store);
+    }
+    const bool whole = !ppArtStoreBusy(store);
+    // Power back, no card.
+    int steps = 0;
+    PpArt art;
+    ppArtStoreInit(store, &fd, nullptr);
+    ppArtStoreWant(store, "pmd", 10, false, 11, false);
+    CHECK(run(store, steps) == PP_ARTSTORE_READY);
+    CHECK(ppArtOpen(ppArtStoreSource(store), art) == PP_ART_OK && art.id.number == 10);
+    CHECK(ppArtStoreNextReady(store) == whole);
+    sawCutShort = sawCutShort || !whole;
+    sawWhole = sawWhole || whole;
+    // The pet evolves into the half-copied form, still no card: no art, not a broken file.
+    if (!whole) {
+      ppArtStoreWant(store, "pmd", 11, false, 0, false);
+      CHECK(run(store, steps) == PP_ARTSTORE_NONE);
+      CHECK(ppArtStoreSource(store).length == 0);
+      // With the card back it is copied and used.
+      ppArtStoreInit(store, &fd, &cd);
+      ppArtStoreWant(store, "pmd", 11, false, 0, false);
+      CHECK(run(store, steps) == PP_ARTSTORE_READY);
+      CHECK(ppArtOpen(ppArtStoreSource(store), art) == PP_ART_OK && art.id.number == 11);
+    }
+  }
+  CHECK(sawCutShort && sawWhole);
+}
+
 int main() {
   testLadderRoles();
   testOpen();
@@ -668,9 +866,12 @@ int main() {
   testRich();
   testStoreCopy();
   testStoreTrouble();
+  testStoreNextForm();
+  testStoreNextFormMissing();
+  testStoreNextFormCutShort();
   if (failures == 0) {
     std::printf("gachi_art: all passed\n");
-    return 0;
+  return 0;
   }
   std::printf("gachi_art: %d failure(s)\n", failures);
   return 1;

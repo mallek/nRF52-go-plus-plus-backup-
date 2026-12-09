@@ -6,6 +6,7 @@
 // 4-byte aligned bytes (the memory source does for a 4-aligned block; open refuses packs
 // whose blocks are not on a 4-byte boundary).
 
+#include "pp_creature_id.h"
 #include <stdint.h>
 
 #include "pp_gachi_stage.h"   // PpStageAnim, PP_SANIM_COUNT
@@ -34,7 +35,7 @@ struct PpGachiAnim {
 };
 
 struct PpGachiSprite {
-  uint8_t dex;
+  PpCreatureId dex;
   bool shiny;
   const uint16_t* palette;            // 16 RGB565 entries; entry 0 is transparent
   PpGachiAnim anim[PP_SANIM_COUNT];
@@ -51,39 +52,46 @@ struct PpPack {                    // an opened pack; small, copied by value
   char id[PP_PACK_ID_MAX + 1];
   char name[PP_PACK_NAME_MAX + 1];
   uint8_t stageScale;              // whole-number stage scale for every creature; 0 = fit each to the stage
-  uint8_t creatureCount;           // 1..255 when ok
-  uint8_t lineCount;
+  uint16_t creatureCount;          // 1..PP_CREATURE_ID_MAX when ok
+  uint16_t lineCount;
   uint32_t creaturesAt; uint16_t creatureStride;
   uint32_t linesAt;     uint16_t lineStride;
   uint32_t spritesAt;   uint16_t spriteStride; uint16_t spriteCount;
   // Optional: where the creatures' rich art is found on a card (pp_gachi_art.h).
   char richSet[PP_PACK_ID_MAX + 1];  // "" when the pack names none
   uint32_t richAt; uint16_t richCount;
+  // Optional: the next forms of creatures that have more than one (rows of from, to).
+  uint32_t branchAt; uint16_t branchCount;
 };
 
 struct PpCreature {
-  uint8_t id;                      // 1..255
+  PpCreatureId id;                 // 1..PP_CREATURE_ID_MAX
   char name[PP_CREATURE_NAME_MAX + 1];
   uint8_t carePoints;
-  uint8_t evolvesTo;               // 0 = final form
-  uint8_t lineBase;
+  PpCreatureId evolvesTo;          // 0 = final form; the first of its next forms when it has several
+  PpCreatureId lineBase;
   uint8_t stage, stages;           // stage is 1-based
   bool starter;                    // its line can be a first pet
   bool hasShiny;
 };
 
-struct PpPackLine { uint8_t baseId; uint8_t finalId; bool starter; };
+struct PpPackLine { PpCreatureId baseId; PpCreatureId finalId; bool starter; };
 
 void ppPackClear(PpPack& out);                                             // ok = false, counts 0, empty strings
 PpPackError ppPackOpen(const PpPackSource& src, PpPack& out);              // out is cleared on any error
-bool ppPackCreatureAt(const PpPack& p, uint8_t index, PpCreature& out);    // table order; false past the end
+bool ppPackCreatureAt(const PpPack& p, uint16_t index, PpCreature& out);   // table order; false past the end
+// A roster: a pack with no pictures of its own. Its creatures are drawn only from rich art.
+bool ppPackIsRoster(const PpPack& p);
+// The forms a creature can evolve into: 0 for a final form, 1 for most, more for a branch.
+uint8_t ppPackBranchCount(const PpPack& p, PpCreatureId id);
+PpCreatureId ppPackBranchAt(const PpPack& p, PpCreatureId id, uint8_t n);   // 0 past the end
 // The number of a creature's rich art in the pack's art set (p.richSet). False when the
 // pack names no set or has no number for it.
-bool ppPackRichArt(const PpPack& p, uint8_t creatureId, uint16_t& number);
-bool ppPackCreatureById(const PpPack& p, uint8_t id, PpCreature& out);     // false for id 0 or unknown
-int16_t ppPackCreatureIndex(const PpPack& p, uint8_t id);                  // -1 when unknown
-bool ppPackLineAt(const PpPack& p, uint8_t line, PpPackLine& out);
+bool ppPackRichArt(const PpPack& p, PpCreatureId creatureId, uint16_t& number);
+bool ppPackCreatureById(const PpPack& p, PpCreatureId id, PpCreature& out);   // false for id 0 or unknown
+int16_t ppPackCreatureIndex(const PpPack& p, PpCreatureId id);                // -1 when unknown
+bool ppPackLineAt(const PpPack& p, uint16_t line, PpPackLine& out);
 // The art of a creature. With shiny set and no shiny art, the normal art (out.shiny false).
-// Pointers in `out` go into the source's bytes. False for an unknown creature or a source that cannot give views.
-bool ppPackSprite(const PpPack& p, uint8_t id, bool shiny, PpGachiSprite& out);
+// Pointers in `out` go into the source's bytes. False for an unknown creature, a roster, or a source that cannot give views.
+bool ppPackSprite(const PpPack& p, PpCreatureId id, bool shiny, PpGachiSprite& out);
 uint32_t ppPackCrc32(const uint8_t* bytes, uint32_t length, uint32_t crc); // IEEE; start with 0, chain for pieces

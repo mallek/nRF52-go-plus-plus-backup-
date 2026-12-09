@@ -482,6 +482,8 @@ def _pmd_pair(pack, creature, cache_dir, fetch):
 def load_art(pack, cache_dir, fetch=_fetch):
     """creature id -> {"normal": sprite, "shiny": sprite or None}, shiny linked to normal."""
     out = {}
+    if pack.source == "roster":
+        return out          # a roster has no pictures of its own
     for creature in pack.creatures:
         if pack.source == "shapes":
             normal, shiny = _shapes_pair(pack, creature)

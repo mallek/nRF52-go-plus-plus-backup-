@@ -2,6 +2,7 @@
 
 #include "pp_board.h"
 #include "pp_demo_script.h"
+#include "pp_diag.h"
 #include "pp_anim.h"
 #include "pp_anim_logic.h"
 #include "pp_display.h"
@@ -393,7 +394,7 @@ static PpStageTimings stageTimings = {};
 static char timingsPackId[PP_PACK_ID_MAX + 1] = "";
 static bool timingsLoaded = false;
 static bool timingsHasPet = false;
-static uint8_t timingsDex = 0;
+static PpCreatureId timingsDex = 0;
 static bool timingsShiny = false;
 // GO finished its handshake (READY) since the last disconnect: the pet is awake.
 // The raw connect does not wake it.
@@ -403,7 +404,7 @@ static bool goReady = false;
 static uint32_t stagePosedAt = 0;
 static constexpr uint32_t kStageFrameMs = 100;
 // The form the pet is leaving, drawn during the evolve flicker; 0 otherwise.
-static uint8_t stageOldDex = 0;
+static PpCreatureId stageOldDex = 0;
 
 // True on a screen with the tall home layout (the 1.47); the CLUE is false.
 static bool tallScreen()
@@ -472,7 +473,14 @@ static void wantRichArt(const PpGachiState& st)
   if (scale == 0) {
     scale = 1;
   }
-  ppRichArtWant(st.petDex, pack.richSet, number, shiny, static_cast<uint8_t>(PP_LOC_W / (2 * scale)));
+  // The form it evolves into, so that its art is on the chip before the evolve. Not while a
+  // debug command names the art.
+  uint16_t nextNumber = 0;
+  if (debugArtOn || st.petNext == 0 || !ppPackRichArt(pack, st.petNext, nextNumber)) {
+    nextNumber = 0;
+  }
+  ppRichArtWant(st.petDex, pack.richSet, number, shiny, static_cast<uint8_t>(PP_LOC_W / (2 * scale)), nextNumber,
+                st.petShiny);
 }
 
 bool debugCommand(const char* cmd)
@@ -490,31 +498,31 @@ bool debugCommand(const char* cmd)
   if (!pet && strcmp(arg, "off") == 0) {
     debugArtOn = false;
     timingsLoaded = false;
-    Serial.println("Debug: art as the pack names it");
+    ppLog().println("Debug: art as the pack names it");
     return true;
   }
   char* end = nullptr;
   const unsigned long n = strtoul(arg, &end, 10);
   const bool shiny = end != nullptr && strchr(end, 's') != nullptr;
   if (end == arg || n == 0 || n > 0xFFFFul) {
-    Serial.println("Debug: pet <id> [s] | art <number> [s] | art off");
+    ppLog().println("Debug: pet <id> [s] | art <number> [s] | art off");
     return true;
   }
   if (pet) {
-    if (n > 255 || !ppGachiDebugSetPet(static_cast<uint8_t>(n), shiny)) {
-      Serial.println("Debug: no pet, or the pack has no such creature");
+    if (n > PP_CREATURE_ID_MAX || !ppGachiDebugSetPet(static_cast<PpCreatureId>(n), shiny)) {
+      ppLog().println("Debug: no pet, or the pack has no such creature");
       return true;
     }
     debugArtOn = false;
-    Serial.print("Debug: pet is creature ");
+    ppLog().print("Debug: pet is creature ");
   } else {
     debugArtOn = true;
     debugArtNumber = static_cast<uint16_t>(n);
     debugArtShiny = shiny;
-    Serial.print("Debug: art number ");
+    ppLog().print("Debug: art number ");
   }
-  Serial.print(n);
-  Serial.println(shiny ? " shiny" : "");
+  ppLog().print(n);
+  ppLog().println(shiny ? " shiny" : "");
   timingsLoaded = false;
   return true;
 }
@@ -657,7 +665,7 @@ static void tickStage(uint32_t now)
 // top line, the pet (or the empty ball) and the stage's base state.
 static const char* frameLink = nullptr;
 static bool frameHasPet = false;
-static uint8_t frameDex = 0;
+static PpCreatureId frameDex = 0;
 static bool frameShiny = false;
 static PpStageBase frameBase = PP_STAGE_EMPTY;
 static uint8_t frameSign = PP_SIGN_NONE;
@@ -1122,7 +1130,7 @@ static void openMenu(uint32_t now, uint8_t page = 0)
   mode = MODE_MENU;
   waitForRelease = true;
   touchBacklight(now);
-  Serial.println("Display: settings menu open");
+  ppLog().println("Display: settings menu open");
   drawMenu();
 }
 
@@ -1242,7 +1250,7 @@ static void showArrivalCard(uint32_t now)
     }
     t.hint = "A:ok";
   }
-  Serial.println("Display: new pet card");
+  ppLog().println("Display: new pet card");
   showCard(card, MODE_STATUS, now);
 }
 
@@ -1258,7 +1266,7 @@ static void showArrivalCard(uint32_t now)
 // Starts a moment that shows `card` when it ends, then returns to `from`. False,
 // with nothing changed, when it cannot run; the caller then shows the card at
 // once, as in step 1.
-static bool startMoment(bool evolve, uint8_t oldDex, const PpGachiCard& card, Mode from)
+static bool startMoment(bool evolve, PpCreatureId oldDex, const PpGachiCard& card, Mode from)
 {
   if (!ppSettings().animations || !ppGachiState().hasPet || !stageCanMove()) {
     return false;
@@ -1290,7 +1298,7 @@ static bool startMoment(bool evolve, uint8_t oldDex, const PpGachiCard& card, Mo
   // The menu press that chose the action does nothing in the moment.
   waitForRelease = true;
   touchBacklight(now, playSleepMs());
-  Serial.println(evolve ? "Display: evolve moment" : "Display: play moment");
+  ppLog().println(evolve ? "Display: evolve moment" : "Display: play moment");
   if (tallScreen() && momentDuring.tall.look == PP_CARD_LOOK_STAGE) {
     // The card frame under the stage, the stage already in the moment's first pose.
     momentCaptionSwitched = false;
@@ -1485,12 +1493,12 @@ static void runGachiAction(uint8_t id, uint32_t now, Mode from)
   const char* line1 = "";
   const char* line2 = "";
   if (id == PP_MENU_ACTION_GACHI_BATTLE) {
-    uint8_t opponent = 0;
+    PpCreatureId opponent = 0;
     if (ppGachiBattleOpponent(opponent)) {
       ppGachiFlowStartBattle(flow, opponent);
       // The tall screen lets A (or a tap) move on from a shown round.
       flow.roundSkips = tallScreen();
-      Serial.println("Display: battle");
+      ppLog().println("Display: battle");
       enterFlow(from);
       return;
     }
@@ -1517,14 +1525,14 @@ static void runGachiAction(uint8_t id, uint32_t now, Mode from)
     ppGachiFlowShowConfirm(flow);
     syncStage(now);
     ppStageShowCard(stage, PP_SCARD_STILL, now);
-    Serial.println("Display: retire confirm");
+    ppLog().println("Display: retire confirm");
     enterFlow(from);
     return;
   }
   retireConfirmed = false;
   const PpGachiState before = st;
   bool hadPet = st.hasPet;
-  uint8_t dexBefore = st.petDex;
+  PpCreatureId dexBefore = st.petDex;
   bool shinyBefore = st.petShiny;
   PpGachiAction action;
   PpGachiResult result;
@@ -1721,7 +1729,7 @@ static void updateMoment(uint32_t now)
 {
   if (buttonA.pressedEdge || buttonB.pressedEdge || ppStageMomentDone(stage, now)) {
     endMoment();
-    Serial.println("Display: moment over");
+    ppLog().println("Display: moment over");
     showCard(momentCard, momentReturn, now);
     return;
   }
@@ -1750,7 +1758,7 @@ static void updateMoment(uint32_t now)
 // menu under it closes, so the screen wakes on the home screen.
 static void leaveMomentForSleep()
 {
-  Serial.println("Display: moment dropped for sleep");
+  ppLog().println("Display: moment dropped for sleep");
   endMoment();
   menuState.open = false;
   mode = MODE_STATUS;
@@ -1767,7 +1775,7 @@ static void leaveFlowForSleep()
   retireConfirmed = false;
   pillAfterCard = false;
   if (flow.screen == PP_GSCREEN_BATTLE) {
-    Serial.println("Display: battle abandoned");
+    ppLog().println("Display: battle abandoned");
   }
   ppGachiFlowAbandon(flow);
   menuState.open = false;
@@ -1815,7 +1823,7 @@ static void choosePack(uint8_t index, uint32_t now)
     return;
   }
   if (!ppGachiSwitchPack(index)) {
-    Serial.println("Display: pack switch failed");
+    ppLog().println("Display: pack switch failed");
     return;
   }
   // The new game is on. Drop whatever belonged to the old one: the stage's
@@ -1824,7 +1832,7 @@ static void choosePack(uint8_t index, uint32_t now)
   endMoment();
   timingsLoaded = false;
   timingsPackId[0] = '\0';
-  Serial.println("Display: pack switched");
+  ppLog().println("Display: pack switched");
   snprintf(cardLine, sizeof(cardLine), "%s", ppGachiActivePack().name);
   PpGachiCard card = petCard("Now playing", cardLine);
   closeMenu();
@@ -1867,7 +1875,7 @@ static void applyMenuResult(PpMenuResult result, uint32_t now)
           // The PokeGachi row while the game is off: turn it on and go straight
           // in. With the game on, the same row is the way into its page.
           ppGachiSetEnabled(true);
-          Serial.println("Display: PokeGachi on");
+          ppLog().println("Display: PokeGachi on");
           applyMenuResult(ppMenuInput(menuState, ppSettingsMenu(), PP_MENU_IN_SELECT, now), now);
           break;
         }
@@ -1877,13 +1885,13 @@ static void applyMenuResult(PpMenuResult result, uint32_t now)
         }
         case PP_MENU_ACTION_GACHI_RESET_YES: {
           ppGachiResetGame();
-          Serial.println("Display: PokeGachi reset");
+          ppLog().println("Display: PokeGachi reset");
           applyMenuResult(ppMenuInput(menuState, ppSettingsMenu(), PP_MENU_IN_BACK, now), now);
           break;
         }
         case PP_MENU_ACTION_DEMO: {
           // Out of the menu to the home screen; the demo starts on the next update.
-          Serial.println("Display: demo from the menu");
+          ppLog().println("Display: demo from the menu");
           closeMenu();
           demoWant = 1;
           break;
@@ -1896,7 +1904,7 @@ static void applyMenuResult(PpMenuResult result, uint32_t now)
           // Unsaved game progress goes to flash first: the bootloader keeps the
           // files, but nothing in RAM survives the reboot.
           ppGachiFlush();
-          Serial.println("Display: reboot to USB bootloader");
+          ppLog().println("Display: reboot to USB bootloader");
           Serial.flush();
           delay(100);
           enterUf2Dfu();  // does not return
@@ -1918,7 +1926,7 @@ static void applyMenuResult(PpMenuResult result, uint32_t now)
 static void updateMenu(uint32_t now)
 {
   if (ppMenuTick(menuState, now).outcome == PP_MENU_OUT_CLOSED) {
-    Serial.println("Display: menu timeout");
+    ppLog().println("Display: menu timeout");
     closeMenu();
     return;
   }
@@ -2223,7 +2231,7 @@ void ppDisplayBegin()
   pinMode(buttonA.pin, INPUT_PULLUP);
   pinMode(buttonB.pin, INPUT_PULLUP);
   if (!ppScreen().begin()) {
-    Serial.println("Display: no panel");
+    ppLog().println("Display: no panel");
     return;
   }
   started = true;
@@ -2252,7 +2260,7 @@ void ppDisplayBegin()
     startAnim(PP_ANIM_BOOT, millis());
   }
 #endif
-  Serial.println("Display: up (" PP_BOARD_NAME ")");
+  ppLog().println("Display: up (" PP_BOARD_NAME ")");
   static const PpStageRichArt kRichArt = {ppRichArtAnim, ppRichArtSprite, ppRichArtLift};
   ppGachiStageSetRichArt(&kRichArt);
   ppRichArtBegin();
@@ -2309,10 +2317,10 @@ void ppDisplayUpdate()
 #if PP_HAS_TOUCH
   // PP_HAS_TOUCH stands in for "bring-up board": only the touch board logs its button presses.
   if (buttonA.pressedEdge) {
-    Serial.println("Display: button A");
+    ppLog().println("Display: button A");
   }
   if (buttonB.pressedEdge) {
-    Serial.println("Display: button B");
+    ppLog().println("Display: button B");
   }
 #endif
 
@@ -2601,8 +2609,8 @@ static void demoStop(uint32_t now, const char* why)
   syncStage(now);          // back to what GO says
   applyStance(now);
   statusDirty = true;
-  Serial.print("Demo: ");
-  Serial.println(why);
+  ppLog().print("Demo: ");
+  ppLog().println(why);
 }
 
 static void demoStart(uint32_t now)
@@ -2611,7 +2619,7 @@ static void demoStart(uint32_t now)
   if (!started || !tallScreen() || !ppGachiEnabled() || mode != MODE_STATUS || anim.kind != PP_ANIM_NONE ||
       !st.hasPet || st.arrivalPending || !ppRichArtOn() || !ppSettings().animations ||
       stage.moment != PP_MOMENT_NONE) {
-    Serial.println("Demo: needs the home screen, Animations on and a pet with rich art");
+    ppLog().println("Demo: needs the home screen, Animations on and a pet with rich art");
     return;
   }
   // The same start every run: a fresh stage and the same dice for it and for the art.
@@ -2628,7 +2636,7 @@ static void demoStart(uint32_t now)
   syncStage(now);
   applyStance(now);
   statusDirty = true;
-  Serial.println("Demo: started");
+  ppLog().println("Demo: started");
 }
 
 // Every update: starts or stops the demo as asked, keeps the screen lit and plays the
@@ -2643,7 +2651,7 @@ static void demoTick(uint32_t now)
     if (demoOn) {
       demoStop(now, "stopped");
     } else {
-      Serial.println("Demo: not running");
+      ppLog().println("Demo: not running");
     }
   }
   if (!demoOn) {

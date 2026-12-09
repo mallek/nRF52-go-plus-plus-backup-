@@ -108,14 +108,14 @@ def test_each_rule_has_its_message():
     expect_error(base.replace('name = "T"', 'name = "ELEVENCHARS"'),
                  "pack name must be 1 to 10 characters of A-Z, 0-9 and space", pk)
     expect_error(base.replace('"shapes"', '"photos"'),
-                 "art source must be shapes, sheets or pmd", pk)
-    expect_error(HEAD, "a pack needs 1 to 255 creatures", pk)
-    many = HEAD + "".join(creature(i % 255 + 1) for i in range(256))
-    expect_error(many, "a pack needs 1 to 255 creatures", pk)
+                 "art source must be shapes, sheets, pmd or roster", pk)
+    expect_error(HEAD, "a pack needs 1 to 1279 creatures", pk)
+    many = HEAD + "".join(creature(i % 255 + 1) for i in range(1280))
+    expect_error(many, "a pack needs 1 to 1279 creatures", pk)
 
     cp = "pack t: creature "
-    expect_error(HEAD + creature(0), "id must be 1 to 255", cp + "0 (A): ")
-    expect_error(HEAD + creature(256), "id must be 1 to 255", cp + "256 (A): ")
+    expect_error(HEAD + creature(0), "id must be 1 to 1279", cp + "0 (A): ")
+    expect_error(HEAD + creature(1280), "id must be 1 to 1279", cp + "1280 (A): ")
     expect_error(HEAD + creature(1) + creature(1, "B"), "id is used twice", cp + "1 (B): ")
     expect_error(HEAD + creature(1, "lower"),
                  "name must be 1 to 10 characters of A-Z, 0-9, space, . ' and -",
@@ -142,6 +142,38 @@ def test_scale_is_optional_and_checked():
     for bad in ("0", "9", '"2"', "true", "1.5"):
         text = HEAD.replace('name = "T"\n', 'name = "T"\nscale = %s\n' % bad) + creature(1)
         expect_error(text, "scale must be a whole number from 1 to 8", "pack case")
+
+
+ROSTER = os.path.join(HERE, "src", "roster")
+
+
+def test_roster_pack_loads_with_branches():
+    pack = load_pack(ROSTER)
+    assert pack.source == "roster" and len(pack.creatures) == 7
+    by_id = {c.id: c for c in pack.creatures}
+    assert by_id[300].evolves_to == 301 and by_id[300].branches == (301,)
+    assert by_id[310].evolves_to == 311 and by_id[310].branches == (311, 312)
+    assert by_id[302].evolves_to == 0 and by_id[302].branches == ()
+    # One line per base; a branching line's final is the end of its first branch.
+    assert lines(pack) == [(300, 302, True), (310, 311, True), (320, 320, True)]
+    info = chain_info(pack)
+    assert info[301] == (300, 2, 3)
+    assert info[310] == (310, 1, 2) and info[311] == (310, 2, 2) and info[312] == (310, 2, 2)
+
+
+def test_roster_rules():
+    head = 'format = 1\nid = "r"\nname = "R"\n[art]\nsource = "roster"\nrich_set = "pmd"\n'
+    one = '[[creature]]\nid = 1\nname = "A"\ncare = 1\n'
+    expect_error(head + one, "a roster creature needs art, a number from 0 to 65535", "pack r: creature 1")
+    expect_error('format = 1\nid = "r"\nname = "R"\n[art]\nsource = "roster"\n' + one + 'art = 1\n',
+                 "a roster needs rich_set, 1 to 8 characters of a-z and 0-9", "pack case")
+    expect_error(head + one + 'art = 1\nevolves_to = [2, 2]\n[[creature]]\nid = 2\nname = "B"\ncare = 1\nart = 2\n',
+                 "evolves_to names 2 twice", "pack r: creature 1")
+    expect_error(head + '[[creature]]\nid = 1280\nname = "A"\ncare = 1\nart = 1\n',
+                 "id must be 1 to 1279", "pack r: creature 1280")
+    # Ids above 255 are fine now, in any kind of pack.
+    pack = load_pack(write_table(head + '[[creature]]\nid = 1279\nname = "A"\ncare = 1\nart = 9\n'))
+    assert pack.creatures[0].id == 1279
 
 
 def main():

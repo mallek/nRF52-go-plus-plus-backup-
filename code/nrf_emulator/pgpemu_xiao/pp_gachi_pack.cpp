@@ -1,6 +1,8 @@
 #include "pp_gachi_pack.h"
 
-// Layout constants of format 1.0 (see the pack file layout in the plan header).
+// Layout constants of format 1.x (see the pack file layout in the plan header). 1.1 adds
+// the roster (no sprite records, every creature's sprite index is NO_SPRITE, flag 4 says
+// its art has a shiny file) and the BRCH section. A newer minor version still opens.
 static constexpr uint32_t HEADER_SIZE = 40;
 static constexpr uint32_t DIR_ENTRY = 12;
 static constexpr uint16_t CREATURE_REC = 28;
@@ -81,6 +83,8 @@ void ppPackClear(PpPack& out) {
   out.richSet[0] = 0;
   out.richAt = 0;
   out.richCount = 0;
+  out.branchAt = 0;
+  out.branchCount = 0;
 }
 
 static void copyText(char* dst, const uint8_t* src, uint8_t max) {
@@ -168,6 +172,7 @@ static PpPackError openChecked(const PpPackSource& src, PpPack& out) {
     return PP_PACK_BAD_LAYOUT;
   }
   uint32_t crtrOff = 0, crtrLen = 0, sprtOff = 0, sprtLen = 0, rartOff = 0, rartLen = 0;
+  uint32_t brchOff = 0, brchLen = 0;
   bool haveCrtr = false, haveSprt = false;
   for (uint32_t i = 0; i < secCount; ++i) {
     uint8_t e[DIR_ENTRY];
@@ -184,6 +189,8 @@ static PpPackError openChecked(const PpPackSource& src, PpPack& out) {
       sprtOff = off; sprtLen = len; haveSprt = true;
     } else if (e[0] == 'R' && e[1] == 'A' && e[2] == 'R' && e[3] == 'T' && rartLen == 0) {
       rartOff = off; rartLen = len;
+    } else if (e[0] == 'B' && e[1] == 'R' && e[2] == 'C' && e[3] == 'H' && brchLen == 0) {
+      brchOff = off; brchLen = len;
     }
   }
   if (!haveCrtr || !haveSprt) {
@@ -220,7 +227,7 @@ static PpPackError openChecked(const PpPackSource& src, PpPack& out) {
     return PP_PACK_BAD_LAYOUT;
   }
   uint16_t cCount = rd16(ch), cSize = rd16(ch + 2), lCount = rd16(ch + 4), lSize = rd16(ch + 6);
-  if (cCount == 0 || cCount > 255 || lCount > 255) {
+  if (cCount == 0 || cCount > PP_CREATURE_ID_MAX || lCount > PP_CREATURE_ID_MAX) {
     return PP_PACK_BAD_LAYOUT;
   }
   if (cSize < CREATURE_REC || (lCount != 0 && lSize < LINE_REC)) {
@@ -238,10 +245,15 @@ static PpPackError openChecked(const PpPackSource& src, PpPack& out) {
     }
     uint16_t id = rd16(r), evo = rd16(r + 2), base = rd16(r + 4);
     uint16_t ns = rd16(r + 22), ss = rd16(r + 24);
-    if (id < 1 || id > 255 || base < 1 || base > 255 || evo > 255) {
+    if (id < 1 || id > PP_CREATURE_ID_MAX || base < 1 || base > PP_CREATURE_ID_MAX || evo > PP_CREATURE_ID_MAX) {
       return PP_PACK_BAD_LAYOUT;
     }
-    if (ns >= sCount || (ss != NO_SPRITE && ss >= sCount)) {
+    if (sCount == 0) {
+      // A roster: no creature has a picture.
+      if (ns != NO_SPRITE || ss != NO_SPRITE) {
+        return PP_PACK_BAD_LAYOUT;
+      }
+    } else if (ns >= sCount || (ss != NO_SPRITE && ss >= sCount)) {
       return PP_PACK_BAD_LAYOUT;
     }
   }
@@ -251,7 +263,7 @@ static PpPackError openChecked(const PpPackSource& src, PpPack& out) {
       return PP_PACK_BAD_LAYOUT;
     }
     uint16_t b = rd16(r), f = rd16(r + 2);
-    if (b < 1 || b > 255 || f < 1 || f > 255) {
+    if (b < 1 || b > PP_CREATURE_ID_MAX || f < 1 || f > PP_CREATURE_ID_MAX) {
       return PP_PACK_BAD_LAYOUT;
     }
   }
@@ -261,8 +273,8 @@ static PpPackError openChecked(const PpPackSource& src, PpPack& out) {
   copyText(out.id, h + 16, PP_PACK_ID_MAX);
   copyText(out.name, h + 24, PP_PACK_NAME_MAX);
   out.stageScale = h[38];
-  out.creatureCount = (uint8_t)cCount;
-  out.lineCount = (uint8_t)lCount;
+  out.creatureCount = cCount;
+  out.lineCount = lCount;
   out.creaturesAt = creaturesAt;
   out.creatureStride = cSize;
   out.linesAt = linesAt;
@@ -283,6 +295,29 @@ static PpPackError openChecked(const PpPackSource& src, PpPack& out) {
       }
     }
   }
+  // BRCH: u16 count, u16 zero, then count x (u16 from, u16 to). Unlike RART this one
+  // changes the game's rules, so a section that does not add up refuses the pack.
+  if (brchLen != 0) {
+    uint8_t bh[4];
+    if (brchLen < 4 || !src.read(src.ctx, brchOff, bh, 4)) {
+      return PP_PACK_BAD_LAYOUT;
+    }
+    uint16_t n = rd16(bh);
+    if (4ull + 4ull * n > brchLen) {
+      return PP_PACK_BAD_LAYOUT;
+    }
+    for (uint16_t i = 0; i < n; ++i) {
+      uint8_t r[4];
+      if (!src.read(src.ctx, brchOff + 4 + 4u * i, r, 4)) {
+        return PP_PACK_BAD_LAYOUT;
+      }
+      if (ppPackCreatureIndex(out, rd16(r)) < 0 || ppPackCreatureIndex(out, rd16(r + 2)) < 0) {
+        return PP_PACK_BAD_LAYOUT;
+      }
+    }
+    out.branchAt = brchOff + 4;
+    out.branchCount = n;
+  }
   return PP_PACK_OK;
 }
 
@@ -297,14 +332,65 @@ PpPackError ppPackOpen(const PpPackSource& src, PpPack& out) {
 
 // ---- lookups -------------------------------------------------------------
 
-static bool readCreatureRec(const PpPack& p, uint8_t index, uint8_t* rec) {
+static bool readCreatureRec(const PpPack& p, uint16_t index, uint8_t* rec) {
   if (!p.ok || index >= p.creatureCount) {
     return false;
   }
   return p.src.read(p.src.ctx, p.creaturesAt + (uint32_t)index * p.creatureStride, rec, CREATURE_REC);
 }
 
-bool ppPackRichArt(const PpPack& p, uint8_t creatureId, uint16_t& number) {
+bool ppPackIsRoster(const PpPack& p) {
+  return p.ok && p.spriteCount == 0;
+}
+
+// The rows of BRCH for one creature, in file order. Returns how many there are and, when
+// `n` is one of them, its target in `out`.
+static uint8_t branchRows(const PpPack& p, PpCreatureId id, uint8_t n, PpCreatureId& out) {
+  uint8_t found = 0;
+  for (uint16_t i = 0; i < p.branchCount; ++i) {
+    uint8_t r[4];
+    if (!p.src.read(p.src.ctx, p.branchAt + 4u * i, r, 4)) {
+      break;
+    }
+    if (rd16(r) == id) {
+      if (found == n) {
+        out = rd16(r + 2);
+      }
+      if (found < 255) {
+        ++found;
+      }
+    }
+  }
+  return found;
+}
+
+uint8_t ppPackBranchCount(const PpPack& p, PpCreatureId id) {
+  PpCreature c;
+  if (!ppPackCreatureById(p, id, c)) {
+    return 0;
+  }
+  PpCreatureId unused = 0;
+  uint8_t rows = branchRows(p, id, 255, unused);
+  if (rows != 0) {
+    return rows;
+  }
+  return c.evolvesTo != 0 ? 1 : 0;
+}
+
+PpCreatureId ppPackBranchAt(const PpPack& p, PpCreatureId id, uint8_t n) {
+  PpCreature c;
+  if (!ppPackCreatureById(p, id, c)) {
+    return 0;
+  }
+  PpCreatureId target = 0;
+  uint8_t rows = branchRows(p, id, n, target);
+  if (rows != 0) {
+    return n < rows ? target : 0;
+  }
+  return n == 0 ? c.evolvesTo : 0;
+}
+
+bool ppPackRichArt(const PpPack& p, PpCreatureId creatureId, uint16_t& number) {
   if (!p.ok || p.richSet[0] == 0 || creatureId == 0) {
     return false;
   }
@@ -321,42 +407,42 @@ bool ppPackRichArt(const PpPack& p, uint8_t creatureId, uint16_t& number) {
   return false;
 }
 
-bool ppPackCreatureAt(const PpPack& p, uint8_t index, PpCreature& out) {
+bool ppPackCreatureAt(const PpPack& p, uint16_t index, PpCreature& out) {
   uint8_t r[CREATURE_REC];
   if (!readCreatureRec(p, index, r)) {
     return false;
   }
-  out.id = (uint8_t)rd16(r);
-  out.evolvesTo = (uint8_t)rd16(r + 2);
-  out.lineBase = (uint8_t)rd16(r + 4);
+  out.id = rd16(r);
+  out.evolvesTo = rd16(r + 2);
+  out.lineBase = rd16(r + 4);
   out.carePoints = r[6];
   out.starter = (r[7] & 1) != 0;
-  out.hasShiny = (r[7] & 2) != 0;
+  out.hasShiny = (r[7] & (2 | 4)) != 0;   // a shiny picture, or for a roster a shiny art file
   out.stage = r[8];
   out.stages = r[9];
   copyText(out.name, r + 10, PP_CREATURE_NAME_MAX);
   return true;
 }
 
-int16_t ppPackCreatureIndex(const PpPack& p, uint8_t id) {
+int16_t ppPackCreatureIndex(const PpPack& p, PpCreatureId id) {
   if (!p.ok || id == 0) {
     return -1;
   }
-  for (uint8_t i = 0; i < p.creatureCount; ++i) {
+  for (uint16_t i = 0; i < p.creatureCount; ++i) {
     uint8_t r[CREATURE_REC];
     if (readCreatureRec(p, i, r) && rd16(r) == id) {
-      return i;
+      return (int16_t)i;
     }
   }
   return -1;
 }
 
-bool ppPackCreatureById(const PpPack& p, uint8_t id, PpCreature& out) {
+bool ppPackCreatureById(const PpPack& p, PpCreatureId id, PpCreature& out) {
   int16_t i = ppPackCreatureIndex(p, id);
-  return i >= 0 && ppPackCreatureAt(p, (uint8_t)i, out);
+  return i >= 0 && ppPackCreatureAt(p, (uint16_t)i, out);
 }
 
-bool ppPackLineAt(const PpPack& p, uint8_t line, PpPackLine& out) {
+bool ppPackLineAt(const PpPack& p, uint16_t line, PpPackLine& out) {
   if (!p.ok || line >= p.lineCount) {
     return false;
   }
@@ -364,19 +450,19 @@ bool ppPackLineAt(const PpPack& p, uint8_t line, PpPackLine& out) {
   if (!p.src.read(p.src.ctx, p.linesAt + (uint32_t)line * p.lineStride, r, LINE_REC)) {
     return false;
   }
-  out.baseId = (uint8_t)rd16(r);
-  out.finalId = (uint8_t)rd16(r + 2);
+  out.baseId = rd16(r);
+  out.finalId = rd16(r + 2);
   out.starter = r[4] != 0;
   return true;
 }
 
-bool ppPackSprite(const PpPack& p, uint8_t id, bool shiny, PpGachiSprite& out) {
+bool ppPackSprite(const PpPack& p, PpCreatureId id, bool shiny, PpGachiSprite& out) {
   if (!p.ok || p.src.view == nullptr) {
     return false;
   }
   int16_t index = ppPackCreatureIndex(p, id);
   uint8_t r[CREATURE_REC];
-  if (index < 0 || !readCreatureRec(p, (uint8_t)index, r)) {
+  if (index < 0 || !readCreatureRec(p, (uint16_t)index, r)) {
     return false;
   }
   uint16_t sprite = rd16(r + 22);

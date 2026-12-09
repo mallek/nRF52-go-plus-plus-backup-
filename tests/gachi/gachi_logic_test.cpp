@@ -37,7 +37,7 @@ static PpPack loadPack(uint8_t slot, const char* name)
   return p;
 }
 
-static bool inPack(const PpPack& pack, uint8_t id)
+static bool inPack(const PpPack& pack, PpCreatureId id)
 {
   PpCreature c;
   return ppPackCreatureById(pack, id, c);
@@ -141,7 +141,7 @@ static void testCatchWithPetGrantsOpponentToCap()
     CHECK(ppGachiOnEvent(st, standin, PP_FEEDBACK_CAUGHT, true) == PP_GACHI_GRANT_OPPONENT);
     CHECK(st.opponentCount == i + 1);
   }
-  uint8_t kept[PP_GACHI_OPPONENT_CAP];
+  PpCreatureId kept[PP_GACHI_OPPONENT_CAP];
   std::memcpy(kept, st.opponents, sizeof(kept));
   for (int i = 0; i < 2; ++i) {
     CHECK(ppGachiOnEvent(st, standin, PP_FEEDBACK_CAUGHT, true) == PP_GACHI_GRANT_NONE);
@@ -157,7 +157,7 @@ static void testCatchWithPetGrantsOpponentToCap()
   ppGachiInit(b, 11);
   ppGachiOnEvent(b, standin, PP_FEEDBACK_CAUGHT, true);
   for (int i = 0; i < 5; ++i) {
-    uint8_t before[PP_GACHI_OPPONENT_CAP];
+    PpCreatureId before[PP_GACHI_OPPONENT_CAP];
     std::memcpy(before, b.opponents, sizeof(before));
     ppGachiOnEvent(b, standin, PP_FEEDBACK_CAUGHT, true);
     for (int j = 0; j < i; ++j) {
@@ -805,8 +805,172 @@ static void testBrokenPackGrantsNothing()
   CHECK(!ppGachiIsFinalForm(pet, broken));
 }
 
+// ---- a roster with a branching line -------------------------------------------------
+// 300 ALPHA -> 301 BETA -> 302 GAMMA, 310 FORK -> 311 LEFT or 312 RIGHT, 320 SOLO.
+
+static PpPack roster;
+
+static PpGachiState rosterPet(PpCreatureId dex, uint32_t seed)
+{
+  PpGachiState st;
+  ppGachiInit(st, seed);
+  st.hasPet = true;
+  st.petDex = dex;
+  ppGachiPickNext(st, roster);
+  uint8_t need = ppGachiNeed(st, roster);
+  st.nutrition = need;
+  st.happiness = need;
+  st.experience = need;
+  return st;
+}
+
+static void testNextFormIsPicked()
+{
+  // A plain link: the one next form, and the random state is left alone.
+  PpGachiState st = rosterPet(300, 5);
+  PpGachiState same;
+  ppGachiInit(same, 5);
+  CHECK(st.petNext == 301 && st.rng == same.rng);
+  // A final form has none.
+  st = rosterPet(302, 5);
+  CHECK(st.petNext == 0);
+  // A branch: one of its forms, and over many seeds both.
+  bool left = false;
+  bool right = false;
+  for (uint32_t seed = 1; seed <= 64; ++seed) {
+    st = rosterPet(310, seed);
+    CHECK(st.petNext == 311 || st.petNext == 312);
+    left = left || st.petNext == 311;
+    right = right || st.petNext == 312;
+    // Picked once: asking again keeps it.
+    PpCreatureId first = st.petNext;
+    ppGachiPickNext(st, roster);
+    CHECK(st.petNext == first);
+  }
+  CHECK(left && right);
+  // A next form that is not one of the pet's is picked again.
+  st = rosterPet(300, 5);
+  st.petNext = 312;
+  ppGachiPickNext(st, roster);
+  CHECK(st.petNext == 301);
+  // No pet, or a pack that is not ok: none.
+  st.hasPet = false;
+  ppGachiPickNext(st, roster);
+  CHECK(st.petNext == 0);
+  PpPack broken;
+  ppPackClear(broken);
+  st = rosterPet(300, 5);
+  ppGachiPickNext(st, broken);
+  CHECK(st.petNext == 0);
+}
+
+static void testEvolveFollowsTheNextForm()
+{
+  for (uint32_t seed = 1; seed <= 16; ++seed) {
+    PpGachiState st = rosterPet(310, seed);
+    PpCreatureId want = st.petNext;
+    CHECK(ppGachiAdvance(st, roster) == PP_GACHI_EVOLVED);
+    CHECK(st.petDex == want && st.petNext == 0 && ppGachiDexRaised(st, want));
+    CHECK(ppGachiIsFinalForm(st, roster));
+  }
+  // Down a plain line the next form is set at each step.
+  PpGachiState st = rosterPet(300, 9);
+  CHECK(ppGachiAdvance(st, roster) == PP_GACHI_EVOLVED && st.petDex == 301 && st.petNext == 302);
+  // A game from an older save has no next form yet: it is picked at the evolve.
+  st = rosterPet(300, 9);
+  st.petNext = 0;
+  CHECK(ppGachiAdvance(st, roster) == PP_GACHI_EVOLVED && st.petDex == 301 && st.petNext == 302);
+  // A pet that arrives gets its next form too, and is a creature nothing evolves into.
+  PpGachiState fresh;
+  ppGachiInit(fresh, 21);
+  bool sawBase[3] = {false, false, false};
+  for (int i = 0; i < 200; ++i) {
+    fresh.hasPet = false;
+    fresh.arrivalPending = false;
+    fresh.berries = 0;
+    for (int e = 0; e < 400 && !fresh.hasPet; ++e) {
+      ppGachiOnEvent(fresh, roster, (e % 2) == 0 ? PP_FEEDBACK_CAUGHT : PP_FEEDBACK_POKESTOP_SPUN, true);
+    }
+    CHECK(fresh.hasPet);
+    CHECK(fresh.petDex == 300 || fresh.petDex == 310 || fresh.petDex == 320);
+    sawBase[fresh.petDex == 300 ? 0 : (fresh.petDex == 310 ? 1 : 2)] = true;
+    if (fresh.petDex == 300) {
+      CHECK(fresh.petNext == 301);
+    } else if (fresh.petDex == 310) {
+      CHECK(fresh.petNext == 311 || fresh.petNext == 312);
+    } else {
+      CHECK(fresh.petNext == 0);
+    }
+  }
+  CHECK(sawBase[0] && sawBase[1] && sawBase[2]);
+}
+
+static void testBranchingLineIsCompleteWithEveryFinalForm()
+{
+  PpGachiState st;
+  ppGachiInit(st, 3);
+  CHECK(!ppGachiLineComplete(st, roster, 1));
+  ppGachiDexMark(st, 310, false);
+  ppGachiDexMark(st, 311, false);
+  CHECK(!ppGachiLineComplete(st, roster, 1));
+  ppGachiDexMark(st, 312, false);
+  CHECK(ppGachiLineComplete(st, roster, 1));
+  // A plain line: its one final form.
+  CHECK(!ppGachiLineComplete(st, roster, 0));
+  ppGachiDexMark(st, 302, false);
+  CHECK(ppGachiLineComplete(st, roster, 0));
+  CHECK(!ppGachiLineComplete(st, roster, 2) && !ppGachiLineComplete(st, roster, 3));
+}
+
+// The raised creatures of a pack, in the pack's order.
+static void testDexRaisedAt()
+{
+  PpGachiState st;
+  ppGachiInit(st, 3);
+  PpCreature c;
+  CHECK(!ppGachiDexRaisedAt(st, roster, 0, c));
+  ppGachiDexMark(st, 320, false);
+  ppGachiDexMark(st, 301, true);
+  ppGachiDexMark(st, 311, false);
+  ppGachiDexMark(st, 999, false);   // not in the pack: never listed
+  CHECK(ppGachiDexRaisedCount(st, roster) == 3);
+  CHECK(ppGachiDexRaisedAt(st, roster, 0, c) && c.id == 301);
+  CHECK(ppGachiDexRaisedAt(st, roster, 1, c) && c.id == 311);
+  CHECK(ppGachiDexRaisedAt(st, roster, 2, c) && c.id == 320);
+  CHECK(!ppGachiDexRaisedAt(st, roster, 3, c) && !ppGachiDexRaisedAt(st, roster, 65535, c));
+  PpPack broken;
+  ppPackClear(broken);
+  CHECK(!ppGachiDexRaisedAt(st, broken, 0, c));
+}
+
+// The Pokedex holds ids up to PP_CREATURE_ID_MAX; anything past it marks and reads nothing.
+static void testDexWideIds()
+{
+  PpGachiState st;
+  ppGachiInit(st, 3);
+  ppGachiDexMark(st, 1025, true);
+  ppGachiDexMark(st, 256, false);
+  ppGachiDexMark(st, PP_CREATURE_ID_MAX, false);
+  CHECK(ppGachiDexRaised(st, 1025) && ppGachiDexShiny(st, 1025));
+  CHECK(ppGachiDexRaised(st, 256) && !ppGachiDexShiny(st, 256));
+  CHECK(ppGachiDexRaised(st, PP_CREATURE_ID_MAX));
+  CHECK(!ppGachiDexRaised(st, 1) && !ppGachiDexRaised(st, 0) && !ppGachiDexRaised(st, 1024));
+  PpGachiState before = st;
+  ppGachiDexMark(st, (PpCreatureId)(PP_CREATURE_ID_MAX + 1), true);
+  ppGachiDexMark(st, 65535, true);
+  CHECK(std::memcmp(&before, &st, sizeof(st)) == 0);
+  CHECK(!ppGachiDexRaised(st, (PpCreatureId)(PP_CREATURE_ID_MAX + 1)) && !ppGachiDexShiny(st, 65535));
+  CHECK(!ppGachiDexEmpty(st));
+}
+
 int main()
 {
+  testDexWideIds();
+  roster = loadPack(4, "roster");
+  testNextFormIsPicked();
+  testEvolveFollowsTheNextForm();
+  testBranchingLineIsCompleteWithEveryFinalForm();
+  testDexRaisedAt();
   standin = loadPack(0, "standin");
   trio = loadPack(1, "trio");
   odd = loadPack(2, "odd");

@@ -12,10 +12,10 @@ static bool petCreature(const PpGachiState& st, const PpPack& pack, PpCreature& 
 
 // The nth line (0-based) among those the filter accepts. `mode`: 0 = starter lines,
 // 1 = lines not complete, 2 = every line.
-static uint8_t countLines(const PpGachiState& st, const PpPack& pack, uint8_t mode)
+static uint16_t countLines(const PpGachiState& st, const PpPack& pack, uint8_t mode)
 {
-  uint8_t count = 0;
-  for (uint8_t line = 0; line < pack.lineCount; ++line) {
+  uint16_t count = 0;
+  for (uint16_t line = 0; line < pack.lineCount; ++line) {
     PpPackLine l;
     if (!ppPackLineAt(pack, line, l)) {
       continue;
@@ -28,10 +28,10 @@ static uint8_t countLines(const PpGachiState& st, const PpPack& pack, uint8_t mo
   return count;
 }
 
-static bool nthLine(const PpGachiState& st, const PpPack& pack, uint8_t mode, uint8_t n, PpPackLine& out)
+static bool nthLine(const PpGachiState& st, const PpPack& pack, uint8_t mode, uint16_t n, PpPackLine& out)
 {
-  uint8_t seen = 0;
-  for (uint8_t line = 0; line < pack.lineCount; ++line) {
+  uint16_t seen = 0;
+  for (uint16_t line = 0; line < pack.lineCount; ++line) {
     PpPackLine l;
     if (!ppPackLineAt(pack, line, l)) {
       continue;
@@ -56,7 +56,7 @@ static bool pickLine(PpGachiState& st, const PpPack& pack, PpPackLine& out)
   } else if (countLines(st, pack, 1) > 0) {
     mode = 1;
   }
-  uint8_t count = countLines(st, pack, mode);
+  uint16_t count = countLines(st, pack, mode);
   if (count == 0) {
     mode = 2;
     count = countLines(st, pack, mode);
@@ -64,7 +64,7 @@ static bool pickLine(PpGachiState& st, const PpPack& pack, PpPackLine& out)
   if (count == 0) {
     return false;
   }
-  uint8_t n = (uint8_t)ppGachiRandom(st, count);
+  uint16_t n = (uint16_t)ppGachiRandom(st, count);
   return nthLine(st, pack, mode, n, out);
 }
 
@@ -88,6 +88,8 @@ static bool deliverPet(PpGachiState& st, const PpPack& pack)
   st.petBattlesWon = 0;
   st.arrivalPending = true;
   ppGachiDexMark(st, st.petDex, shiny);
+  st.petNext = 0;
+  ppGachiPickNext(st, pack);
   return true;
 }
 
@@ -131,7 +133,7 @@ PpGachiGrant ppGachiOnEvent(PpGachiState& st, const PpPack& pack, PpFeedbackEven
     }
     if (st.opponentCount < PP_GACHI_OPPONENT_CAP) {
       PpCreature c;
-      if (!ppPackCreatureAt(pack, (uint8_t)ppGachiRandom(st, pack.creatureCount), c)) {
+      if (!ppPackCreatureAt(pack, (uint16_t)ppGachiRandom(st, pack.creatureCount), c)) {
         return PP_GACHI_GRANT_NONE;
       }
       st.opponents[st.opponentCount] = c.id;
@@ -142,19 +144,24 @@ PpGachiGrant ppGachiOnEvent(PpGachiState& st, const PpPack& pack, PpFeedbackEven
   return PP_GACHI_GRANT_NONE;
 }
 
-bool ppGachiDexRaised(const PpGachiState& st, uint8_t dex)
+static bool dexIdOk(PpCreatureId dex)
 {
-  return dex != 0 && ((st.dexRaised[dex >> 3] >> (dex & 7)) & 1u) != 0;
+  return dex != 0 && dex <= PP_CREATURE_ID_MAX;
 }
 
-bool ppGachiDexShiny(const PpGachiState& st, uint8_t dex)
+bool ppGachiDexRaised(const PpGachiState& st, PpCreatureId dex)
 {
-  return dex != 0 && ((st.dexShiny[dex >> 3] >> (dex & 7)) & 1u) != 0;
+  return dexIdOk(dex) && ((st.dexRaised[dex >> 3] >> (dex & 7)) & 1u) != 0;
 }
 
-void ppGachiDexMark(PpGachiState& st, uint8_t dex, bool shiny)
+bool ppGachiDexShiny(const PpGachiState& st, PpCreatureId dex)
 {
-  if (dex == 0) {
+  return dexIdOk(dex) && ((st.dexShiny[dex >> 3] >> (dex & 7)) & 1u) != 0;
+}
+
+void ppGachiDexMark(PpGachiState& st, PpCreatureId dex, bool shiny)
+{
+  if (!dexIdOk(dex)) {
     return;
   }
   st.dexRaised[dex >> 3] = (uint8_t)(st.dexRaised[dex >> 3] | (1u << (dex & 7)));
@@ -163,12 +170,29 @@ void ppGachiDexMark(PpGachiState& st, uint8_t dex, bool shiny)
   }
 }
 
-uint8_t ppGachiDexRaisedCount(const PpGachiState& st, const PpPack& pack)
+bool ppGachiDexRaisedAt(const PpGachiState& st, const PpPack& pack, uint16_t n, PpCreature& out)
 {
-  uint8_t count = 0;
+  if (!pack.ok) {
+    return false;
+  }
+  for (uint16_t i = 0; i < pack.creatureCount; ++i) {
+    if (!ppPackCreatureAt(pack, i, out) || !ppGachiDexRaised(st, out.id)) {
+      continue;
+    }
+    if (n == 0) {
+      return true;
+    }
+    --n;
+  }
+  return false;
+}
+
+uint16_t ppGachiDexRaisedCount(const PpGachiState& st, const PpPack& pack)
+{
+  uint16_t count = 0;
   for (uint16_t i = 0; i < pack.creatureCount; ++i) {
     PpCreature c;
-    if (ppPackCreatureAt(pack, (uint8_t)i, c) && ppGachiDexRaised(st, c.id)) {
+    if (ppPackCreatureAt(pack, i, c) && ppGachiDexRaised(st, c.id)) {
       ++count;
     }
   }
@@ -177,7 +201,7 @@ uint8_t ppGachiDexRaisedCount(const PpGachiState& st, const PpPack& pack)
 
 bool ppGachiDexEmpty(const PpGachiState& st)
 {
-  for (uint8_t i = 0; i < PP_GACHI_DEX_BYTES; ++i) {
+  for (uint16_t i = 0; i < PP_GACHI_DEX_BYTES; ++i) {
     if (st.dexRaised[i] != 0) {
       return false;
     }
@@ -185,10 +209,47 @@ bool ppGachiDexEmpty(const PpGachiState& st)
   return true;
 }
 
-bool ppGachiLineComplete(const PpGachiState& st, const PpPack& pack, uint8_t line)
+// Every final form of the line is raised. A plain line has one; a line that branches has
+// one at the end of each branch.
+bool ppGachiLineComplete(const PpGachiState& st, const PpPack& pack, uint16_t line)
 {
   PpPackLine l;
-  return ppPackLineAt(pack, line, l) && ppGachiDexRaised(st, l.finalId);
+  if (!ppPackLineAt(pack, line, l)) {
+    return false;
+  }
+  bool any = false;
+  for (uint16_t i = 0; i < pack.creatureCount; ++i) {
+    PpCreature c;
+    if (!ppPackCreatureAt(pack, i, c) || c.lineBase != l.baseId || c.evolvesTo != 0) {
+      continue;
+    }
+    if (!ppGachiDexRaised(st, c.id)) {
+      return false;
+    }
+    any = true;
+  }
+  return any;
+}
+
+void ppGachiPickNext(PpGachiState& st, const PpPack& pack)
+{
+  if (!st.hasPet || !pack.ok) {
+    st.petNext = 0;
+    return;
+  }
+  uint8_t count = ppPackBranchCount(pack, st.petDex);
+  for (uint8_t i = 0; i < count; ++i) {
+    if (st.petNext != 0 && ppPackBranchAt(pack, st.petDex, i) == st.petNext) {
+      return;
+    }
+  }
+  if (count == 0) {
+    st.petNext = 0;
+  } else if (count == 1) {
+    st.petNext = ppPackBranchAt(pack, st.petDex, 0);
+  } else {
+    st.petNext = ppPackBranchAt(pack, st.petDex, (uint8_t)ppGachiRandom(st, count));
+  }
 }
 
 uint8_t ppGachiNeed(const PpGachiState& st, const PpPack& pack)
@@ -277,7 +338,10 @@ PpGachiResult ppGachiAdvance(PpGachiState& st, const PpPack& pack)
   }
   PpCreature c;
   if (petCreature(st, pack, c) && c.evolvesTo != 0) {
-    st.petDex = c.evolvesTo;
+    ppGachiPickNext(st, pack);   // a game from an older save has none picked yet
+    st.petDex = st.petNext != 0 ? st.petNext : c.evolvesTo;
+    st.petNext = 0;
+    ppGachiPickNext(st, pack);
     st.nutrition = 0;
     st.happiness = 0;
     st.experience = 0;
@@ -297,6 +361,7 @@ PpGachiResult ppGachiAdvance(PpGachiState& st, const PpPack& pack)
   rec.battlesWon = st.petBattlesWon;
   ++st.sanctuaryCount;
   st.hasPet = false;
+  st.petNext = 0;
   st.nutrition = 0;
   st.happiness = 0;
   st.experience = 0;

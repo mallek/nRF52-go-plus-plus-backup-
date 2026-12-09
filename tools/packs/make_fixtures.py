@@ -38,6 +38,7 @@ def fixtures():
     out["rich"] = write_pack(pack, load_art(pack, CACHE),
                              extra_sections=((b"RART", rart_blob("pmd", [(1, 25), (3, 1007)])),))
     out["solo"] = build_pack(os.path.join(SRC, "solo"), CACHE)[1]
+    out["roster"] = build_pack(os.path.join(SRC, "roster"), CACHE)[1]
     with tempfile.TemporaryDirectory() as tmp:
         with open(os.path.join(tmp, "pack.toml"), "w", newline="\n") as f:
             f.write(_limit_table())
