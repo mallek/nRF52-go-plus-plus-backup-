@@ -1,3 +1,4 @@
+#include "pp_gachi_files.h"
 #include <Arduino.h>
 #include <string.h>
 #include <Adafruit_LittleFS.h>
@@ -35,13 +36,6 @@ static void markDirty(bool soon)
   ppSessionMarkDirty(session, millis(), soon);
 }
 
-// Files for a pack: /g-<pack id>.bin (the save) and /g-<pack id>.new (the save being written).
-// The old /gachi.bin and /gachi.new are never touched.
-static void pathFor(const char* packId, const char* ext, char* out, size_t cap)
-{
-  snprintf(out, cap, "/g-%s.%s", packId, ext);
-}
-
 // The pack whose save was read from an older layout and still has to be written in
 // today's; "" when none.
 static char convertPack[PP_PACK_ID_MAX + 1] = "";
@@ -56,122 +50,97 @@ static const PpPack* packById(const char* packId)
   return nullptr;
 }
 
-// Reads one save file into `out`. Returns the bytes read, 0 when missing, short or not a valid
-// record of this pack (the checks are the save reader's).
-static size_t readFile(const char* path, const char* packId, uint8_t* out, size_t cap)
+// The internal file system, for pp_gachi_files (which decides what is read and replaced).
+static bool fsExists(void*, const char* path)
 {
-  const PpPack* pack = packById(packId);
-  if (pack == nullptr) {
-    return 0;
-  }
-  int n = 0;
+  return InternalFS.exists(path);
+}
+
+static bool fsRemove(void*, const char* path)
+{
+  return InternalFS.remove(path);
+}
+
+static bool fsRename(void*, const char* from, const char* to)
+{
+  return InternalFS.rename(from, to);
+}
+
+static int fsRead(void*, const char* path, uint8_t* out, size_t cap)
+{
+  int n = -1;
   File file(InternalFS);
   if (file.open(path, FILE_O_READ)) {
     n = file.read(out, cap);
     file.close();
   }
-  if (n <= 0) {
+  return n;
+}
+
+static bool fsWrite(void*, const char* path, const uint8_t* data, size_t n)
+{
+  File file(InternalFS);
+  if (!file.open(path, FILE_O_WRITE)) {
+    return false;
+  }
+  const size_t written = file.write(data, n);
+  file.close();
+  return written == n;
+}
+
+static const PpSaveFs kFs = {fsExists, fsRemove, fsRename, fsRead, fsWrite, nullptr};
+
+// A record that reads as a game of the pack: its layout version, else 0.
+static uint8_t checkRecord(void*, const char* packId, const uint8_t* record, size_t n)
+{
+  const PpPack* pack = packById(packId);
+  if (pack == nullptr) {
     return 0;
   }
   static PpGachiState check;   // not on the stack: the loop task's is small
   uint8_t version = 0;
-  if (!ppGachiSaveRead(out, static_cast<size_t>(n), *pack, check, 1, &version)) {
-    return 0;
-  }
-  if (version != PP_GACHI_SAVE_VERSION) {
-    // An older record: it reads as the same game. It is written again in today's layout
-    // once this pack is the one being played (ppGachiUpdate).
-    snprintf(convertPack, sizeof(convertPack), "%s", packId);
-  }
-  return static_cast<size_t>(n);
+  return ppGachiSaveRead(record, n, *pack, check, 1, &version) ? version : 0;
 }
 
-// A save file that is there but does not read is set aside as /g-<pack id>.bad, so the
-// fresh game that starts in its place never writes over it.
-static void setAsideBad(const char* packId, const char* path)
+static void logNotes(const char* packId, uint8_t notes)
 {
-  if (!InternalFS.exists(path)) {
-    return;
+  if ((notes & PP_SAVEFILE_SET_ASIDE) != 0) {
+    Serial.print("Gachi: a save of ");
+    Serial.print(packId);
+    Serial.println(" does not read, kept as .bad");
   }
-  char badPath[24];
-  pathFor(packId, "bad", badPath, sizeof(badPath));
-  InternalFS.remove(badPath);
-  Serial.print("Gachi: save of ");
-  Serial.print(packId);
-  Serial.println(InternalFS.rename(path, badPath) ? " does not read, kept as .bad" : " does not read");
+  if ((notes & PP_SAVEFILE_KEPT_OLD) != 0) {
+    Serial.print("Gachi: save of ");
+    Serial.print(packId);
+    Serial.println(" converted, the old record is kept");
+  }
+  if ((notes & PP_SAVEFILE_RENAME_FAILED) != 0) {
+    Serial.println("Gachi: rename failed, kept the .new file");
+  }
 }
 
-// The session's store: load gives the .bin, or the .new when the .bin is missing or bad.
+// The session's store.
 static size_t storeLoad(void*, const char* packId, uint8_t* out, size_t cap)
 {
-  char binPath[24];
-  char newPath[24];
-  pathFor(packId, "bin", binPath, sizeof(binPath));
-  pathFor(packId, "new", newPath, sizeof(newPath));
-  size_t n = readFile(binPath, packId, out, cap);
-  if (n > 0) {
-    return n;
-  }
-  n = readFile(newPath, packId, out, cap);
-  if (n > 0) {
-    // Only the .new was good (a swap cut short, or a bad .bin): promote it, so the next
-    // save cannot start by deleting the only good copy.
-    InternalFS.remove(binPath);
-    if (!InternalFS.rename(newPath, binPath)) {
-      Serial.println("Gachi: rename failed, kept the .new file");
-    }
-  }
-  if (n == 0) {
-    setAsideBad(packId, binPath);
-    InternalFS.remove(newPath);   // it did not read either
+  uint8_t version = 0;
+  uint8_t notes = 0;
+  const size_t n = ppSaveFilesLoad(kFs, packId, checkRecord, nullptr, out, cap, version, notes);
+  logNotes(packId, notes);
+  if (n > 0 && version != PP_GACHI_SAVE_VERSION) {
+    // An older record: it reads as the same game. Once this pack is the one being played it
+    // is marked unsaved, and the ordinary save writes today's layout (ppGachiUpdate).
+    snprintf(convertPack, sizeof(convertPack), "%s", packId);
   }
   return n;
 }
 
-// Never destroys the last good save: the new record is complete on the .new file before
-// the .bin is touched, and a load falls back to the .new file if the rename was cut short.
 static bool storeSave(void*, const char* packId, const uint8_t* record, size_t n)
 {
-  char binPath[24];
-  char newPath[24];
-  pathFor(packId, "bin", binPath, sizeof(binPath));
-  pathFor(packId, "new", newPath, sizeof(newPath));
-  // With no .bin, the .new may hold the last good save (an earlier swap was cut short):
-  // make it the .bin before the .new is written over.
-  if (!InternalFS.exists(binPath) && InternalFS.exists(newPath) && !InternalFS.rename(newPath, binPath)) {
-    Serial.println("Gachi: kept the .new file");
-    return false;
-  }
-  InternalFS.remove(newPath);
-  File file(InternalFS);
-  if (!file.open(newPath, FILE_O_WRITE)) {
-    return false;
-  }
-  size_t written = file.write(record, n);
-  file.close();
-  if (written != n) {
-    InternalFS.remove(newPath);
-    return false;
-  }
-  // Only a record that reads back the same replaces the save.
   static uint8_t back[PP_GACHI_SAVE_MAX];   // not on the stack: the loop task's is small
-  size_t got = 0;
-  File check(InternalFS);
-  if (check.open(newPath, FILE_O_READ)) {
-    int r = check.read(back, sizeof(back));
-    check.close();
-    got = r > 0 ? static_cast<size_t>(r) : 0;
-  }
-  if (got != n || memcmp(back, record, n) != 0) {
-    InternalFS.remove(newPath);
-    return false;
-  }
-  InternalFS.remove(binPath);
-  if (!InternalFS.rename(newPath, binPath)) {
-    Serial.println("Gachi: rename failed, kept the .new file");
-    return false;
-  }
-  return true;
+  uint8_t notes = 0;
+  const bool ok = ppSaveFilesStore(kFs, packId, record, n, PP_GACHI_SAVE_VERSION, back, sizeof(back), notes);
+  logNotes(packId, notes);
+  return ok;
 }
 
 static const PpGachiStore kStore = {storeLoad, storeSave, nullptr};
@@ -272,18 +241,12 @@ PpGachiGrant ppGachiLastGrant()
 void ppGachiUpdate(uint32_t now, bool dark)
 {
   if (sessionReady && convertPack[0] != 0) {
+    // A save read from an older layout. The pack being played: unsaved, so the ordinary
+    // save (and its retry interval) writes today's. Another pack's converts when played.
     if (strcmp(convertPack, ppSessionPack(session).id) == 0) {
-      // The pack being played was read from an older save layout: write today's now.
-      if (saveNow()) {
-        Serial.print("Gachi: save of ");
-        Serial.print(convertPack);
-        Serial.println(" converted to version 3");
-        convertPack[0] = 0;
-      }
-    } else {
-      // Another pack's (its Pokedex count was looked at): it converts when it is played.
-      convertPack[0] = 0;
+      markDirty(true);
     }
+    convertPack[0] = 0;
   }
   if (sessionReady && ppSessionSaveDue(session, now, dark)) {
     saveNow();  // a failed write restamps the session itself, so the retry comes after another interval
