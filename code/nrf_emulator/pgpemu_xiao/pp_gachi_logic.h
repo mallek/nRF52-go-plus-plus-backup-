@@ -75,6 +75,11 @@ enum PpGachiResult : uint8_t {
 uint8_t ppGachiNeed(const PpGachiState& st, const PpPack& pack);   // care points for the current stage; 0 with no pet
 bool ppGachiReady(const PpGachiState& st, const PpPack& pack);     // pet, and all three tracks >= need
 bool ppGachiIsFinalForm(const PpGachiState& st, const PpPack& pack);
+// Sets petNext, the form the pet evolves into: 0 with no pet or for a final form, the one
+// next form for most creatures, and a random one of them for a creature with several. A
+// petNext that is already one of the pet's next forms is kept, so the pick is made once,
+// when the pet becomes that creature. The random state moves only for a real choice.
+void ppGachiPickNext(PpGachiState& st, const PpPack& pack);
 PpGachiResult ppGachiFeed(PpGachiState& st, const PpPack& pack);
 PpGachiResult ppGachiPlay(PpGachiState& st, const PpPack& pack);
 PpGachiResult ppGachiBattleResult(PpGachiState& st, const PpPack& pack, bool won);
