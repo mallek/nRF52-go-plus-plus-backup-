@@ -209,7 +209,7 @@ The PokeGachi page (also the PokeGachi row of the settings menu):
 | Play | a short chase that raises Happiness; the scene it played in becomes its home until the next play |
 | Battle | fights the oldest waiting opponent; a win gives Experience |
 | Feed | spends a berry for Nutrition |
-| Pokedex | opens Species (every creature raised so far) and Sanctuary (retired pets, newest first) |
+| Pokedex | opens Species (every creature raised so far; a roster pack shows a `raised / total` row and then only the raised ones) and Sanctuary (retired pets, newest first) |
 | Settings | Enabled (turns the game on or off; the pet and pantry are kept), Pack (only when the build has more than one pack) and Reset game (asks first, then wipes the active pack's game) |
 
 After an action a result card shows for about 2 s, or until a press. A battle
@@ -259,6 +259,15 @@ the default. `packs/standin` is made of placeholder shapes; the tests and the
 preview are built from it. A pack's art keeps its own licence; a pack whose art
 cannot be shared is a table with a fetch recipe that you build on your own
 machine.
+
+A pack can also be a roster: a table with no pictures at all (1.47 only). It
+costs a few bytes per creature, so it can be long: ids go up to 1279. Its
+creatures are drawn only from rich art on a card (below). Until a pet's art is on
+the chip, and for any creature that is not the pet (an opponent, a result card),
+a roster creature is drawn as a small built-in egg. A creature of a roster may
+evolve into one of several forms; which one is picked at random when the pet
+becomes that creature, and the line counts as complete when every final form
+has been raised.
 
 Build the packs before compiling. `--board` is `clue`, or `xiao147` for the 1.47
 (its flash budget differs). The generated header is the same for both boards; only
@@ -310,7 +319,10 @@ Copy the `PGACHI` folder it writes to the root of a FAT formatted card, put the
 card in, and restart the device. When a pet is on the stage, its file is copied
 from the card to the board's 2 MB flash chip (a few seconds, in the
 background) and played from there. The copy is kept: after that the pet has its
-rich art with the card out too, until another pet takes its place.
+rich art with the card out too, until another pet takes its place. The chip
+holds two files: once the pet's is ready, the file of the form it evolves into
+is copied next to it, so an evolve away from the card still has its art. A file
+may be up to 1 MiB.
 
 What changes on the stage with rich art: the pet breathes while it stands,
 strolls in the direction it faces with its own walking frames for each side,
@@ -334,7 +346,7 @@ Without rich art the stage behaves as before.
 
 Serial test commands (115200 baud, one per line), for trying art without
 playing for it: `pet <id> [s]` makes the pet another creature of the active pack
-(`s` for shiny) and saves at once; `art <number> [s]` plays the rich art of that
+(ids up to 1279, `s` for shiny) and saves at once; `art <number> [s]` plays the rich art of that
 number of the pack's art set on the pet, and `art off` goes back to the pet's
 own; `demo` plays a fixed script of about 75 seconds on the home screen (a
 streak of eight, a spin, a flee, a spin from calm, a new streak, the phone going
@@ -353,8 +365,8 @@ on the ground. Tuning any of that is a firmware change; the card stays as it
 is. An animation too wide for the scene at the pack's scale is not played.
 
 No card, no file for the pet, or a file that fails its checksum: the pet is drawn
-from the pack as before. Only the pet has rich art; an opponent and the old form
-in an evolve are drawn from the pack. The card is looked for once, at start up.
+from the pack as before (a roster's pet as the egg). Only the pet has rich art;
+an opponent and the old form in an evolve are drawn from the pack. The card is looked for once, at start up.
 A card made from art that may not be shared must not be shared either.
 
 #### Previewing on a PC

@@ -57,11 +57,11 @@ Keys:
 | `id` | the pack's id: 1 to 8 characters of a-z and 0-9. It names the save on the device. |
 | `name` | what the menu shows: 1 to 10 characters of A-Z, 0-9 and space |
 | `scale` | optional, 1 to 8: draw every creature on the home stage at this whole-number scale, so a later form drawn bigger looks bigger. Without it, each creature is scaled to fill the stage on its own. A creature too big for the stage at this scale is drawn smaller. |
-| `[art] source` | `shapes`, `sheets` or `pmd` (see below) |
-| `[[creature]] id` | 1 to 255. Never reused once the pack is published. |
+| `[art] source` | `shapes`, `sheets`, `pmd` or `roster` (see below) |
+| `[[creature]] id` | 1 to 1279. Never reused once the pack is published. |
 | `name` | 1 to 10 characters of A-Z, 0-9, space, `.`, `'` and `-` |
 | `care` | how many care points fill a track: 1 to 99 |
-| `evolves_to` | the id of the next form. Leave it out for a final form. |
+| `evolves_to` | the id of the next form. Leave it out for a final form. In a roster it may be a list of ids: the creature evolves into one of them, picked at random. |
 | `starter` | `true` if its line can be a first pet. If no creature is marked, every line can be. |
 
 Lines (a creature, what it evolves to, and so on) are worked out from
@@ -105,13 +105,35 @@ base_url = "<address of the sprite server, ending in />"
 shiny = true
 ```
 
+`roster`: no pictures in the pack at all (1.47 only). The pack is the table
+alone, a few bytes per creature, and its creatures are drawn from rich art on a
+card (see "Rich art on a card" in the main README); without it they are drawn
+as the firmware's built-in egg. Name the art set under `[art]` and give each
+creature its number in that set with `art`; `shiny = true` on a creature says
+the set has a shiny file for it. A top-level `scale` sets the scale the art is
+drawn at (3 without it).
+
+```toml
+[art]
+source = "roster"
+rich_set = "<the art set's name, the folder under PGACHI on the card>"
+
+[[creature]]
+id = 1
+name = "FIRST"
+care = 5
+evolves_to = [2, 3]
+art = 1
+shiny = true
+```
+
 The animations are Idle, Hop, Sleep, Eat and Walk.
 
 ## Limits
 
 | Thing | Limit |
 | --- | --- |
-| Creatures per pack | 255 (ids 1 to 255) |
+| Creatures per pack | ids 1 to 1279. A pack with pictures is bounded by the board's size budget long before that. |
 | Packs per build | 4 |
 | Creature name | 10 characters |
 | Pack name | 10 characters |
