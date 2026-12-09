@@ -1,0 +1,54 @@
+format = 1
+id = "roster"
+name = "ROSTER"
+
+[art]
+source = "roster"
+rich_set = "pmd"
+
+[[creature]]
+id = 300
+name = "ALPHA"
+care = 5
+evolves_to = 301
+art = 300
+shiny = true
+
+[[creature]]
+id = 301
+name = "BETA"
+care = 5
+evolves_to = 302
+art = 301
+
+[[creature]]
+id = 302
+name = "GAMMA"
+care = 5
+art = 302
+
+[[creature]]
+id = 310
+name = "FORK"
+care = 5
+evolves_to = [311, 312]
+art = 310
+
+[[creature]]
+id = 311
+name = "LEFT"
+care = 5
+art = 311
+
+[[creature]]
+id = 312
+name = "RIGHT"
+care = 5
+art = 312
+
+[[creature]]
+id = 320
+name = "SOLO"
+care = 5
+art = 320
+shiny = true

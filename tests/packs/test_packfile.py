@@ -154,10 +154,10 @@ def test_reader_refuses():
     refuses_with(mutate(data, 40 + 12, b"XPRT"), "missing CRTR or SPRT")
     refuses_with(mutate(data, 40 + 8, u32(len(data))), "outside the file")
     refuses_with(mutate(data, c_off, u16(0)), "no creatures")
-    refuses_with(mutate(data, c_off, u16(256)), "more than 255")
+    refuses_with(mutate(data, c_off, u16(1280)), "more than 1279")
     refuses_with(mutate(data, rec0, u16(0)), "creature id")
-    refuses_with(mutate(data, rec0, u16(256)), "creature id")
-    refuses_with(mutate(data, rec0 + 2, u16(256)), "evolves_to")
+    refuses_with(mutate(data, rec0, u16(1280)), "creature id")
+    refuses_with(mutate(data, rec0 + 2, u16(1280)), "evolves_to")
     refuses_with(mutate(data, rec0 + 4, u16(0)), "line base")
     refuses_with(mutate(data, rec0 + 22, u16(len(r["sprites"]))), "missing sprite")
     refuses_with(mutate(data, c_off + 8 + 6 * 28, u16(0)), "line id")
@@ -227,6 +227,53 @@ def test_caps():
         assert "idle art is" in str(e) and "the limit is 40" in str(e)
     finally:
         packfile.MAX_IDLE_BYTES = old
+
+
+ROSTER = os.path.join(HERE, "src", "roster")
+
+
+def test_roster_pack_file():
+    pack, data = build_pack(ROSTER, None)
+    got = read_pack(data)
+    assert (got["major"], got["minor"]) == (1, 1)
+    assert got["sprites"] == []
+    assert [c["id"] for c in got["creatures"]] == [300, 301, 302, 310, 311, 312, 320]
+    by_id = {c["id"]: c for c in got["creatures"]}
+    assert by_id[310]["evolves_to"] == 311
+    assert all(c["sprite"] == 0xFFFF and c["shiny_sprite"] == 0xFFFF for c in got["creatures"])
+    assert [c["id"] for c in got["creatures"] if c["has_shiny"]] == [300, 320]
+    assert got["branches"] == [(310, 311), (310, 312)]
+    assert got["lines"] == [{"base": 300, "final": 302, "starter": True},
+                            {"base": 310, "final": 311, "starter": True},
+                            {"base": 320, "final": 320, "starter": True}]
+    assert "RART" in got["sections"] and "BRCH" in got["sections"]
+    # The committed fixture is this file.
+    with open(os.path.join(HERE, "roster.pgpk"), "rb") as f:
+        assert f.read() == data
+
+
+def test_art_pack_file_is_still_format_1_0():
+    for name in ("trio", "solo"):
+        _pack, data = build_pack(os.path.join(HERE, "src", name), None)
+        got = read_pack(data)
+        assert (got["major"], got["minor"]) == (1, 0) and got["branches"] == []
+        with open(os.path.join(HERE, name + ".pgpk"), "rb") as f:
+            assert f.read() == data
+
+
+def test_branch_rows_must_name_creatures():
+    _pack, data = build_pack(ROSTER, None)
+    got = read_pack(data)
+    off, _ln = got["section_info"]["BRCH"]
+    bad = bytearray(data)
+    struct.pack_into("<H", bad, off + 4 + 2, 999)      # first row's target
+    bad[12:16] = struct.pack("<I", zlib.crc32(bytes(bad[:12]) + b"\0\0\0\0" + bytes(bad[16:])))
+    try:
+        read_pack(bytes(bad))
+    except PackError as e:
+        assert "branch" in str(e)
+        return
+    raise AssertionError("no PackError for a bad branch row")
 
 
 if __name__ == "__main__":
