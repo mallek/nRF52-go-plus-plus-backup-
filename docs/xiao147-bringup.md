@@ -6,7 +6,7 @@ That is expected; the point of this list is to find the first failing layer.
 
 Do the steps in order and stop at the first one that fails. Each step says what
 to do, what you should see, and which layer a failure points at. The build and
-flash steps are in the README section "XIAO 1.47 Port (touch display)".
+flash steps are in the README sections "Build It" and "Flash It".
 
 Before you start:
 
