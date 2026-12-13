@@ -475,11 +475,10 @@ buttons, a LiPo charger and a battery sense line. It does pairing and catching,
 the settings menu and PokeGachi with the animated pet, driven by the two buttons
 and by touch.
 
-**Status: not yet flashed on a real board.** Everything that can be checked
-without the board was checked: it compiles, the logic is tested on a PC, and
-every screen is rendered at 172x320 and looked at. Nothing here is known to work
-on hardware until someone flashes it. If you are the first, work through the
-[bring-up checklist](docs/xiao147-bringup.md) in order and report which step
+**Status: running on real hardware.** Every release since 0.6.0 has been
+flashed and used on a real board. Pairing, catching, the settings menu and
+PokeGachi work there. If you build one and something does not work, go through
+the [bring-up checklist](docs/xiao147-bringup.md) in order and report which step
 failed; it ends with what to send back.
 
 **Credit.** The 1.47 support stands on Jack's work. The panel and touch driver
